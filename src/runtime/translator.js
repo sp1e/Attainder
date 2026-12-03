@@ -84,7 +84,7 @@ export const BATCH_MAX_CHARS = 6000;
 export const BATCH_MIN_STRINGS = 30;
 const SCAN_DEBOUNCE_MS = 350;
 const MAX_CONSECUTIVE_FAILURES = 3;
-const TRANSLATED_ATTRIBUTES = ["placeholder", "title", "aria-label", "aria-description", "alt"];
+const TRANSLATED_ATTRIBUTES = ["placeholder", "title", "aria-label", "aria-description", "aria-valuetext", "alt"];
 
 // Elements whose text is user-authored, machine-formatted, or must stay
 // verbatim. [data-no-translate] lets any component opt out explicitly.

@@ -98,12 +98,13 @@ function Metric({ label, value, note, tone }) {
 }
 
 // `level` is the engine's word for the value (a person's stress: Samlad, Belastad or Kris), under the track: the
-// heading is too narrow for a third word beside two meters.
+// heading is too narrow for a third word beside two meters. It is visible text, so a screen reader hears it after
+// the number and the page's translator reads it like any other word.
 function Meter({ label, value, max = 100, danger = false, valueText, level = "" }) {
   const amount = Math.min(max, Math.max(0, Number(value) || 0));
   return <div className={`char-meter${danger ? " char-meter--danger" : ""}`}>
     <div><span>{label}</span><strong>{number(value)}<small> / {max}</small></strong></div>
-    <div className="char-meter-track" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={amount} aria-valuetext={valueText || level || undefined}><span style={{ width: `${amount / max * 100}%` }} /></div>
+    <div className="char-meter-track" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={amount} aria-valuetext={valueText || undefined}><span style={{ width: `${amount / max * 100}%` }} /></div>
     {level && <em className="char-meter-level">{level}</em>}
   </div>;
 }

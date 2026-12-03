@@ -2151,6 +2151,8 @@ test("in the real presenters a second known member names the claimant, and no sp
 test("the dread meter carries its label as the accessible value", () => {
   assert.match(council(courtView()), /aria-label="Fruktan"[^>]*aria-valuetext="Adeln är på sin vakt"/);
   assert.doesNotMatch(council(courtView()), /aria-label="Legitimitet"[^>]*aria-valuetext/);
+  // The stress level is visible text under the bar; the meter itself is spoken as its number.
+  assert.doesNotMatch(council(courtView()), /aria-label="Stress · [^"]*"[^>]*aria-valuetext/);
 });
 
 test("a reign with no goals says so, and no sources leave out the question", () => {
