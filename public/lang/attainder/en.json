@@ -2034,6 +2034,7 @@
   "Rubriken måste vara en text på 1 till {{TITLE_MAX}} tecken.": "The title must be a text of 1 to {{TITLE_MAX}} characters.",
   "Ryktbarhet": "Prestige",
   "Rykten": "Rumours",
+  "Ryktena hör inte ihop med hemligheterna: en hemlighet viskas om högst en gång.": "The rumours do not match the secrets: a secret is whispered about at most once.",
   "Ryktena hör inte ihop med planerna: en plan har högst tre rykten.": "The rumours do not match the plans: a plan has at most three rumours.",
   "Ryktena i sparfilen är ogiltiga.": "The rumours in the save are invalid.",
   "Räd från {{name}}": "Raid by {{name}}",

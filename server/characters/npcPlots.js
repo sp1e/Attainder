@@ -6,6 +6,7 @@ import { resolveAttempt } from './actionResolution.js';
 import { CRIME_LABELS, exposeCrime } from './crimes.js';
 import { normalizeDifficulty, plotRandom } from './extensions.js';
 import { imprisonPerson, isImprisoned } from './prisoners.js';
+import { courtGossip } from './gossip.js';
 import { activeHooks, addSecretHolders, createSecret, exposeSecret, grantHook, strengthenSecret } from './secrets.js';
 
 // NPC plots: once a year, people outside the controlled family plot against the throne and against each other, and unfaithful spouses leave an affair secret behind. The yearly step draws only from the plot stream (plotRandom); the schemes it starts draw from the action stream like any other scheme.
@@ -133,7 +134,7 @@ function affairs(state, hooks) {
 }
 
 /**
- * The yearly NPC intrigue step, called in annualStep after aiAnnual and prisonerStep. Starts at most one scheme against the controlled family's throne (poison from a score of 60, else undermine), at most one feud between two other houses (with at most two active) and may add affair secrets. Each scheme goes through resolveAttempt with the NPC context and carries the plotter's plot secret as `secretId`. Draws only plotRandom here; the schemes draw actionRandom later, as any scheme does. `hooks` is actionHooks(state).
+ * The yearly NPC intrigue step, called in annualStep after aiAnnual and prisonerStep. Starts at most one scheme against the controlled family's throne (poison from a score of 60, else undermine), at most one feud between two other houses (with at most two active) and may add affair secrets, then lets the court gossip (gossip.js, no draws). Each scheme goes through resolveAttempt with the NPC context and carries the plotter's plot secret as `secretId`. Draws only plotRandom here; the schemes draw actionRandom later, as any scheme does. `hooks` is actionHooks(state).
  */
 export function npcPlotStep(state, events, hooks) {
   if (state.status?.ended) return;
@@ -141,6 +142,7 @@ export function npcPlotStep(state, events, hooks) {
   if (plotAgainstPlayer(state, hooks, events, started + 1)) started += 1;
   if (feud(state, hooks, events, started + 1)) started += 1;
   affairs(state, hooks);
+  courtGossip(state, hooks);
 }
 
 /**
