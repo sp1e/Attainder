@@ -130,15 +130,29 @@ test('no slander on a failed roll, at an opinion of −10 or above, from the con
 });
 
 test('at most one whisper and one slander a year, and no random stream moves', () => {
-  const state = slandered();
+  const state = calm(base());
+  opinionOf(state, BAREK, NAMAR, -200);
+  opinionOf(state, BAREK, DARA, -200);
   const one = createSecret(state, { type: 'affair', subjectId: NAMAR, holderIds: [NAMAR], evidence: 'weak' });
   const two = createSecret(state, { type: 'affair', subjectId: DARA, holderIds: [DARA], evidence: 'weak' });
+  // A date on which both secrets and the worst pair pass their rolls.
+  const passes = (date) => [one, two].every((secret) => hashRoll(whisperKey(secret.id)(date)) < WHISPER_CHANCE) && hashRoll(slanderKey(BAREK, NAMAR)(date)) < SLANDER_CHANCE;
+  const date = Array.from({ length: 6000 }, (_, k) => addGameMonths(START, k)).find(passes);
+  assert.ok(date, 'a date where all three rolls pass');
+  at(state, date);
   const streams = ['rngState', 'actionRngState', 'plotRngState', 'healthRngState', 'lineageRngState'].map((key) => state[key]);
-  const both = [one, two].every((secret) => hashRoll(whisperKey(secret.id)(state.date)) < WHISPER_CHANCE);
   const rumors = gossip(state);
   assert.equal(rumors.filter((rumor) => rumor.sourceKind === 'slander').length, 1);
-  assert.ok(rumors.filter((rumor) => rumor.sourceKind === 'whisper').length <= 1, both ? 'two secrets passed, one whispered' : 'one whisper at most');
+  assert.deepEqual(rumors.filter((rumor) => rumor.sourceKind === 'whisper').map((rumor) => rumor.sourceId), [one.id], 'two secrets passed, the first by id is whispered');
   assert.deepEqual(['rngState', 'actionRngState', 'plotRngState', 'healthRngState', 'lineageRngState'].map((key) => state[key]), streams);
+});
+
+test('a pair that has slandered steps aside for the next worst pair', () => {
+  const state = slandered();
+  opinionOf(state, BAREK, DARA, -150);
+  assert.equal(slanders(state)[0].subjectId, NAMAR);
+  at(state, dateWhere(slanderKey(BAREK, DARA), SLANDER_CHANCE, true));
+  assert.deepEqual(slanders(state).map((rumor) => rumor.subjectId), [DARA]);
 });
 
 test('a save refuses a whisper that is false or off its secret, and a slander that is true or about its spreader', () => {

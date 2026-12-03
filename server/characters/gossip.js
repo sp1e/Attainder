@@ -33,15 +33,17 @@ function whisper(state) {
 }
 
 // The pair with the lowest opinion of the slanderer (a free living adult outside the controlled family) of a living adult
-// of another house, below SLANDER_OPINION; the earlier ids on a tie. Its roll decides whether it is told.
+// of another house, below SLANDER_OPINION, who has not slandered that person before; the earlier ids on a tie. Its roll
+// decides whether it is told. A told pair steps aside, so the court does not repeat one story about one person.
 function slander(state, hooks) {
   const controlled = hooks.controlledFamily()?.id ?? null;
   const adults = Object.values(state.people).filter((person) => alive(person) && hooks.adult(person)).sort(byId);
+  const told = new Set(rumors(state).filter((rumor) => rumor.sourceKind === 'slander').map((rumor) => `${rumor.sourceId}|${rumor.subjectId}`));
   let worst = null;
   for (const spreader of adults) {
     if (spreader.familyId === controlled || isImprisoned(state, spreader.id)) continue;
     for (const target of adults) {
-      if (target.familyId === spreader.familyId) continue;
+      if (target.familyId === spreader.familyId || told.has(`${spreader.id}|${target.id}`)) continue;
       const opinion = hooks.getPersonalOpinion(spreader.id, target.id);
       if (opinion < SLANDER_OPINION && (!worst || opinion < worst.opinion)) worst = { spreader, target, opinion };
     }
