@@ -287,6 +287,7 @@ Design `docs/superpowers/specs/2026-11-15-court-shell-design.md`, seven slices, 
 - The court is read once per campaign, revision and read-state by `src/runtime/useCourtView.js`, shared with the seat portraits.
 - A command goes in through the panel's own entry (`submitCharacterCommand`) by `useCourtCommand.js`, one at a time. The year turn is kept in `courtYear.js`, beside the shell, so it outlives a visit to the panel.
 - `CourtTopBar.jsx` stands in place of the session pill and Exit Game through `LibraryTopBar({ inGameBar })`, and gives the map's own controls the shell's ground while it stands (`data-court-hud`).
+- The engine's own readings are shown where the player looks: a stress meter names its level (`stressLevel`), the council has a tax policy card (`economy.taxPolicy`, labels in `TAX_POLICIES` in `CharactersPanel.jsx`), and `Ämbeten & arv` ends with `succession.propertyRule` (backlog row 36).
 - `CharactersPanel({ docked })` is the shell's left column on a desktop: no backdrop, no focus trap, the shell's look. Its two breakpoints are container queries. A phone keeps the modal.
 
 Every label is the panel's own Swedish string where the panel has one; new text goes through `build-native-catalog` and `check-native-pack`. A list writes its sentences with the panel's variable names, because the catalog names a pattern's slots after them.

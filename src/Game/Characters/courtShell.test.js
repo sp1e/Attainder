@@ -135,7 +135,7 @@ test("the shell is drawn over the map and everything in it opens the panel at a 
 const HEIR = {
   ...person("karl-yngre", "royal", 30), name: "Karl den yngre", familyName: "Karls hus", originLabelSv: "Dokumenterad person; spelvärden är genererade",
   archetypeLabel: "Förvaltaren", traitLabels: ["Plikttrogen", "Modig"], skills: { prowess: 4, command: 5, stewardship: 6.2, intrigue: 4, learning: 5, diplomacy: 5 },
-  opinion: 8, opinionReasons: [{ label: "Gemensam familj", value: 8 }], stress: 12, goalLabel: "Skyddar familjens trygghet",
+  opinion: 8, opinionReasons: [{ label: "Gemensam familj", value: 8 }], stress: 12, stressLevel: "Samlad", goalLabel: "Skyddar familjens trygghet",
 };
 const CARD_VIEW = { ...VIEW, people: VIEW.people.map((entry) => (entry.id === "karl-yngre" ? HEIR : entry)) };
 
@@ -148,7 +148,7 @@ test("a card shows who the person is, what the person can do and how the person 
     ["command", "Befäl", 5], ["stewardship", "Förvaltning", 6.2], ["diplomacy", "Diplomati", 5],
     ["learning", "Lärdom", 5], ["intrigue", "Intrig", 4], ["prowess", "Kampförmåga", 4],
   ], "the panel's labels, in one fixed order");
-  assert.deepEqual([card.opinion, card.stress, card.goalLabel], [8, 12, "Skyddar familjens trygghet"]);
+  assert.deepEqual([card.opinion, card.stress, card.stressLevel, card.goalLabel], [8, 12, "Samlad", "Skyddar familjens trygghet"]);
   assert.deepEqual(card.opinionReasons, [{ label: "Gemensam familj", value: 8 }]);
 });
 
@@ -156,6 +156,7 @@ test("a card leaves out what the person lacks, and there is none for someone who
   const plain = cardOf(CARD_VIEW, "pippin");
   assert.deepEqual([plain.tags, plain.skills, plain.opinionReasons, plain.role], [[], [], [], ""]);
   assert.equal(plain.goalLabel, "");
+  assert.equal(plain.stressLevel, "", "no level the engine did not give");
   const partial = cardOf({ ...CARD_VIEW, people: CARD_VIEW.people.map((entry) => (entry.id === "pippin" ? { ...entry, skills: { intrigue: 7 } } : entry)) }, "pippin");
   assert.deepEqual(partial.skills, [{ key: "intrigue", label: "Intrig", value: 7 }]);
   assert.equal(cardOf(CARD_VIEW, "gone"), null, "the dead have no card");
@@ -174,6 +175,7 @@ test("a card leaves out what the person lacks, and there is none for someone who
 
 test("a medallion selects its person, and the card's button is the way into the panel", () => {
   const shell = read("./CourtShell.jsx"), card = read("./CourtPersonCard.jsx");
+  assert.match(card, /\{card\.stressLevel && <span className="court-card-stress-level">\{card\.stressLevel\}<\/span>\}/, "the stress names its level");
   assert.match(shell, /aria-pressed=\{selected\}/);
   assert.match(shell, /setSelectedId\(\(current\) => \(current === id \? null : id\)\)/, "a second press closes the card");
   assert.match(shell, /event\.key !== "Escape"/, "Escape closes the card");

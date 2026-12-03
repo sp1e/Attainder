@@ -47,7 +47,7 @@ export default function CourtPersonCard({ card, updates, onClose, children }) {
             </dd>
           )}
           {card.stress !== null && <dt>Stress</dt>}
-          {card.stress !== null && <dd>{numberText(card.stress, updates)} / 100</dd>}
+          {card.stress !== null && <dd>{numberText(card.stress, updates)} / 100{card.stressLevel && <span className="court-card-stress-level">{card.stressLevel}</span>}</dd>}
           {card.goalLabel && <dt className="court-card-wide">Mål och drivkrafter</dt>}
           {card.goalLabel && <dd className="court-card-wide">{card.goalLabel}</dd>}
         </dl>

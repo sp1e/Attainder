@@ -240,7 +240,7 @@ test("English mode: the native book translates the page in two tiers and asks no
   const statOutside = addText("stat");
   const free = addText("Sändebud", { skip: true });
   const hinted = addText("Sändebud", { native: true, attributes: { title: "Karl dog 814" } }).parentElement;
-  const plain = addText("Envoy", { attributes: { title: "Karl dog 814", "aria-label": "Sändebud" } }).parentElement;
+  const plain = addText("Envoy", { attributes: { title: "Karl dog 814", "aria-label": "Sändebud", "aria-valuetext": "Sändebud" } }).parentElement;
   document.title = TITLE;
 
   startTranslator();
@@ -259,6 +259,7 @@ test("English mode: the native book translates the page in two tiers and asks no
   assert.equal(hinted.attributes.title, "Charles died 814", "an attribute takes its element's tier");
   assert.equal(plain.attributes.title, "Karl dog 814");
   assert.equal(plain.attributes["aria-label"], "Envoy");
+  assert.equal(plain.attributes["aria-valuetext"], "Envoy", "a meter's spoken value too");
   assert.equal(document.title, TITLE_EN, "the title is read in the strong tier");
   assert.equal(document.documentElement.lang, "en");
 

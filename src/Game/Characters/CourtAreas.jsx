@@ -89,6 +89,7 @@ export function SeatsArea({ seats, onSelect }) {
             </ol>
           )
           : <p className="court-area-empty">Ingen känd arvinge.</p>}
+        {seats.propertyRule && <p className="court-seat-rule">{seats.propertyRule}</p>}
       </section>
       <section>
         <h3>Ämbeten</h3>
