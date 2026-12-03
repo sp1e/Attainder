@@ -99,6 +99,8 @@ export function cardOf(view, personId) {
     opinion: person.opinion ?? null,
     opinionReasons: entries(person.opinionReasons).filter((reason) => reason?.label).map((reason) => ({ label: reason.label, value: reason.value ?? null })),
     stress: person.stress ?? null,
+    // The engine's word for the stress (Samlad, Belastad or Kris); nothing when it gives none.
+    stressLevel: String(person.stressLevel ?? ""),
     goalLabel: String(person.goalLabel ?? ""),
     // A person who was just asked drops out of the targets for a year (the panel's own rule).
     canTalk: entries(view.conversationTargets).some((target) => target?.id === person.id),
@@ -277,6 +279,7 @@ const LINE_LENGTH = 5;
 /**
  * The line of succession and the offices. The line is the lawful heir and the engine's candidates after, alive and
  * without the ruler. An office's `holderId` is given only for a holder at court; a vacant office has no name.
+ * `propertyRule` is the engine's sentence on how personal wealth passes at a death.
  */
 export function seatsOf(view) {
   const byId = new Map(entries(view?.people).filter(alive).map((person) => [person.id, person]));
@@ -295,7 +298,7 @@ export function seatsOf(view) {
     } }))
     .sort((left, right) => Number(right.ruler) - Number(left.ruler))
     .map((entry) => entry.seat);
-  return { line, offices };
+  return { line, offices, propertyRule: String(view?.succession?.propertyRule ?? "") };
 }
 
 /**

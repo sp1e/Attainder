@@ -81,7 +81,9 @@ test("the line of succession is the heir and the living candidates after, five a
   ], "the ruler's office first; a vacant office has nobody");
   const away = seatsOf({ ...VIEW, offices: [{ id: "priest", kind: "priest", name: "Präst", holderId: "stranger", holderName: "En främling" }] }).offices[0];
   assert.deepEqual([away.holderId, away.holderName], [null, "En främling"], "a holder who is not at court is named and cannot be selected");
-  assert.deepEqual(seatsOf(null), { line: [], offices: [] });
+  assert.deepEqual(seatsOf(null), { line: [], offices: [], propertyRule: "" });
+  const rule = "Personlig egendom går till äldsta levande juridiska barn, annars en familjemedlem.";
+  assert.equal(seatsOf({ ...VIEW, succession: { ...VIEW.succession, propertyRule: rule } }).propertyRule, rule, "the engine's rule for personal wealth");
   const unnamed = seatsOf({ ...VIEW, offices: [{ id: "chancellor", kind: "chancellor", name: "Kansler", holderId: "ansgar" }, null] }).offices;
   assert.deepEqual(unnamed, [{ id: "chancellor", name: "Kansler", holderId: "ansgar", holderName: "ansgar" }], "a holder at court is named by the court when the office does not name him");
   assert.deepEqual(seatsOf({ ...VIEW, succession: { legalHeirId: "pippin", candidates: [] } }).line, [{ id: "pippin", name: "pippin", heir: true }], "an heir outside the candidates still leads the line");
@@ -133,6 +135,7 @@ test("the accent follows the start", () => {
 
 test("the left panel shows one area at a time and keeps it with its campaign", () => {
   const shell = read("./CourtShell.jsx"), areas = read("./CourtAreas.jsx");
+  assert.match(areas, /\{seats\.propertyRule && <p className="court-seat-rule">\{seats\.propertyRule\}<\/p>\}/, "the line ends with how personal wealth passes");
   assert.match(shell, /remembered = \{ campaign: activeGameId, id: selectedId, matterId: openMatterId, area \}/);
   assert.match(shell, /data-court-epoch=\{epochOf\(view\)\}/);
   assert.match(shell, /open\(\{ tab: AREAS\.find\(\(entry\) => entry\.key === area\)\.tab \}\)/, "each area opens the panel at its own tab");

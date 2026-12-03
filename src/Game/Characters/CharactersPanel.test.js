@@ -1709,6 +1709,27 @@ const papalView = (law, deadIds = []) => {
   return getCharacterPresentation(state);
 };
 
+test("the panel shows what the engine reckons: the tax policy, each person's stress level and how personal wealth passes", () => {
+  const view = { ...baseView(), economy: { taxPolicy: "harsh" }, representative: { ...royalRegent, stressLevel: "Belastad" } };
+  const html = council(view).replace(/<[^>]+>/g, "|");
+  assert.match(html, /\|Skattepolitik\|\|Hög\|\|25 % mer skatt, städernas oro ökar varje år\|/);
+  assert.match(html, /\|Stress · Bertil\|[^A-Za-zÅÄÖåäö]*27[^A-Za-zÅÄÖåäö]*\|Belastad\|/, "the level stands in an element of its own under the stress");
+  for (const [policy, label, note] of [["gentle", "Låg", "20 % mindre skatt, städernas oro sjunker varje år"], ["balanced", "Balanserad", "full skatt utan extra oro"]]) {
+    const text = council({ ...baseView(), economy: { taxPolicy: policy } });
+    assert.ok(text.includes(`<strong>${label}</strong><small>${note}</small>`), policy);
+  }
+  assert.doesNotMatch(council({ ...baseView(), economy: { taxPolicy: "odd" } }), /Skattepolitik/, "an unknown policy is not shown as a key");
+  assert.doesNotMatch(council(baseView()), /Skattepolitik|char-meter-level/, "nothing is shown that the view does not hold");
+  const engine = engineCampaign().view;
+  const someone = engine.people.find((person) => person.alive);
+  assert.ok(["Samlad", "Belastad", "Kris"].includes(someone.stressLevel));
+  const level = findAll(mountPeople({ selectedId: someone.id, view: engine }).tree, (node) => node.props?.className === "char-meter-level");
+  assert.deepEqual(level.map(textOf), [someone.stressLevel], "a person's card names the stress level");
+  const offices = officesText(papalView("primogeniture"));
+  assert.ok(offices.includes("Personlig egendom går till äldsta levande juridiska barn, annars en familjemedlem."), "the engine's own rule");
+  assert.ok(!offices.includes("Personligt arv överför"), "in place of the panel's own sentence");
+});
+
 test("Ämbeten & arv names the succession order, and a presentation without a realm shows no such line", () => {
   assert.match(officesText(papalView("elective")), /Tronföljd: val/);
   assert.match(officesText(papalView("merit")), /Tronföljd: förtjänst/);

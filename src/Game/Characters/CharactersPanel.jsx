@@ -47,6 +47,13 @@ const dateLabel = (value) => {
 };
 const isAlive = (person) => person.alive !== false && !person.deathDate && !person.diedAt;
 const signed = (value) => Number(value) > 0 ? `+${number(value)}` : number(value);
+// The realm's tax policy as the council reads it, with what it does each year (server/characters/index.js:
+// taxIncome and annualStep). A policy the engine does not know is not shown.
+const TAX_POLICIES = {
+  gentle: { label: "Låg", note: "20 % mindre skatt, städernas oro sjunker varje år" },
+  balanced: { label: "Balanserad", note: "full skatt utan extra oro" },
+  harsh: { label: "Hög", note: "25 % mer skatt, städernas oro ökar varje år" },
+};
 const stressLabel = (value) => /^-?\d+(\.\d+)?$/.test(String(value)) ? `Stress ${signed(value)}` : value;
 const humanize = (value) => ({
   administration: "Förvaltning", diplomacy: "Diplomati", military: "Krigskonst", intrigue: "Intrig", prowess: "Kampförmåga", command: "Befäl",
@@ -90,11 +97,14 @@ function Metric({ label, value, note, tone }) {
   return <div className={`char-metric${tone ? ` char-metric--${tone}` : ""}`}><span>{label}</span><strong>{value}</strong>{note && <small>{note}</small>}</div>;
 }
 
-function Meter({ label, value, max = 100, danger = false, valueText }) {
+// `level` is the engine's word for the value (a person's stress: Samlad, Belastad or Kris), under the track: the
+// heading is too narrow for a third word beside two meters.
+function Meter({ label, value, max = 100, danger = false, valueText, level = "" }) {
   const amount = Math.min(max, Math.max(0, Number(value) || 0));
   return <div className={`char-meter${danger ? " char-meter--danger" : ""}`}>
     <div><span>{label}</span><strong>{number(value)}<small> / {max}</small></strong></div>
-    <div className="char-meter-track" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={amount} aria-valuetext={valueText}><span style={{ width: `${amount / max * 100}%` }} /></div>
+    <div className="char-meter-track" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={max} aria-valuenow={amount} aria-valuetext={valueText || level || undefined}><span style={{ width: `${amount / max * 100}%` }} /></div>
+    {level && <em className="char-meter-level">{level}</em>}
   </div>;
 }
 
@@ -224,13 +234,13 @@ function CouncilView({ view, pending, onCommand, busy, setTab, selectPerson, run
   return <>
     <div className="char-overview-grid"><section className="char-card char-leader-card"><div className="char-section-heading"><span className="char-eyebrow">{view.mode === "family" ? "Familjens företrädare" : "Rikets ledning"}</span><span className="char-seal" aria-hidden="true">◇</span></div>
       {hasAuthorityDetail ? <AuthoritySummary view={view} /> : <PersonSummary person={representative} />}
-      <div className="char-leader-measures">{representative && <Meter label={`Stress · ${representative.name}`} value={representative.stress} danger />}<Meter label="Legitimitet" value={economy.legitimacy ?? view.ruler?.legitimacy ?? 0} /></div>
+      <div className="char-leader-measures">{representative && <Meter label={`Stress · ${representative.name}`} value={representative.stress} level={representative.stressLevel} danger />}<Meter label="Legitimitet" value={economy.legitimacy ?? view.ruler?.legitimacy ?? 0} /></div>
       {representative?.goalLabel && <p className="char-goal"><span>Personligt mål</span>{representative.goalLabel}</p>}
       <ReignCard court={view.court} nicknamePath={view.nicknamePath} handover={view.handover} Meter={Meter} />
       {representative && <button className="char-button char-button--quiet" onClick={() => { selectPerson(representative.id); setTab("people"); }}>Lär känna {representative.name}<span aria-hidden="true"> ↗</span></button>}
     </section>
     <section className="char-card"><div className="char-section-heading"><div><span className="char-eyebrow">Makt och försörjning</span><h3>Rikets tillstånd</h3></div></div>
-      <div className="char-metrics-grid"><Metric label="Statskassa" value={number(economy.treasury)} note="silver" /><Metric label="Årsintäkt" value={signed(economy.annualRevenue)} note="före årets beslut" /><Metric label="Handlingsutrymme" value={number(economy.actionPoints)} note="handlingar före nästa år" /><Metric label="Militär beredskap" value={`${number(economy.militaryReadiness)} %`} note="påverkas av befäl och stöd" /></div>
+      <div className="char-metrics-grid"><Metric label="Statskassa" value={number(economy.treasury)} note="silver" /><Metric label="Årsintäkt" value={signed(economy.annualRevenue)} note="före årets beslut" /><Metric label="Handlingsutrymme" value={number(economy.actionPoints)} note="handlingar före nästa år" /><Metric label="Militär beredskap" value={`${number(economy.militaryReadiness)} %`} note="påverkas av befäl och stöd" />{TAX_POLICIES[economy.taxPolicy] && <Metric label="Skattepolitik" value={TAX_POLICIES[economy.taxPolicy].label} note={TAX_POLICIES[economy.taxPolicy].note} />}</div>
       {view.mode === "family" && <div className="char-household-summary"><Metric label="Familjens kassa" value={number(economy.familyTreasury)} note="silver, skild från statskassan" /><Metric label="Familjens årsnetto" value={signed(economy.familyIncome)} note="egendom och uppehälle" /></div>}
       <p className="char-caption">Familjernas stöd, ämbetsinnehavarnas förmåga och härskarens arbetssätt påverkar utfallet.</p>
       <button className="char-button char-button--quiet" onClick={() => setTab("decisions")}>Planera nästa beslut <span aria-hidden="true">→</span></button>
@@ -289,7 +299,7 @@ function PeopleView({ view, selectedId, selectPerson, busy = false, runAction, t
         : <button type="button" className="char-button" ref={talkButton} aria-label={`Samtala med ${person.name}`} disabled={busy} onClick={() => setTalkingTo(person.id)}>Samtala</button>)}
       <div className="char-tags">{roles.map((role) => <span key={role.id}>{role.name || role.title}</span>)}</div>
       <div className="char-skills">{Object.entries(person.skills || {}).map(([skill, value]) => <Metric key={skill} label={humanize(skill)} value={number(value)} />)}</div>
-      <div className="char-leader-measures"><Meter label="Stress" value={person.stress} danger /></div>
+      <div className="char-leader-measures"><Meter label="Stress" value={person.stress} level={person.stressLevel} danger /></div>
       <dl className="char-facts"><div><dt>Åsikt om din företrädare</dt><dd>{signed(person.opinion)}</dd></div>{person.loyaltyReading && <div><dt>Tjänstelojalitet</dt><dd>{person.loyaltyReading.label}</dd></div>}<div><dt>Tro</dt><dd>{person.religionName || view.religions?.find((religion) => religion.id === person.religionId)?.name || "Okänd"}</dd></div><div><dt>Född</dt><dd>{dateLabel(person.bornAt)}</dd></div>{!isAlive(person) && <div><dt>Avliden</dt><dd>{dateLabel(person.diedAt)}</dd></div>}{!isAlive(person) && person.deathReason && <div><dt>Dödsorsak</dt><dd>{person.deathReason}</dd></div>}<div><dt>Personlig egendom</dt><dd>{number(person.wealth)} silver</dd></div><div><dt>Hälsa</dt><dd>{number(person.health)} / 100</dd></div><div><dt>Rädsla</dt><dd>{number(person.fear)} / 100</dd></div></dl>
       {person.healthConditions?.length > 0 && <section className="char-health-record"><h4>Hälsa och återhämtning</h4><ul>{person.healthConditions.map((condition) => <li key={condition.id}><strong>{condition.label}</strong><span>{condition.stageLabel}</span>{condition.startedAt && <small>Sedan {dateLabel(condition.startedAt)}</small>}</li>)}</ul></section>}
       {person.opinionReasons?.length > 0 && <details className="char-explanation"><summary>Varför denna åsikt?</summary><ul>{person.opinionReasons.map((reason, index) => <li key={index}>{text(reason)}{reason.value != null ? `: ${signed(reason.value)}` : ""}</li>)}</ul></details>}
@@ -378,7 +388,7 @@ function OfficesView({ view, setTab, busy = false, runAction, onHold }) {
     return <article className="char-card char-office" key={office.id}><div><span className="char-eyebrow">{office.typeLabel || humanize(office.type || "Ämbete")}</span><h4>{office.name || office.title}</h4><p>{office.description || office.mandate || "Ämbetet har egna befogenheter och skyldigheter."}</p></div><div className="char-office-holder">{holder ? <><Portrait person={holder} size="small" /><span><strong>{holder.name}</strong><small>{holder.familyName}</small></span></> : <span className="char-badge char-badge--warning">Vakant</span>}</div>{office.regentId && <p>Regent: <strong>{people[office.regentId]?.name}</strong></p>}</article>;
   })}</div><CouncilSeats council={view.court?.council} /><GovernanceSummary view={view} /><SuccessionForecast forecast={succession.forecast} /><ForeignRealms realms={view.foreignRealms} busy={busy} openId={envoyTo} onEnvoy={setEnvoyTo}
     renderEnvoy={(realm) => <EnvoyView realm={realm} busy={busy} runAction={runAction} onHold={onHold} onClose={() => setEnvoyTo(null)} />} /><BorderTribes tribes={view.tribes} />
-  <section className="char-card char-succession"><span className="char-eyebrow">Nästa generation</span><h3>Succession och familjens framtid</h3>{view.realm && <p className="char-succession-law">Tronföljd: <strong>{view.realm.successionLawLabelSv}</strong></p>}<p>{succession.description || succession.lawLabel || "Härskarämbete, familjeledning och personlig egendom följer egna regler. Familjens gemensamma tillgångar består vid ett personligt arv."}</p><div className="char-succession-grid"><div><h4>Tronföljd</h4>{succession.heirName || succession.heirId ? <p>{succession.heirName || people[succession.heirId]?.name}</p> : <p className="char-caption">Kandidaternas behörighet och stöd avgör övergången.</p>}{entries(succession.candidates).map((candidate, index) => <div className="char-candidate" key={candidate.id || candidate.personId || index}><strong>{candidate.name || people[candidate.personId || candidate.id]?.name}</strong><span>{candidate.reason || candidate.description || [candidate.familyName, candidate.age != null ? `${candidate.age} år` : null, candidate.archetypeLabel].filter(Boolean).join(" · ")}</span></div>)}</div><div><h4>Familjeledning</h4><p>{view.mode === "family" ? "Du fortsätter följa samma familj även om den förlorar tronen. Ämbetets offentliga medel stannar i riket." : "Du fortsätter styra riket även när en ny familj tar makten. Den nya ledningens personlighet och förmågor gäller."}</p>{succession.familyHeadName && <p>Familjens nuvarande företrädare: <strong>{succession.familyHeadName}</strong></p>}{succession.regentName && <p>Regent: <strong>{succession.regentName}</strong></p>}<p className="char-caption">Personligt arv överför den avlidnes egendom och skulder. Det överför inte statens eller familjens gemensamma kassa.</p></div></div></section>
+  <section className="char-card char-succession"><span className="char-eyebrow">Nästa generation</span><h3>Succession och familjens framtid</h3>{view.realm && <p className="char-succession-law">Tronföljd: <strong>{view.realm.successionLawLabelSv}</strong></p>}<p>{succession.description || succession.lawLabel || "Härskarämbete, familjeledning och personlig egendom följer egna regler. Familjens gemensamma tillgångar består vid ett personligt arv."}</p><div className="char-succession-grid"><div><h4>Tronföljd</h4>{succession.heirName || succession.heirId ? <p>{succession.heirName || people[succession.heirId]?.name}</p> : <p className="char-caption">Kandidaternas behörighet och stöd avgör övergången.</p>}{entries(succession.candidates).map((candidate, index) => <div className="char-candidate" key={candidate.id || candidate.personId || index}><strong>{candidate.name || people[candidate.personId || candidate.id]?.name}</strong><span>{candidate.reason || candidate.description || [candidate.familyName, candidate.age != null ? `${candidate.age} år` : null, candidate.archetypeLabel].filter(Boolean).join(" · ")}</span></div>)}</div><div><h4>Familjeledning</h4><p>{view.mode === "family" ? "Du fortsätter följa samma familj även om den förlorar tronen. Ämbetets offentliga medel stannar i riket." : "Du fortsätter styra riket även när en ny familj tar makten. Den nya ledningens personlighet och förmågor gäller."}</p>{succession.familyHeadName && <p>Familjens nuvarande företrädare: <strong>{succession.familyHeadName}</strong></p>}{succession.regentName && <p>Regent: <strong>{succession.regentName}</strong></p>}<p className="char-caption">{succession.propertyRule || "Personligt arv överför den avlidnes egendom och skulder. Det överför inte statens eller familjens gemensamma kassa."}</p></div></div></section>
   </>;
 }
 
