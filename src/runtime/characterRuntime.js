@@ -220,7 +220,8 @@ export const advanceCharacterYear = () => withCharacterMutation(async (bundle) =
   return { ok: true, ...result, operationId, error: "" };
 });
 
-export const advanceCharacterYearWithModel = async () => {
+// `onProgress` hears each step of the time skip as it starts (skipPhases.js), for the court to name.
+export const advanceCharacterYearWithModel = async ({ onProgress } = {}) => {
   if (localBusy || isSimulationBusy()) return failure("En tur pågår redan.");
   localBusy = true;
   try {
@@ -237,7 +238,7 @@ export const advanceCharacterYearWithModel = async () => {
     const days = diffGameDays(bundle.game.gameDate, target);
     const { simulateTimelineJump } = await import("../Game/AI/gameplayLazy.js");
     if (isSimulationBusy()) return failure("En annan tur har startat. Vänta tills den är klar.");
-    const turn = await simulateTimelineJump({ days, mode: "jump" });
+    const turn = await simulateTimelineJump({ days, mode: "jump", onProgress });
     assertCampaignUnchanged(startedIn, campaignId(), "modellgenererad tur");
     const next = await readGameStateBundle({ force: true });
     const ids = latestTurnEventIds(next.world);

@@ -213,6 +213,7 @@
 .char-reason { font-size: 12px; color: var(--char-danger); }
 .char-feedback { border: 1px solid var(--char-border); border-left: 3px solid var(--char-green); padding: 13px 17px; margin-bottom: 20px; background: var(--char-surface); font-size: 13px; display: flex; flex-wrap: wrap; align-items: center; gap: 7px 14px; }
 .char-feedback--error { border-left-color: var(--char-danger); }
+.char-year-elapsed { font-variant-numeric: tabular-nums; color: var(--char-muted); }
 .char-feedback--error > strong { color: var(--char-danger); }
 .char-empty { border: 1px dashed var(--char-border); border-radius: 6px; padding: 35px 25px; text-align: center; color: var(--char-muted); }
 .char-empty strong { color: var(--char-ink); font-family: Georgia, serif; font-size: 22px; font-weight: 400; }

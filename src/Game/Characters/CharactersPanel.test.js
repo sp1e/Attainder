@@ -23,6 +23,7 @@ import * as characterLanguageModule from "../../runtime/characterLanguage.js";
 import * as nameInitialsModule from "./nameInitials.js";
 import * as priceModule from "./priceParts.js";
 import * as yearRefusalModule from "./yearRefusal.js";
+import * as yearProgressModule from "./yearProgress.js";
 import { buttonNamed, createHookDriver, findAll, settle, textOf } from "../testing/hookDriver.js";
 import { pageReading } from "../testing/pageReading.js";
 import { loadNativeBook } from "../../../scripts/i18n/sweep-engine-text.mjs";
@@ -41,6 +42,7 @@ const courtCompiled = compileFile("CourtSections.jsx");
 const intrigueCompiled = compileFile("IntrigueView.jsx");
 const conversationCompiled = compileFile("ConversationView.jsx");
 const envoyCompiled = compileFile("EnvoyView.jsx");
+const yearClockCompiled = compileFile("YearClock.jsx");
 
 // The views read their number locale from the real module: with no stored
 // language it is the Swedish one, as these tests expect.
@@ -133,6 +135,7 @@ function loadPanel(view, { busy = false, theme = "light", panelState = true, tab
     },
     "./playerText.js": playerTextModule,
     "./yearRefusal.js": yearRefusalModule,
+    "./yearProgress.js": yearProgressModule,
     "./characters.css": {},
     "./HistoricalRecordView.jsx": { default: () => React.createElement("p", null, "HISTORISK POST"), holdFocus: () => {}, useChronicleRequest: () => {}, __esModule: true },
     "./LocalModelConnect.jsx": { default: () => null, ConnectModelButton: () => null, __esModule: true },
@@ -144,6 +147,8 @@ function loadPanel(view, { busy = false, theme = "light", panelState = true, tab
   modules["./IntrigueView.jsx"] = runModule(intrigueCompiled, modules);
   modules["./ConversationView.jsx"] = runModule(conversationCompiled, modules);
   modules["./EnvoyView.jsx"] = runModule(envoyCompiled, modules);
+  // The clock's timer is a stub: a render here never unmounts, so a real timer would outlive the test.
+  modules["./YearClock.jsx"] = runModule(yearClockCompiled, modules, { setInterval: () => 0, clearInterval: () => {} });
   const exports = runModule(compiled, modules, { window: { matchMedia: () => ({ matches: theme === "dark" }) }, localStorage: { getItem: () => "system" }, ...globals });
   return { ...exports, IntrigueView: modules["./IntrigueView.jsx"].default, ConversationView: modules["./ConversationView.jsx"].default,
     EnvoyView: modules["./EnvoyView.jsx"].default, ForeignRealms: modules["./CourtSections.jsx"].ForeignRealms, BorderTribes: modules["./CourtSections.jsx"].BorderTribes, calls };
@@ -1577,6 +1582,33 @@ test("a refused year names its failure and offers the year again", async () => {
     await settle();
     assert.equal(turns, 2, "the button turns the year again");
   } finally { console.warn = realWarn; }
+});
+
+test("while the model writes the year, the panel names the step it is in and the time it has taken", async () => {
+  const driver = createHookDriver();
+  const view = engineCampaign().view;
+  let release;
+  const { default: Panel } = loadPanel(view, { react: driver.react, globals: {
+    window: { matchMedia: () => ({ matches: false }), addEventListener() {}, removeEventListener() {} }, document: { activeElement: null } },
+  runtime: { advanceCharacterYearWithModel: ({ onProgress }) => { onProgress({ phase: "writing", label: "Writing events", detail: "" });
+    return new Promise((resolve) => { release = resolve; }); } } });
+  const draw = () => driver.render(React.createElement(Panel, { open: true, onClose: () => {} }));
+  let tree = draw();
+  await settle();
+  tree = draw();
+  const turning = findAll(tree, (node) => node.props?.className === "char-button char-button--advance")[0].props.onClick();
+  await settle();
+  tree = draw();
+  const notice = findAll(tree, (node) => node.props?.role === "status" && node.props?.className === "char-feedback")[0];
+  assert.match(textOf(notice), /^Skriver årets händelser0:0\d/, "the step, then the clock");
+  assert.doesNotMatch(textOf(notice), /Writing events/, "the English label is not shown");
+  assert.equal(findAll(notice, (node) => node.type === "time")[0].props["aria-hidden"], "true");
+  release({ ok: true, events: [] });
+  await turning;
+  await settle();
+  tree = draw();
+  assert.doesNotMatch(textOf(tree), /Skriver årets händelser/, "the step goes when the year is written");
+  assert.equal(findAll(tree, (node) => node.type === "time" && node.props?.className === "char-year-elapsed").length, 0, "and the clock with it");
 });
 
 // --- Personer tab ---
