@@ -4,6 +4,8 @@
 import React from "react";
 import { characterNumberLocale } from "../../runtime/characterLanguage.js";
 import { dateLabel } from "./ActionBox.jsx";
+import YearClock from "./YearClock.jsx";
+import { yearPhaseText } from "./yearProgress.js";
 
 /**
  * A month's short name in the player's language; January carries its year, with the era before it began. `updates`
@@ -34,7 +36,7 @@ const Tick = ({ tick, onOpenMatter }) => {
 
 /** `held`: a conversation's request stands open in the docked panel, and the year waits for its answer. */
 export default function CourtYearLine({ line, year, locked, ended, held = false, updates, onOpenMatter, onAdvance, onReveal, onDismiss }) {
-  const { busy, kind, error } = year;
+  const { busy, kind, error, phase, startedAt } = year;
   return (
     <footer className="court-year" aria-label="Året som kommer">
       {error && (
@@ -47,8 +49,12 @@ export default function CourtYearLine({ line, year, locked, ended, held = false,
       )}
       <button type="button" className="court-year-last" disabled={locked} onClick={onReveal}>Visa senaste turens händelser →</button>
       <div className={busy ? "court-year-line court-year-line--working" : "court-year-line"}>
-        {/* The notice's place is always there, so that its text is announced when it comes. */}
-        <p className="court-year-working" role="status">{busy && kind === "year" ? "Modellen arbetar med årets händelser" : ""}</p>
+        {/* The notice's place is always there, so that its text is announced when it comes. It names the step the
+            year is in, with the time the year has taken. */}
+        <p className="court-year-working" role="status">{busy && kind === "year" && <>
+          <span>{yearPhaseText(phase) || "Modellen arbetar med årets händelser"}</span>
+          <YearClock className="court-year-elapsed" since={startedAt} />
+        </>}</p>
         {line.ticks.map((tick) => <Tick key={tick.dueAt} tick={tick} onOpenMatter={onOpenMatter} />)}
         <div className="court-year-months" aria-hidden="true">
           {line.months.map((mark) => <span key={`${mark.year}-${mark.month}`} style={{ left: `${(mark.at * 100).toFixed(2)}%` }}>{monthText(mark, updates)}</span>)}

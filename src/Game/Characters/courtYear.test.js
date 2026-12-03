@@ -82,13 +82,13 @@ test("the year turns through the panel's own entry, one turn at a time, and its 
   const year = createCourtYear(async () => ({
     advanceCharacterYearWithModel: () => { calls.push("advance"); return new Promise((resolve) => { release = resolve; }); },
     revealLatestCharacterTurn: async () => { calls.push("reveal"); return { ok: true, events: [{ id: "e1", title: "Sist" }] }; },
-  }));
+  }), { now: () => 1000 });
   const seen = [];
   const stop = year.subscribe(() => seen.push(year.read().busy));
   const first = year.advance("karl");
   await settled();
-  assert.deepEqual({ ...year.read() }, { campaign: "karl", busy: true, kind: "year", error: "", report: null });
-  assert.deepEqual(year.of("papal"), { campaign: null, busy: true, kind: null, error: "", report: null }, "another campaign sees that a turn is being written, and nothing of it");
+  assert.deepEqual({ ...year.read() }, { campaign: "karl", busy: true, kind: "year", error: "", report: null, phase: "", startedAt: 1000 });
+  assert.deepEqual(year.of("papal"), { campaign: null, busy: true, kind: null, error: "", report: null, phase: "", startedAt: null }, "another campaign sees that a turn is being written, and nothing of it");
   assert.equal(year.of("karl"), year.read());
   await year.advance("karl");
   await year.reveal("karl");
@@ -97,15 +97,41 @@ test("the year turns through the panel's own entry, one turn at a time, and its 
   assert.equal(year.read().busy, true, "nothing closes while the year is written");
   release({ ok: true, state: { revision: 26 }, events: [{ id: "e1", title: "Ett år" }], interruption: { type: "watch", message: "Stopp." } });
   await first;
-  assert.deepEqual(year.read(), { campaign: "karl", busy: false, kind: "year", error: "",
+  assert.deepEqual(year.read(), { campaign: "karl", busy: false, kind: "year", error: "", phase: "", startedAt: null,
     report: { kind: "year", revision: 26, events: [{ id: "e1", title: "Ett år" }], interruption: { type: "watch", message: "Stopp." } } });
-  assert.deepEqual(year.of("papal"), { campaign: null, busy: false, kind: null, error: "", report: null });
+  assert.deepEqual(year.of("papal"), { campaign: null, busy: false, kind: null, error: "", report: null, phase: "", startedAt: null });
   assert.deepEqual(seen, [true, false]);
   year.close();
   assert.equal(year.read().report, null);
   await year.reveal("karl");
   assert.deepEqual(year.read().report, { kind: "last", revision: null, events: [{ id: "e1", title: "Sist" }], interruption: null });
   stop();
+});
+
+test("while the year is written it names the step it is in and when it began", async () => {
+  let release, progress;
+  let clock = 5000;
+  const year = createCourtYear(async () => ({
+    advanceCharacterYearWithModel: ({ onProgress }) => { progress = onProgress; return new Promise((resolve) => { release = resolve; }); },
+    revealLatestCharacterTurn: async ({ onProgress }) => { onProgress({ phase: "reading" }); return { ok: true, events: [] }; },
+  }), { now: () => clock });
+  const first = year.advance("karl");
+  await settled();
+  clock = 9000;
+  assert.deepEqual([year.read().phase, year.read().startedAt], ["", 5000], "the year begins with no step named");
+  progress({ phase: "reading", label: "Reading the world", detail: "" });
+  assert.equal(year.read().phase, "reading");
+  progress({ phase: "writing", label: "Writing events", detail: "part 2 of 3" });
+  assert.equal(year.read().phase, "writing", "the step is named by its key, never by the English label");
+  assert.equal(year.read().startedAt, 5000, "the year keeps the time it began");
+  assert.equal(year.of("papal").phase, "", "another campaign sees no step");
+  release({ ok: true, state: { revision: 3 }, events: [] });
+  await first;
+  assert.deepEqual([year.read().phase, year.read().startedAt], ["", null], "a written year leaves no step behind");
+  progress({ phase: "history" });
+  assert.equal(year.read().phase, "", "a step heard after the year is written is not shown");
+  await year.reveal("karl");
+  assert.equal(year.read().phase, "", "reading the last turn names no step");
 });
 
 test("a refusal is the engine's sentence, and an internal error is kept from the player", async () => {

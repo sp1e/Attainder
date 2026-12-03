@@ -322,7 +322,8 @@
 .court-shell .court-tick:hover b { text-decoration: underline; }
 .court-year-line--working .court-tick { opacity: 0.3; }
 .court-year-working:empty { display: none; }
-.court-year-working { position: absolute; inset: 0 0 1.2rem 0; z-index: 1; margin: 0; display: flex; align-items: center; justify-content: center; font-size: 0.95rem; color: var(--court-metal); }
+.court-year-working { position: absolute; inset: 0 0 1.2rem 0; z-index: 1; margin: 0; display: flex; align-items: center; justify-content: center; gap: 0.6rem; font-size: 0.95rem; color: var(--court-metal); }
+.court-year-elapsed { font-variant-numeric: tabular-nums; opacity: 0.75; }
 .court-year-refusal {
   position: absolute; left: 0; right: 0; bottom: calc(100% + 0.4rem); display: flex; align-items: center; gap: 0.8rem; padding: 0.5rem 0.7rem;
   border: 1px solid var(--court-rule); border-left: 3px solid var(--court-minium); border-radius: 8px; background: rgba(20, 16, 12, 0.96); font-size: 0.92rem; line-height: 1.3;
