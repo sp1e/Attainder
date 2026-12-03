@@ -6,13 +6,15 @@ import { plotRandom, spymasterOf } from './extensions.js';
 import { isImprisoned } from './prisoners.js';
 
 // Rumors: what the controlled family hears. A record is { id: 'rumor-<n>', date, topic, subjectId, claimedActorId, truthful, reliability, sourceKind, sourceId, heardByFamilyId } and lives in state.rumors.
-// Two sources: a scheme of another house that the spymaster (else the representative) picks up on a monthly check, and a spread_rumor action, which every family hears and which is never true.
+// Four sources: a scheme of another house that the spymaster (else the representative) picks up on a monthly check; a spread_rumor action, which every family hears and which is never true; and the court's yearly gossip (gossip.js), a true whisper about a secret or a made-up slander, both heard by every family.
 // Hearing, accuracy and the false-name pick draw only from the plot stream (plotRandom). Presentation and validation draw nothing, and `truthful` and `sourceId` never leave the engine.
 // The topic table is the catalog's (a player picks it as means.topic). This file imports prisoners.js but not schemes.js or actionResolution.js, which import it.
 
 export { RUMOR_TOPICS };
 export const RUMOR_RELIABILITY = Object.freeze(['osäker', 'trolig', 'säker']);
-export const RUMOR_SOURCES = Object.freeze(['scheme', 'action']);
+export const RUMOR_SOURCES = Object.freeze(['scheme', 'action', 'whisper', 'slander']);
+// A whisper's topic by its secret's type (gossip.js writes it).
+const WHISPERED = Object.freeze({ affair: 'affair', illegitimate_child: 'illegitimate' });
 export const EVERYONE = '*';
 export const MAX_PER_SCHEME = 3;
 export const PRESENTED = 20;
@@ -36,6 +38,7 @@ const INVALID = Object.freeze({
   date: 'Ett rykte har ett ogiltigt datum.',
   source: 'Ett rykte stämmer inte med sin källa.',
   scheme: 'Ryktena hör inte ihop med planerna: en plan har högst tre rykten.',
+  whisper: 'Ryktena hör inte ihop med hemligheterna: en hemlighet viskas om högst en gång.',
 });
 
 const plainObject = (value) => Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -155,7 +158,19 @@ function checkActionSource(state, item) {
   if (item.truthful || item.claimedActorId !== null || item.heardByFamilyId !== EVERYONE) fail(INVALID.source);
 }
 
-/** Validates state.rumors on load: ids `rumor-<n>` unique and within state.sequence, a known topic, reliability and source kind, existing people and family (or '*'), a canonical date not after today, and a source that matches: a scheme rumor is of a plan the player did not order, has the topic and date the plan gives, names its actor exactly when it is true, and a scheme has at most three; an action rumor is false, names nobody, is heard by everyone and is named by a rumor effect of its log entry. Throws a Swedish sentence about the rumors. Call after validateActionLog and validateSchemes. */
+// Court gossip: hearsay with no named culprit, heard by everyone. A whisper is true, about the subject of an unexposed-at-the-time affair or illegitimate child, on its topic, and not dated before the secret. A slander is false, on affair or illegitimate, from an existing person about someone else.
+function checkGossipSource(state, item) {
+  if (item.claimedActorId !== null || item.heardByFamilyId !== EVERYONE || item.reliability !== HEARSAY) fail(INVALID.source);
+  if (item.sourceKind === 'slander') {
+    if (item.truthful || !personOf(state, item.sourceId) || item.sourceId === item.subjectId || !Object.values(WHISPERED).includes(item.topic)) fail(INVALID.source);
+    return;
+  }
+  const secret = Array.isArray(state.secrets) ? state.secrets.find((candidate) => candidate?.id === item.sourceId) : null;
+  if (!item.truthful || !secret || WHISPERED[secret.type] !== item.topic || secret.subjectId !== item.subjectId) fail(INVALID.source);
+  if (typeof secret.createdAt === 'string' && compareGameDates(item.date, secret.createdAt) < 0) fail(INVALID.date);
+}
+
+/** Validates state.rumors on load: ids `rumor-<n>` unique and within state.sequence, a known topic, reliability and source kind, existing people and family (or '*'), a canonical date not after today, and a source that matches: a scheme rumor is of a plan the player did not order, has the topic and date the plan gives, names its actor exactly when it is true, and a scheme has at most three; an action rumor is false, names nobody, is heard by everyone and is named by a rumor effect of its log entry; a whisper is true and matches its secret, once per secret; a slander is false and comes from another person. Throws a Swedish sentence about the rumors. Call after validateActionLog and validateSchemes. */
 export function validateRumors(state) {
   if (!Array.isArray(state.rumors)) fail(INVALID.list);
   const ids = new Set(), perScheme = new Map();
@@ -164,6 +179,14 @@ export function validateRumors(state) {
     ids.add(item.id);
     if (item.sourceKind === 'action') {
       checkActionSource(state, item);
+      continue;
+    }
+    if (item.sourceKind === 'whisper' || item.sourceKind === 'slander') {
+      checkGossipSource(state, item);
+      if (item.sourceKind === 'whisper') {
+        perScheme.set(`whisper|${item.sourceId}`, (perScheme.get(`whisper|${item.sourceId}`) ?? 0) + 1);
+        if (perScheme.get(`whisper|${item.sourceId}`) > 1) fail(INVALID.whisper);
+      }
       continue;
     }
     checkSchemeSource(state, item);

@@ -423,7 +423,7 @@ The owner also requested year-by-year historical research for approximately 3300
 
 ## Known Phase 2 limitations
 
-- A player can infer that a rumor is fabricated. A rumor about `Otrohet` or `Oäkta börd` can only come from `Sprida rykte`, and one without a claimant is shown as `osäker`.
+- Since backlog row 37 a rumor about `Otrohet` or `Oäkta börd` can also be the court's gossip (`server/characters/gossip.js`): a true whisper about an unexposed secret or a slander from someone in another house. A rumor from a scheme still names a claimant; gossip and `Sprida rykte` name none.
 
 ## Still open
 
