@@ -1,9 +1,12 @@
 import { prepareHistoricalCampaignStart, validatePlayableScenario, validateRawStartFields, validateSavedGameBundle, validateCompanion, companionMap, companionCoverType, requirePrepared, sameJson } from "./historicalPreparation.js";
 import { HISTORICAL_BOOKMARKS, HISTORICAL_START_ORDER, contentFingerprint, keptEditedCopyMeta, orderWithAfter, shippedFingerprintField,
-  shippedStartEdited, shippedStartNeedsUpgrade, shippedStartUntracked, withLibraryFields } from "./historicalStarts.js";
+  shippedStartEdited, withLibraryFields } from "./historicalStarts.js";
 import { HISTORICAL_SUMMARY_SCHEMA, historicalStartFromSummary } from "./historicalStartSummary.js";
 import { checkedHistoricalStartSummary } from "./historicalSummaryCheck.js";
-import { uniqueGameName as policyUniqueGameName } from "./library/libraryPolicy.js";
+import {
+  exportedGameBundle, gameOrderWithFirst, hasScenarioEdits, importedGameMeta, newGameMeta, pickHubProvenance,
+  planShippedStartUpgrade, readGameBundleParts, shippedStartPackageCurrent, uniqueGameName as policyUniqueGameName,
+} from "./library/libraryPolicy.js";
 import { withScenarioLicense, preserveComponentProvenance } from "./scenarioLicense.js";
 /*! Open Historia — portions (regions.geojson scenario asset + custom-map seeding) © 2026 Nicholas Krol, AGPL-3.0-or-later (see LICENSE). */
 import fs from "fs";
@@ -32,7 +35,6 @@ import { DATA_DIR as SERVER_DATA_DIR } from "./dataDir.js";
 import { coarsenFeatureCollection } from "./coarseGeometry.js";
 import { builtInMetaEdited } from "./builtInStamps.js";
 import {
-  fetchableHubOrigin,
   hubOriginAfterWrite,
   normalizeHubOrigin,
   normalizeHubPublished,
@@ -1643,7 +1645,7 @@ const keepEditedShippedStart = (id, storedMeta) => {
 const replaceShippedStart = (entry, stored) => {
   const candidate = shippedStartCandidate(entry.id);
   // A package at another version than the list names would be replaced again on every start.
-  if (candidate.data.world?.historicalScenario?.contentVersion !== entry.contentVersion) {
+  if (!shippedStartPackageCurrent(candidate, entry)) {
     console.warn(`[historical start] ${entry.id}: the shipped package is not ${entry.contentVersion}, so the installed copy stays`);
     return;
   }
@@ -1657,7 +1659,7 @@ const replaceShippedStart = (entry, stored) => {
 // A current copy without a fingerprint gets the shipped package's (shippedStartUntracked).
 const trackShippedStart = (entry) => {
   const candidate = shippedStartCandidate(entry.id);
-  if (candidate.data.world?.historicalScenario?.contentVersion === entry.contentVersion) recordShippedFingerprint(entry.id, candidate);
+  if (shippedStartPackageCurrent(candidate, entry)) recordShippedFingerprint(entry.id, candidate);
 };
 
 // A start the player deleted is absent from the manifest and stays deleted.
@@ -1665,8 +1667,9 @@ const upgradeShippedStart = (entry) => {
   if (checkedShippedStarts.has(entry.id)) return;
   if (getScenarioManifest().order.includes(entry.id)) {
     const stored = storedShippedStart(entry.id);
-    if (shippedStartNeedsUpgrade(stored, entry)) replaceShippedStart(entry, stored);
-    else if (shippedStartUntracked(stored, entry)) trackShippedStart(entry);
+    const plan = planShippedStartUpgrade({ inManifest: true, stored, entry });
+    if (plan === "replace") replaceShippedStart(entry, stored);
+    else if (plan === "track") trackShippedStart(entry);
   }
   checkedShippedStarts.add(entry.id);
 };
@@ -2381,7 +2384,7 @@ const createScenario = ({
 
 const createGame = (request = {}) => {
   ensureGameStore();
-  const { accentColor, description, eyebrow, features, heroSubtitle, heroTitle, id, name, scenarioId, seedGameId, setActive, subtitle } = request;
+  const { id, name, scenarioId, seedGameId, setActive } = request;
   const source = rawGameSource(seedGameId);
   const selectedId = String(scenarioId || DEFAULT_SCENARIO_ID);
   const candidate = rawScenarioCandidate(selectedId);
@@ -2399,55 +2402,11 @@ const createGame = (request = {}) => {
   }
   const createdAt = new Date().toISOString();
   const scenarioSummary = sourceScenario ?? getScenarioSummary(sourceGame?.scenarioId ?? DEFAULT_SCENARIO_ID);
-  const seedName = sourceGame?.name ?? scenarioSummary.name;
 
-  writeJsonFile(getGameMetaPath(resolvedGameId), {
-    features: normalizeFeatureOverrides(features ?? sourceGame?.features),
-    importedOriginalScenarioId: sourceGame?.importedOriginalScenarioId ?? null,
-    importedScenarioUnbound: sourceGame?.importedScenarioUnbound === true,
-    importedScenarioName: sourceGame?.importedScenarioName ?? null,
-    importedScenarioOrigin: sourceGame?.importedScenarioOrigin ?? null,
-    accentColor:
-    String(accentColor ?? "").trim() ||
-    sourceGame?.accentColor ||
-    scenarioSummary.accentColor ||
-    DEFAULT_GAME_META.accentColor,
-    createdAt,
-    description:
-    String(description ?? "").trim() ||
-    sourceGame?.description ||
-    scenarioSummary.description ||
-    DEFAULT_GAME_META.description,
-    eyebrow:
-    String(eyebrow ?? "").trim() ||
-    sourceGame?.eyebrow ||
-    DEFAULT_GAME_META.eyebrow,
-    heroSubtitle:
-    String(heroSubtitle ?? "").trim() ||
-    sourceGame?.heroSubtitle ||
-    scenarioSummary.heroSubtitle ||
-    DEFAULT_GAME_META.heroSubtitle,
-    heroTitle:
-    String(heroTitle ?? "").trim() ||
-    sourceGame?.heroTitle ||
-    scenarioSummary.heroTitle ||
-    DEFAULT_GAME_META.heroTitle,
-    name: String(name ?? "").trim() || `${seedName} Session`,
-                scenarioId: scenarioSummary.id,
-                coverImageContentType: sourceGame?.coverImageContentType ?? null,
-                subtitle:
-                String(subtitle ?? "").trim() ||
-                sourceGame?.subtitle ||
-                scenarioSummary.subtitle ||
-                DEFAULT_GAME_META.subtitle,
-                updatedAt: createdAt,
-  });
+  writeJsonFile(getGameMetaPath(resolvedGameId), newGameMeta({ request, sourceGame, scenarioSummary, createdAt, defaults: DEFAULT_GAME_META }));
 
   const manifest = getGameManifest();
-  manifest.order = resolveOrderedIds(manifest.order, GAMES_DIR, DEFAULT_GAME_ID).filter(
-    (entry) => entry !== resolvedGameId,
-  );
-  manifest.order.unshift(resolvedGameId);
+  manifest.order = gameOrderWithFirst(resolveOrderedIds(manifest.order, GAMES_DIR, DEFAULT_GAME_ID), resolvedGameId);
   if (setActive) {
     manifest.activeGameId = resolvedGameId;
   }
@@ -2458,13 +2417,6 @@ const createGame = (request = {}) => {
 
   return getGameDetails(resolvedGameId);
 };
-
-// The hub bookkeeping a scenario write may carry (server/hubProvenance.js):
-// hubOrigin (null unlinks the scenario from the post it was downloaded from),
-// hubPublished (the player's own post) and hubReviews (suggestions reviewed).
-const HUB_PROVENANCE_KEYS = ["hubOrigin", "hubPublished", "hubReviews"];
-const pickHubProvenance = (body) =>
-  Object.fromEntries(HUB_PROVENANCE_KEYS.filter((key) => Object.hasOwn(body ?? {}, key)).map((key) => [key, body[key]]));
 
 const updateScenario = (scenarioId, body = {}) => {
   const {
@@ -2495,8 +2447,7 @@ const updateScenario = (scenarioId, body = {}) => {
   // A write that only records hub bookkeeping is not an edit: it must not stamp
   // updatedAt, and must not mark a downloaded copy as changed.
   const provenance = pickHubProvenance(body);
-  const edits = [accentColor, countryNameOverrides, description, eyebrow, features, game, gamePatch, heroSubtitle,
-    heroTitle, name, prompts, promptsPatch, storage, subtitle, world, worldPatch].some((value) => value !== undefined);
+  const edits = hasScenarioEdits(body);
   if (Object.keys(provenance).length && !edits) {
     writeScenarioMeta(scenarioId, provenance, { touch: false });
     if (setActive) setSelectedScenario(scenarioId);
@@ -3853,55 +3804,16 @@ const exportGameBundle = (gameId) => {
     else delete data.stats;
   }
 
-  return {
+  return exportedGameBundle({
+    schema: GAME_BUNDLE_SCHEMA,
+    builtInIds: BUILT_IN_SCENARIO_IDS,
+    game: { ...game, features: cloneJson(game.features) },
+    scenario,
+    // Only worth measuring when the map might actually have to travel.
+    scenarioBytes: scenario?.missing ? 0 : scenarioBundleBytes(game.scenarioId),
     data,
     exportedAt: new Date().toISOString(),
-    game: {
-      accentColor: game.accentColor,
-      // When the campaign began and when it was last written, as the sender's
-      // record had them. An import that minted its own would tell the receiver the
-      // campaign started the moment it arrived.
-      createdAt: game.createdAt,
-      features: cloneJson(game.features),
-      description: game.description,
-      eyebrow: game.eyebrow,
-      heroSubtitle: game.heroSubtitle,
-      heroTitle: game.heroTitle,
-      name: game.name,
-      subtitle: game.subtitle,
-      updatedAt: game.updatedAt,
-    },
-    schema: GAME_BUNDLE_SCHEMA,
-    // Enough for the receiving install to decide whether it can open this game,
-    // and to say what is missing when it cannot. `builtIn` and `hubOrigin` are
-    // the SENDER'S answers: the sender is the only one who knows whether the map
-    // is one both installs ship, or one that can still be fetched from the hub.
-    scenarioRef: {
-      builtIn: BUILT_IN_SCENARIO_IDS.has(game.scenarioId),
-      // Only a copy that is still the post's file can be fetched again; an
-      // edited one keeps its link but travels in the zip (hubProvenance.js).
-      hubOrigin: fetchableHubOrigin(scenario?.missing ? game.importedScenarioOrigin : scenario?.hubOrigin),
-      // This install does not have the map either — the game was imported without
-      // it, or the scenario was deleted out from under it. There is nothing to
-      // embed, so the zip travels as a pointer and the receiver is left in
-      // exactly the position the sender is in, which is the honest answer.
-      missing: Boolean(scenario?.missing),
-      scenarioId: game.importedScenarioUnbound ? null : scenario?.missing ? game.importedOriginalScenarioId || game.scenarioId : game.scenarioId,
-      // Only worth measuring when the map might actually have to travel.
-      scenarioBytes:
-      scenario?.missing
-      ? 0
-      : scenarioBundleBytes(game.scenarioId),
-      // A missing scenario is named by its id (buildScenarioCatalogEntry), which
-      // is not a name a player can go and ask someone for. If THIS game was
-      // itself imported without its map, it remembers what the last sender called
-      // it — pass that on, so the name survives being handed along a chain
-      // instead of decaying to an id at the first hop.
-      scenarioName: scenario?.missing
-      ? game.importedScenarioName || game.scenarioId
-      : scenario?.name || game.scenarioId,
-    },
-  };
+  });
 };
 
 // The rule is in library/libraryPolicy.js; this reads the names it has to avoid.
@@ -3916,20 +3828,10 @@ const uniqueGameName = (requested) =>
 // would yank a player out of a campaign mid-turn, and the card has a Play button
 // for when they are ready.
 const persistImportedGameBundle = (bundle, trustedScenarioId = null) => {
-  if (!bundle || typeof bundle !== "object") {
-    throw new Error("Game bundle must be a JSON object.");
-  }
-
-  if (!ACCEPTED_GAME_BUNDLE_SCHEMAS.has(bundle.schema)) {
-    throw new Error("Unsupported game bundle schema.");
-  }
+  const { meta, data, ref, originalScenarioId } = readGameBundleParts(bundle, ACCEPTED_GAME_BUNDLE_SCHEMAS);
   requirePrepared(validateSavedGameBundle(bundle));
   ensureGameStore();
 
-  const meta = bundle.game && typeof bundle.game === "object" ? bundle.game : {};
-  const data = bundle.data && typeof bundle.data === "object" ? bundle.data : {};
-  const ref = bundle.scenarioRef && typeof bundle.scenarioRef === "object" ? bundle.scenarioRef : {};
-  const originalScenarioId = String(ref.scenarioId ?? "").trim();
   const unresolved = !trustedScenarioId;
   const scenarioId = unresolved ? ensureUniqueId("unresolved-map", "scenario") : originalScenarioId;
 
@@ -3938,34 +3840,10 @@ const persistImportedGameBundle = (bundle, trustedScenarioId = null) => {
   ensureDirectory(gameDir);
   ensureDirectory(path.join(gameDir, "storage"));
 
-  const arrivedAt = new Date().toISOString();
-  // The sender's dates where it sent them, so the card reads as the campaign it
-  // is rather than one begun on import. importedAt below is the arrival.
-  const createdAt = String(meta.createdAt ?? "").trim() || arrivedAt;
-
-  writeJsonFile(getGameMetaPath(gameId), {
-    accentColor: String(meta.accentColor ?? "").trim() || DEFAULT_GAME_META.accentColor,
-    features: normalizeFeatureOverrides(meta.features),
-    createdAt,
-    description: String(meta.description ?? "").trim() || DEFAULT_GAME_META.description,
-    eyebrow: String(meta.eyebrow ?? "").trim() || DEFAULT_GAME_META.eyebrow,
-    heroSubtitle: String(meta.heroSubtitle ?? "").trim() || DEFAULT_GAME_META.heroSubtitle,
-    heroTitle: String(meta.heroTitle ?? "").trim() || DEFAULT_GAME_META.heroTitle,
-    // What the SENDER called the scenario. Kept because a scenario this install
-    // does not have is shown by its id, and an id is not what a player has to go
-    // and ask the sender for.
-    importedScenarioName: String(ref.scenarioName ?? "").trim() || null,
-    importedOriginalScenarioId: unresolved ? originalScenarioId || null : null,
-    importedScenarioUnbound: !originalScenarioId,
-    // Whether the sender believed the map could still be fetched. Read when the
-    // player presses Play on a game whose scenario is not here.
-    importedScenarioOrigin: normalizeHubOrigin(ref.hubOrigin),
-    importedAt: arrivedAt,
-    name: uniqueGameName(meta.name),
-    scenarioId,
-    subtitle: String(meta.subtitle ?? "").trim() || DEFAULT_GAME_META.subtitle,
-    updatedAt: String(meta.updatedAt ?? "").trim() || arrivedAt,
-  });
+  writeJsonFile(getGameMetaPath(gameId), importedGameMeta({
+    meta, ref, originalScenarioId, scenarioId, unresolved, name: uniqueGameName(meta.name),
+    arrivedAt: new Date().toISOString(), defaults: DEFAULT_GAME_META,
+  }));
 
   for (const assetKey of GAME_BUNDLE_DATA_KEYS) {
     const value = data[assetKey];
@@ -3977,10 +3855,7 @@ const persistImportedGameBundle = (bundle, trustedScenarioId = null) => {
   }
 
   const manifest = getGameManifest();
-  manifest.order = resolveOrderedIds(manifest.order, GAMES_DIR, DEFAULT_GAME_ID).filter(
-    (entry) => entry !== gameId,
-  );
-  manifest.order.unshift(gameId);
+  manifest.order = gameOrderWithFirst(resolveOrderedIds(manifest.order, GAMES_DIR, DEFAULT_GAME_ID), gameId);
   saveGameManifest(manifest);
 
   return getGameDetails(gameId);
