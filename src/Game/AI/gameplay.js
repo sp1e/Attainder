@@ -2,6 +2,7 @@ import { buildPromptRegionCatalog } from "./promptRegionCatalog.js";
 /*! Open Historia — portions (briefing dossiers + timeout/fallback hardening) © 2026 Nicholas Krol, AGPL-3.0-or-later (see LICENSE). */
 import { callAI, providerSupportsBatch, retrieveAIBatch, sendDiplomaticMessageOnceOff, submitAIBatch } from "./main.jsx";
 import { jumpDayStep, jumpTargetDate } from "../../runtime/jumpDates.js";
+import { answerChecks, isCourtCampaign } from "./courtYearAnswerCheck.js";
 import { assertCharacterModelGeneration, assertCharacterTurnHorizon, buildCharacterPromptContext, buildHistoricalPromptContext, getCharacterEventBudget,
   planCharacterTurnHorizon, prepareCharacterTimeline } from "../../runtime/characterWorld.js";
 import { commitCharacterCampaign } from "../../runtime/characterRuntime.js";
@@ -7781,7 +7782,7 @@ const applySimulationResult = async ({
   // is a second search — a whole request, and a curator pass after it — to pad
   // a skip that came back thin, and a thin skip is still a skip: the lanes it
   // neglected are the ones the world director selects first next turn.
-  const breadthRepairAllowed = !baseWorld.characterSystem && !review && (!requests?.budget || requests.budget.allows("repair"));
+  const breadthRepairAllowed = !isCourtCampaign(baseWorld) && !review && (!requests?.budget || requests.budget.allows("repair"));
   const breadthRepair = !breadthRepairAllowed ? null : await maybeRepairWorldBreadthAfterCuration({
     survivingEvents: curatedEvents,
     mainEvents: dedupedEvents,
@@ -13269,7 +13270,7 @@ const runJumpSegments = async ({ context, onEvents, onProgress, signal, state })
       const [pacedMin, pacedMax] = segmentCount > 1
         ? segmentEventRange(spanDays, plannedActionShare, { pace: direction?.eventPace, totalDays: safeDays })
         : segmentEventRange(safeDays, plannedActionCount, { pace: direction?.eventPace });
-      const characterEventLimit = bundle.world.characterSystem
+      const characterEventLimit = isCourtCampaign(bundle.world)
         ? getCharacterEventBudget(state.segmentOrigin, segmentTarget) : null;
       const minEvents = characterEventLimit ? Math.min(4, characterEventLimit) : Math.max(pacedMin, scriptedBeats.length);
       const maxEvents = characterEventLimit || Math.max(pacedMax, scriptedBeats.length + 1);
@@ -13360,7 +13361,7 @@ const runJumpSegments = async ({ context, onEvents, onProgress, signal, state })
         // Only a single-call jump falls back on its own. A failing SEGMENT throws
         // instead, so the catch below can hold the turn and hand the player the
         // choice rather than quietly deciding for them.
-        ...(segmentCount > 1 || bundle.world.characterSystem
+        ...(segmentCount > 1 || isCourtCampaign(bundle.world)
           ? {}
           : { fallback: () => fallbackJumpSimulation({ bundle, days: dateStep || 1, mode, targetDate }) }),
         ...(showEvents ? { onPartialEvents: showEvents } : {}),
@@ -13391,7 +13392,8 @@ const runJumpSegments = async ({ context, onEvents, onProgress, signal, state })
           // itself (never from counting our own invocations — a schema failure on
           // attempt 1 skips this validator entirely, which used to make attempt 2
           // look "first" and leak strict feedback out as the fallback reason).
-          const strict = Boolean(bundle.world.characterSystem) || !finalAttempt;
+          const checks = answerChecks({ hasCourt: isCourtCampaign(bundle.world), finalAttempt });
+          const strict = checks.strictDates;
           // Mechanical: a batch whose dates are all real is put in date order
           // before anything counts positions (a malformed date is left for the
           // date validator below to report).
@@ -13484,8 +13486,8 @@ const runJumpSegments = async ({ context, onEvents, onProgress, signal, state })
           // switched off there while the ledgers below were strict for a court; it stays off, because no court year
           // has been measured with it on.
           const worldChangeError = await validateGeneratedWorldChanges(candidate, bundle.world, {
-            strictTransfers: !finalAttempt,
-            captureGuard: !(finalAttempt && Boolean(bundle.world.characterSystem)),
+            strictTransfers: checks.strictTransfers,
+            captureGuard: checks.captureGuard,
             receipt: draft,
             requests: state.requests,
           });
@@ -13493,7 +13495,7 @@ const runJumpSegments = async ({ context, onEvents, onProgress, signal, state })
           // The war ledger too is strict only while a retry remains, court or not: on the last answer its own
           // repair keeps an event that read as combat and takes only its war link away. One court year in five
           // was lost to a revolt that "collapses without a battle" (same spec, measured 18 November 2026).
-          const ledgerError = validateSegmentLedgers(candidate, { world: ledgerWorld, strict: !finalAttempt, segmentIndex, receipt: draft });
+          const ledgerError = validateSegmentLedgers(candidate, { world: ledgerWorld, strict: checks.strictLedger, segmentIndex, receipt: draft });
           if (ledgerError) return ledgerError;
           // The consequence check follows the ledger: its repair takes an event's war link away, and that link
           // can be the event's only consequence channel. Strict after the repair, it would refuse the year the
@@ -13501,7 +13503,7 @@ const runJumpSegments = async ({ context, onEvents, onProgress, signal, state })
           return validateSegmentStorylines(candidate, {
             world: ledgerWorld,
             analysis: worldInitiative.analysis,
-            strict: !finalAttempt,
+            strict: checks.strictStorylines,
             finalAttempt,
             originDate: state.segmentOrigin,
             targetDate: segmentTarget,
@@ -13619,7 +13621,7 @@ const runJumpSegments = async ({ context, onEvents, onProgress, signal, state })
     // A deliberate cancel must still cancel.
     if (signal?.aborted || error?.name === "AbortError") throw error;
     const reason = normalizeString(error?.message) || `AI task "jumpForward" failed.`;
-    if (bundle.world.characterSystem) {
+    if (isCourtCampaign(bundle.world)) {
       throw new Error(`Modellåret avbröts utan att flytta tiden eller ändra karaktärerna. ${reason}`, { cause: error });
     }
 
@@ -14277,7 +14279,7 @@ export const simulateTimelineJump = async ({ days, mode = "jump", onEvents, onPr
   const requestedTargetDate = jumpTargetDate(originDate, safeDays);
   // Read once: the horizon, the forecast and the applied timeline stop at the same watches.
   const characterWatches = readCharacterWatches(activeCampaignId());
-  const horizon = bundle.world.characterSystem
+  const horizon = isCourtCampaign(bundle.world)
     ? planCharacterTurnHorizon(bundle.world, requestedTargetDate, { watches: characterWatches })
     : { targetDate: requestedTargetDate, interruption: null };
   const targetDate = horizon.targetDate;
@@ -16348,7 +16350,7 @@ export const maybeGeneratePregameHistory = async () => {
     // Character scenarios already have an authored founding state, people,
     // promises and history. A second asynchronous bootstrap both invents a
     // competing past and locks out the player's first character decision.
-    if (bundle.world.characterSystem) return null;
+    if (isCourtCampaign(bundle.world)) return null;
     const briefing = normalizeString(bundle.world.startingTimelineText);
     if (!briefing) return null;
     if (normalizeEvents(bundle.events).length > 0) return null;
@@ -16396,7 +16398,7 @@ export const maybeGeneratePregameHistory = async () => {
       readWorldState({ force: true }),
       readGameData({ force: true }),
     ]);
-    if (activeCampaignId() !== campaignId || worldNow?.characterSystem) return null;
+    if (activeCampaignId() !== campaignId || isCourtCampaign(worldNow)) return null;
     if (normalizeEvents(eventsNow).length > 0) return null;
     const currentWorld = normalizeWorldState(worldNow);
     if ((currentWorld.simulationHistory ?? []).length > 0) return null;
