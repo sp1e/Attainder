@@ -6,9 +6,10 @@
 // that bundle: server/libraryStore.js for desktop and Android, and
 // src/runtime/web/libraryStore.js for the web build's IndexedDB.
 //
-// They cannot share code (one is Node with a filesystem, the other is a browser
-// with an object store), so they share a contract instead, and this is what
-// holds them to it. A key added to one list and not the other is silent: the
+// They cannot share their storage code (one is Node with a filesystem, the other
+// is a browser with an object store). The rules that need no storage (names, meta
+// records, the bundle's own shape) live once in server/library/libraryPolicy.js;
+// the constants below are the contract for the rest, and this is what holds them to it. A key added to one list and not the other is silent: the
 // export still succeeds, the import still succeeds, and one file quietly stops
 // carrying a piece of the campaign.
 //

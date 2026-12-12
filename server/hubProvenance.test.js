@@ -304,7 +304,10 @@ test("the web store writes provenance through the same rules", () => {
   const source = readFileSync(path.join(SERVER_DIR, "..", "src", "runtime", "web", "libraryStore.js"), "utf-8");
   assert.match(source, /hubOrigin: hubOriginAfterWrite\(current\.hubOrigin, updates, \{ touch \}\)/);
   assert.match(source, /writeScenarioMeta\(record, provenance, \{ touch: false \}\)/);
-  assert.match(source, /hubOrigin: fetchableHubOrigin\(scenario\?\.missing \? meta\.importedScenarioOrigin : scenario\?\.hubOrigin\)/);
+  // The export is assembled once, in the library policy both stores call.
+  const policy = readFileSync(path.join(SERVER_DIR, "library", "libraryPolicy.js"), "utf-8");
+  assert.match(policy, /hubOrigin: fetchableHubOrigin\(scenario\?\.missing \? game\.importedScenarioOrigin : scenario\?\.hubOrigin\)/);
+  assert.match(source, /exportedGameBundle\(/);
   // An import and an Update stamp the link their bundle carries, release and
   // all, through the same normalizeHubOrigin (src/runtime/web/libraryStore.test.js
   // runs both).
