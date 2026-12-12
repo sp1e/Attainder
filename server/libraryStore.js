@@ -3,6 +3,7 @@ import { HISTORICAL_BOOKMARKS, HISTORICAL_START_ORDER, contentFingerprint, keptE
   shippedStartEdited, shippedStartNeedsUpgrade, shippedStartUntracked, withLibraryFields } from "./historicalStarts.js";
 import { HISTORICAL_SUMMARY_SCHEMA, historicalStartFromSummary } from "./historicalStartSummary.js";
 import { checkedHistoricalStartSummary } from "./historicalSummaryCheck.js";
+import { uniqueGameName as policyUniqueGameName } from "./library/libraryPolicy.js";
 import { withScenarioLicense, preserveComponentProvenance } from "./scenarioLicense.js";
 /*! Open Historia — portions (regions.geojson scenario asset + custom-map seeding) © 2026 Nicholas Krol, AGPL-3.0-or-later (see LICENSE). */
 import fs from "fs";
@@ -3903,23 +3904,9 @@ const exportGameBundle = (gameId) => {
   };
 };
 
-// The sender chose the name and it is information; mangling every import to
-// guard against a collision that usually is not there costs more than it saves.
-// So: keep it, and disambiguate only on an exact match.
-const uniqueGameName = (requested) => {
-  const name = String(requested ?? "").trim() || "Imported Game";
-  const taken = new Set(getGameCatalog().games.map((entry) => entry.name));
-
-  if (!taken.has(name)) return name;
-
-  let candidate = `${name} (Imported)`;
-  let attempt = 2;
-  while (taken.has(candidate)) {
-    candidate = `${name} (Imported ${attempt})`;
-    attempt += 1;
-  }
-  return candidate;
-};
+// The rule is in library/libraryPolicy.js; this reads the names it has to avoid.
+const uniqueGameName = (requested) =>
+  policyUniqueGameName(requested, getGameCatalog().games.map((entry) => entry.name));
 
 // Deliberately NOT createGame: that seeds a new game's files from a scenario and
 // throws when the scenario is absent. An imported game brings its own files, and
