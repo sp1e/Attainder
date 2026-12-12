@@ -1,3 +1,4 @@
+/*! Open Historia — the court year's answer check, AGPL-3.0-or-later (see LICENSE). */
 // The court year's answer check: which checks on a model answer run strict, and which run at all.
 // Spec: docs/superpowers/specs/2026-11-16-court-year-world-repairs-design.md.
 //

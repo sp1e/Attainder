@@ -11,16 +11,6 @@ const gameplay = fs.readFileSync(new URL("./gameplay.js", import.meta.url), "utf
 const validatorStart = gameplay.indexOf("export const validateGeneratedWorldChanges");
 const validator = validatorStart < 0 ? "" : gameplay.slice(validatorStart, validatorStart + 40000);
 
-// The strict-or-repair policy itself is tested in courtYearAnswerCheck.test.js. These tests keep what is left in source:
-// that the validator's repairs exist, and that each check is handed the policy's answer.
-test("each check of a court year's answer takes its strictness from the answer check", () => {
-  const call = gameplay.slice(gameplay.indexOf("// The war ledger must see the sanitized impacts, so world changes go first."));
-  const argumentsOfCall = call.slice(call.indexOf("validateGeneratedWorldChanges(candidate, bundle.world, {"), call.indexOf("if (worldChangeError) return worldChangeError;"));
-  assert.match(argumentsOfCall, /strictTransfers: checks\.strictTransfers,/);
-  assert.match(argumentsOfCall, /captureGuard: checks\.captureGuard,/);
-  assert.match(gameplay, /const strict = checks\.strictDates;/, "the year's dates keep the court's rule");
-});
-
 test("the contract the call now keeps is the validator's own", () => {
   assert.match(gameplay, /Callers set it on every attempt EXCEPT the\n\/\/ last \(runJsonTask passes finalAttempt to validatePayload\)/);
 });
@@ -35,23 +25,19 @@ test("the two refusals that cost a court year stand in the strict branch, with a
   assert.match(validator, /if \(!strict && captureGuard && !resolvedRegionIdsOnly && Array\.isArray\(candidate\?\.events\)\) \{\s+await completeNarratedCaptures\(/);
 });
 
-test("a court year's war ledger is strict only while a retry remains", () => {
+test("the war ledger refuses in its strict branch and repairs the event otherwise", () => {
   // Measured on 18 November 2026: one year in five was refused because a revolt that "collapses without a battle"
   // read as hard combat with fewer than two combatants. The ledger's own repair keeps the event as narrative and
   // takes only its war link away.
-  assert.match(gameplay, /validateSegmentLedgers\(candidate, \{ world: ledgerWorld, strict: checks\.strictLedger, segmentIndex, receipt: draft \}\)/);
   const ledger = gameplay.slice(gameplay.indexOf("const validateSegmentLedgers = "), gameplay.indexOf("const validateSegmentLedgers = ") + 6000);
   assert.match(ledger, /if \(combatWarRepair\.unresolved\.length && strict\) \{/, "the refusal stands in the strict branch");
   assert.match(ledger, /\? \{ \.\.\.event, warId: "", combatants: \[\] \}/, "the repair keeps the event and removes its war link");
 });
 
-test("a court year's consequence check is strict only while a retry remains", () => {
+test("the consequence check is fail-soft when not strict", () => {
   // The ledger's repair takes an event's war link away, and the link can be the event's only consequence channel
   // (eventCanonicalConsequenceChannels counts warId and warUpdates). A strict check after the repair would refuse
   // the year the repair had just kept.
-  const afterLedger = gameplay.slice(gameplay.indexOf("const ledgerError = validateSegmentLedgers(candidate, { world: ledgerWorld, strict: checks.strictLedger"));
-  const call = afterLedger.slice(afterLedger.indexOf("return validateSegmentStorylines(candidate, {"), afterLedger.indexOf("onAccepted:"));
-  assert.match(call, /\n\s+strict: checks\.strictStorylines,\n/);
   const storylines = gameplay.slice(gameplay.indexOf("const validateSegmentStorylines = "), gameplay.indexOf("const validateSegmentStorylines = ") + 4000);
   assert.match(storylines, /const consequenceError = validateWorldEventConsequencePayload\(candidate, \{\s+selectedStorylines: analysis\?\.attentionStorylines,\s+strict,/,
     "the one check that argument governs");

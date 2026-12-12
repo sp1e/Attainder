@@ -13384,14 +13384,8 @@ const runJumpSegments = async ({ context, onEvents, onProgress, signal, state })
           priorEvents: state.generatedSoFar,
         }), buildScriptedEventsInstruction(scriptedBeats), WRITING_REMINDER].filter(Boolean).join("\n\n"),
         validatePayload: withReceiptDraft(async (candidate, { finalAttempt } = {}, draft) => {
-          // Shape-of-story problems (event count, stray dates) are STRICT while a
-          // retry remains — the model gets the exact error and usually fixes its
-          // own answer — and SALVAGED on the final attempt: a finished generation
-          // must never lose to the canned fallback over its date stamps, an extra
-          // event, or an invented region name. finalAttempt comes from runJsonTask
-          // itself (never from counting our own invocations — a schema failure on
-          // attempt 1 skips this validator entirely, which used to make attempt 2
-          // look "first" and leak strict feedback out as the fallback reason).
+          // Which checks run strict on this answer: courtYearAnswerCheck.js. finalAttempt comes from runJsonTask itself,
+          // never from counting our own invocations (a schema failure on attempt 1 skips this validator entirely).
           const checks = answerChecks({ hasCourt: isCourtCampaign(bundle.world), finalAttempt });
           const strict = checks.strictDates;
           // Mechanical: a batch whose dates are all real is put in date order
@@ -13476,15 +13470,8 @@ const runJumpSegments = async ({ context, onEvents, onProgress, signal, state })
               }
             }
           }
-          // The war ledger must see the sanitized impacts, so world changes go first.
-          // Strict only while a retry remains, in a campaign with a court as in any other: the validator's own
-          // contract ("the final answer must never be rejected … over a name"). A court year has no fallback, so
-          // a strict last answer cost the whole year to a unit's name or to a sentence that read like a capture
-          // (docs/superpowers/specs/2026-11-16-court-year-world-repairs-design.md). The repairs drop operations
-          // from the events' impacts; the court's own changes (characterOps) are never touched here.
-          // A court year's last answer gets the drops and nothing added. The completion of a narrated capture was
-          // switched off there while the ledgers below were strict for a court; it stays off, because no court year
-          // has been measured with it on.
+          // The war ledger must see the sanitized impacts, so world changes go first. Strictness: courtYearAnswerCheck.js.
+          // The repairs drop operations from the events' impacts; the court's own changes (characterOps) are never touched here.
           const worldChangeError = await validateGeneratedWorldChanges(candidate, bundle.world, {
             strictTransfers: checks.strictTransfers,
             captureGuard: checks.captureGuard,
@@ -13492,14 +13479,10 @@ const runJumpSegments = async ({ context, onEvents, onProgress, signal, state })
             requests: state.requests,
           });
           if (worldChangeError) return worldChangeError;
-          // The war ledger too is strict only while a retry remains, court or not: on the last answer its own
-          // repair keeps an event that read as combat and takes only its war link away. One court year in five
-          // was lost to a revolt that "collapses without a battle" (same spec, measured 18 November 2026).
           const ledgerError = validateSegmentLedgers(candidate, { world: ledgerWorld, strict: checks.strictLedger, segmentIndex, receipt: draft });
           if (ledgerError) return ledgerError;
-          // The consequence check follows the ledger: its repair takes an event's war link away, and that link
-          // can be the event's only consequence channel. Strict after the repair, it would refuse the year the
-          // repair had just kept (same spec, ruling 6). The dates above keep the court's rule.
+          // The consequence check follows the ledger: its repair takes an event's war link away, and that link can be the
+          // event's only consequence channel, so a check before the repair would refuse the year the repair had just kept.
           return validateSegmentStorylines(candidate, {
             world: ledgerWorld,
             analysis: worldInitiative.analysis,
