@@ -37,7 +37,7 @@ Feature modules import the campaign's shared rules from the module that owns the
 
 `eventChains.js` imports `logEvent`, `remember` and `opinionCause` from `ledger.js` and `charge` from `representation.js`; its functions take no `hooks`. `storyDirector.js` imports the same ledger functions and `payStory`. `refreshDirectedStories` still receives `{ resolve }`, the callback into `index.js`'s `resolveStory` that lets an overdue story take its `ignore` choice; the story registry passes it on from its context. `resolveStory` is a rule of `index.js`, so the director cannot import it.
 
-`cadetBranches.js`, `crimes.js`, `dread.js`, `election.js`, `electors.js`, `extensions.js`, `governance.js`, `partition.js`, `prisoners.js`, `reign.js`, `representation.js`, `succession.js` and `support.js` import each other. The Succession module and its files joined the group in Task A3: `governance.js` imports `succession.js`, which imports `governance.js`, `representation.js` and `support.js` back. None of them may read another's export at module top level: they read imports inside functions only. `actionOdds.js` reads `IMPRISONED` at top level and must stay outside that group; no module in the group may import it, directly or through another module. `moduleLoad.test.js` loads every `server/characters/*.js` module first, each in its own node process, and fails on any non-zero exit or stderr.
+`cadetBranches.js`, `crimes.js`, `dread.js`, `election.js`, `electors.js`, `extensions.js`, `governance.js`, `partition.js`, `prisoners.js`, `reign.js`, `representation.js`, `succession.js` and `support.js` import each other. The Succession module and its files joined the group in Task A3: `governance.js` imports `succession.js`, which imports `governance.js`, `representation.js` and `support.js` back. None of them may read another's export at module top level: they read imports inside functions only. `actionOdds.js` reads `IMPRISONED` at top level and must stay outside that group; no module in the group may import it, directly or through another module. `moduleLoad.test.js` loads every engine module in `server/characters/` (each `*.js` file except the tests) first, each in its own node process, and fails on any non-zero exit or stderr.
 
 ## The story registry
 
@@ -96,7 +96,7 @@ Royal executive authority is independent of campaign mode. A living minor needs 
 
 Royal vetoes also apply when the controlled family's head is the royal regent. Family and royal mandates retain separate action scopes. Annual NPC appointments stop when the player controls the royal executive. Otherwise each appointment uses the executive's opinion, checks the royal veto, and consumes one matching royal consent on success.
 
-NPC office-promise choices (`observe`, `support`, `advocate`) use the adult executive's personality and royal authority. A blocked choice spends nothing. `defer` preserves the story in `waiting` for one year without payment; automatic expiry selects that option when available. A promise itself does not consume appointment consent; its later fulfillment must pass the current checks. See [Regency authority](../../../docs/design/regency-authority.md) for the decision and payment rules.
+NPC office-promise choices (`observe`, `support`, `advocate`) use the adult executive's personality and royal authority. A blocked choice spends nothing. `defer` preserves the story in `waiting` for one year without payment; automatic expiry selects that option when available. A promise itself does not consume appointment consent; its later fulfillment must pass the current checks. See [Regency authority](../../docs/design/regency-authority.md) for the decision and payment rules.
 
 Waiting `office_promise`, `promise_due` and `legacy_claim` stories enter the transition calendar at `dueAt`. The common story refresh reopens them on that date and records `reopenedAt`. Automatic expiry uses that timestamp, falling back to `createdAt` for older stories, so reopening never causes same-update expiry. Reads and duplicate advances do not reopen or log the story twice.
 
@@ -126,7 +126,7 @@ Host candidates are actual existing external polities supplied by the runtime: `
 
 `seek_refuge {polityId}` is available to an exiled family after realm dissolution. It costs the candidate's admission price and one action. Acceptance requires family influence + actor diplomacy ×3 + recipient opinion /2 to meet `refugeThreshold`. Acceptance records `family.hostPolityId`, `hostPolityName`, `refugeAcceptedAt`; refusal records the event, retains the unhoused situation, and permits another attempt after one year. Accepted protection enables private estate investment and limited estate access; it grants no public command. Loss of the recipient removes those rights. Private livelihood, family relations and education remain available without state funds. Local `seek_patron`, return to the extinct realm, former public offices and restoration by a bare `press_claim` are refused. The prototype represents political residence, not a geographic travel route or ownership of foreign offices.
 
-Validation: `node --test src/runtime/characters/characters.test.js src/runtime/characters/governance.test.js src/runtime/characters/health.test.js`. The governance file covers separate lawful/actual succession, three distinct political/private recipients, consent/veto, contested adulthood, dissolution, external acceptance/refusal, alias preservation, lost protection, bounded host lists and malformed saved references.
+Validation: `node --test server/characters/characters.test.js server/characters/governance.test.js server/characters/health.test.js`. The governance file covers separate lawful/actual succession, three distinct political/private recipients, consent/veto, contested adulthood, dissolution, external acceptance/refusal, alias preservation, lost protection, bounded host lists and malformed saved references.
 
 ## Read-only succession forecast
 
@@ -156,7 +156,7 @@ person utanför hovet väljs.` in place of a person. The forecast creates nobody
 origin names the law in Swedish, for example `enligt val`.
 
 See `docs/design/succession-forecast.md` and
-`src/runtime/characters/successionForecast.test.js` for scope and checks.
+`server/characters/successionForecast.test.js` for scope and checks.
 
 ## Temporary adult incapacity
 
@@ -269,7 +269,7 @@ A model never changes character state directly. Its `impacts.characterOps` reach
 
 ## Historical initialization
 
-The canonical pure engine lives under `server/characters/`; `src/runtime/characters/` retains compatibility exports. The calendar, start policy and historical schema follow the same arrangement so installed desktop packages can import the engine without a source tree.
+The canonical pure engine lives under `server/characters/`, with its tests and this contract. The desktop package ships `server/**` and leaves `src/**` out (`package.json` `build.files`), so an installed app imports the engine without a source tree, and nothing in `server/characters/`, tests included, may import from `src/`. The calendar, start policy and historical schema live under `server/` for the same reason. `src/runtime/characters/` keeps a one-line re-export for each engine module that non-test code under `src/` imports; a new engine module needs one only when such code imports it. That folder also holds the client's portrait lookup (`portraitAssets.js` and its manifests) and the engine tests that also call code under `src/`: the calendar adapter `src/runtime/characterWorld.js`, the runtime around it, or the list of shipped starts in `src/runtime/testing/`. Those tests import the engine from `server/characters/`.
 
 `createHistoricalCharacterSystem({ historicalScenario, date, polityId, mode, familyId, seed, difficulty })` converts a validated authored court into the current state format. The factory performs court/reference checks and throws a Swedish refusal on unsupported content. Callers validate the full scenario, geometry and manifest with `validateHistoricalScenario` first. The factory performs no I/O and activates no game. The existing no-options Hadara fixture and its saved random streams remain unchanged.
 

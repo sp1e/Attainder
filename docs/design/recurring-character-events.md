@@ -8,7 +8,7 @@
 
 **Stack:** JavaScript, React, Node's test runner and the existing Open Historia runtime.
 
-This document specifies one integrated milestone. It extends the character contract in `src/runtime/characters/CONTRACT.md`. The numbers below are prototype balance values, not claims about Crusader Kings III or Old World's formulas.
+This document specifies one integrated milestone. It extends the character contract in `server/characters/CONTRACT.md`. The numbers below are prototype balance values, not claims about Crusader Kings III or Old World's formulas.
 
 ## Requirements
 
@@ -35,8 +35,8 @@ Before calling the model for a long turn, calculate the first new care or recurr
 
 ## Files and responsibilities
 
-- `src/runtime/characters/storyDirector.js`: selection, eligibility, saved director state, choices and story lifecycle.
-- `src/runtime/characters/index.js`: integration with the existing calendar, authority, wallets, opinions and memories.
+- `server/characters/storyDirector.js`: selection, eligibility, saved director state, choices and story lifecycle.
+- `server/characters/index.js`: integration with the existing calendar, authority, wallets, opinions and memories.
 - `src/runtime/characterWorld.js`, `characterRuntime.js` and `src/Game/AI/gameplay.js`: forecast, turn cutoff and recorded outcomes.
 - `src/Game/Characters/CharactersPanel.jsx`: decision context and interruption text.
 - Focused character and runtime tests: determinism, stale actors, permissions, migration, callback claims and replay.

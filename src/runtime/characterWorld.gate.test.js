@@ -4,9 +4,9 @@ import { readFileSync } from 'node:fs';
 import { createHistoricalCharacterSystem } from './characters/scenarioSeed.js';
 import { actionHooks, advanceCharacters, createCharacterSystem, estimateCharacterAction, executeCharacterCommand, getCatalogActions, getCharacterPresentation,
   getPersonalOpinion, normalizeCharacterSystem } from "./characters/index.js";
-import { estimateAction } from "./characters/actionOdds.js";
+import { estimateAction } from "../../server/characters/actionOdds.js";
 import { ACTION_CATALOG } from "./characters/actionCatalog.js";
-import { resolveScheme } from "./characters/actionResolution.js";
+import { resolveScheme } from "../../server/characters/actionResolution.js";
 import { activeRepresentative, controlledFamily, householdRepresentative } from "./characters/representation.js";
 import { applyEventImpactsToWorld, normalizeWorldState } from "./gameState.js";
 import { buildCharacterPromptContext, prepareCharacterTimeline } from "./characterWorld.js";

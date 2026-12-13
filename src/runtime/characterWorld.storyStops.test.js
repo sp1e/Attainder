@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { registerHooks } from "node:module";
 import { addGameMonths } from "./gameDates.js";
 import { advanceCharacters, applyRealmDissolution, createCharacterSystem, getNextCharacterTransitionDate } from "./characters/index.js";
-import { inflictInjury } from "./characters/health.js";
+import { inflictInjury } from "../../server/characters/health.js";
 
 // Review Focus 1 of the engine refactor (plan docs/superpowers/plans/2026-12-12-deepen-modules.md, Task A4): what each story
 // type does to the calendar. Does a newly opened story stop a longer advance, and as which interruption? Is its due date a

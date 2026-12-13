@@ -5,8 +5,8 @@ import { commitCharacterCampaign } from '../characterRuntime.js';
 import { applyCharacterOpsToWorld } from '../characterWorld.js';
 import { addGameMonths } from '../gameDates.js';
 import { normalizeWorldState } from '../gameState.js';
-import { advanceCharacters, createCharacterSystem, executeCharacterCommand, normalizeCharacterSystem } from './index.js';
-import { ensureEventChains, resolveEventChain } from './eventChains.js';
+import { advanceCharacters, createCharacterSystem, executeCharacterCommand, normalizeCharacterSystem } from '../../../server/characters/index.js';
+import { ensureEventChains, resolveEventChain } from '../../../server/characters/eventChains.js';
 
 // docs/design/event-chains.md: actual historical roles remain bound across steps,
 // the same source cannot start a second chain, and each step is a separate story.

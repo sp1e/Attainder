@@ -7,7 +7,7 @@ import { diffCharacterState, normalizeCharacterOps, patchCharacterData } from '.
 import {
   CHARACTER_LOG_LIMIT, advanceCharacters, applyRealmDissolution, createCharacterSystem,
   executeCharacterCommand, getCharacterPresentation, keptCharacterLog, normalizeCharacterSystem,
-} from './index.js';
+} from '../../../server/characters/index.js';
 
 const ok = (result) => { assert.equal(result.ok, true, result.error); return result.state; };
 const clone = (value) => JSON.parse(JSON.stringify(value));

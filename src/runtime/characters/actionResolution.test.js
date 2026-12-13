@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { actionHooks, createCharacterSystem, estimateCharacterAction, executeCharacterCommand, getAvailableCharacterActions, getCatalogActions, getCharacterPresentation, getPersonalOpinion, normalizeCharacterSystem } from './index.js';
-import { ACTION_CATALOG, TIER_IDS, effectDefault } from './actionCatalog.js';
-import { actionRandom } from './extensions.js';
-import { TIER_TITLES, applyTierEffects, completeResolution, recordNarrative, tierFor, validateActionLog } from './actionResolution.js';
+import { actionHooks, createCharacterSystem, estimateCharacterAction, executeCharacterCommand, getAvailableCharacterActions, getCatalogActions, getCharacterPresentation, getPersonalOpinion, normalizeCharacterSystem } from '../../../server/characters/index.js';
+import { ACTION_CATALOG, TIER_IDS, effectDefault } from '../../../server/characters/actionCatalog.js';
+import { actionRandom } from '../../../server/characters/extensions.js';
+import { TIER_TITLES, applyTierEffects, completeResolution, recordNarrative, tierFor, validateActionLog } from '../../../server/characters/actionResolution.js';
 import { applyCharacterOpsToWorld, characterTransitionEvents } from '../characterWorld.js';
-import { remember } from './ledger.js';
-import { activeRepresentative, controlledFamily } from './representation.js';
+import { remember } from '../../../server/characters/ledger.js';
+import { activeRepresentative, controlledFamily } from '../../../server/characters/representation.js';
 
 const REP = 'person-0-0';
 const TARGET = 'person-1-0';

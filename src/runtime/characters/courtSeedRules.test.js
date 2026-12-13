@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { COURT_FAILURES, ENGINE_OFFICE_IDS, engineCourtFailures, playablePolityKind, safeId, validPolityKind } from './courtSeedRules.js';
+import { COURT_FAILURES, ENGINE_OFFICE_IDS, engineCourtFailures, playablePolityKind, safeId, validPolityKind } from '../../../server/characters/courtSeedRules.js';
 import { validateHistoricalCourt } from '../historicalScenarios.js';
-import { SUCCESSION_LAWS } from './content.js';
-import { createHistoricalCharacterSystem } from './scenarioSeed.js';
+import { SUCCESSION_LAWS } from '../../../server/characters/content.js';
+import { createHistoricalCharacterSystem } from '../../../server/characters/scenarioSeed.js';
 import { SHIPPED_START_FOLDERS } from '../testing/shippedHistoricalStarts.js';
 
 const clone = value => JSON.parse(JSON.stringify(value));

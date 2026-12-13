@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getPortraitAsset, portraitAssetKey } from './portraitAssets.js';
 import manifest from './portrait-manifest.json' with { type: 'json' };
-import { PORTRAIT_STATES, PORTRAIT_AGE_GROUPS } from './portraitState.js';
+import { PORTRAIT_STATES, PORTRAIT_AGE_GROUPS } from '../../../server/characters/portraitState.js';
 
 const entry = { src: '/dynasties/portraits/variants/person-0-0.png', width: 2016, height: 2688,
   rowBounds: [0,387,776,1239,1687,2148,2688], columnBounds: [0,336,672,1008,1344,1680,2016] };
