@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useBackToClose } from '../../runtime/backToClose.js';
 import AtlasIcon from './AtlasIcon.jsx';
 import { formatGameDate, formatPlayedAt } from './savedGameDates.js';
 
@@ -112,6 +113,8 @@ export function SavedGameFooter({ game, active, busy, onPlay, onArchive, onEdit,
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('pointerdown', onPointerDown, true); document.removeEventListener('keydown', onKey); };
   }, [open, exporting]);
+  // On a touch device the system Back closes the open menu first, as it closed the game card's menu.
+  useBackToClose(open, () => setOpen(false));
   // The menu opens with its first item focused; the arrows, Home and End move through it and Tab leaves it closed.
   useEffect(() => {
     if (open) menuRef.current?.querySelector?.('[role="menuitem"]:not(:disabled)')?.focus();

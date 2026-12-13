@@ -46,7 +46,8 @@ const loadCard = (driver, modules, translator = createTranslatorStub(), globals 
       '../runtime/useTranslatorUpdates.js':updatesModule,'./startAtlas/AtlasIcon.jsx':none}),
     '../runtime/historicalStartOptions.js':{coverageLineSv}, '../runtime/historicalStartPicker.js':startPicker, '../runtime/useTranslatorUpdates.js':updatesModule,
     './startAtlas/AtlasIcon.jsx':none, './startAtlas/AtlasMap.jsx':recorder(drawn,'map'), './startAtlas/AtlasTimeline.jsx':recorder(drawn,'timeline'),
-    './startAtlas/AtlasSavedGames.jsx':load('./startAtlas/AtlasSavedGames.jsx','jsx',{react:driver.react,'./AtlasIcon.jsx':none,'./savedGameDates.js':savedGameDates}), './startAtlas/seatPins.js':seatPins,
+    './startAtlas/AtlasSavedGames.jsx':load('./startAtlas/AtlasSavedGames.jsx','jsx',{react:driver.react,'./AtlasIcon.jsx':none,'./savedGameDates.js':savedGameDates,
+      '../../runtime/backToClose.js':{useBackToClose:(open,onClose)=>{ drawn.back=[...(drawn.back??[]),{open,onClose}]; }}}), './startAtlas/seatPins.js':seatPins,
     ...modules,
   },globals);
   return { default: card.default, DYNASTY_DIFFICULTIES: card.DYNASTY_DIFFICULTIES, drawn };
@@ -500,6 +501,13 @@ test('Fortsätt lists the library games, shows the chosen one and hands its acti
   buttonNamed(tree,'Klona').props.onClick(); tree=render();
   findAll(tree,n=>n.props?.['aria-haspopup']==='menu')[0].props.onClick(); tree=render();
   await buttonNamed(tree,'Exportera').props.onClick(); tree=render();
+  // On a touch device Back closes the open menu: the menu registers with useBackToClose while it is open.
+  assert.equal(card.drawn.back.at(-1).open,false);
+  findAll(tree,n=>n.props?.['aria-haspopup']==='menu')[0].props.onClick(); tree=render();
+  assert.equal(card.drawn.back.at(-1).open,true);
+  card.drawn.back.at(-1).onClose(); tree=render();
+  assert.equal(findAll(tree,n=>n.props?.role==='menu').length,0,'Back closed the menu');
+  assert.equal(card.drawn.back.at(-1).open,false);
   gameRows(tree).find(r=>r.props['data-game-id']==='old').props.onClick(); tree=render();
   buttonNamed(tree,'Avarkivera').props.onClick();
   buttonNamed(tree,'Importera spel').props.onClick(); buttonNamed(tree,'Uppdatera').props.onClick();
