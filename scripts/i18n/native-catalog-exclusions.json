@@ -35,6 +35,16 @@
     "reason": "technical"
   },
   {
+    "file": "server/seed/historical/seat-marker-courts.mjs",
+    "text": "https://dergipark.org.tr/en/download/article-file/3797515",
+    "reason": "not-swedish"
+  },
+  {
+    "file": "server/seed/historical/seat-marker-courts.mjs",
+    "text": "https://www.dainst.org/en/research/projects/noslug/5297",
+    "reason": "not-swedish"
+  },
+  {
     "file": "src/Editor/topologySweep.js",
     "text": "en-US",
     "reason": "technical"
