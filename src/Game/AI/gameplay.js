@@ -1603,6 +1603,7 @@ const buildTemplateVariables = async (bundle, options = {}) => {
   if (bundle.world?.characterSystem) {
     const visible = await viewAsSeen(bundle);
     variables.characterContext = buildCharacterPromptContext(visible.world?.characterSystem, {
+      world: visible.world,
       targetDate: ["jumpForward", "autoJumpForward"].includes(taskKey) ? options.targetDate || "" : "",
       watches: options.characterWatches || [],
     });

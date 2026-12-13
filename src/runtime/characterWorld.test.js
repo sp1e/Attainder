@@ -537,12 +537,35 @@ test('a saved city keeps placement marker and lost true, and any other value is 
 });
 
 test('the character prompt names the seat as a seat-marker realm\'s territory', () => {
-  const copan = buildCharacterPromptContext(seatMarkerCampaign('copan').characterSystem);
-  assert.match(copan, /its seat is its territory/);
+  const copanWorld = seatMarkerCampaign('copan');
+  const copan = buildCharacterPromptContext(copanWorld.characterSystem, { world: copanWorld });
+  assert.match(copan, /its seat at Copán \(seat id "copan-site"\) is its territory/);
   assert.doesNotMatch(copan, /it held a region before the event and holds none after it/);
-  const frankish = buildCharacterPromptContext(seatMarkerCampaign('carolingian-realm').characterSystem);
+  const frankishWorld = seatMarkerCampaign('carolingian-realm');
+  const frankish = buildCharacterPromptContext(frankishWorld.characterSystem, { world: frankishWorld });
   assert.match(frankish, /it held a region before the event and holds none after it/);
-  assert.doesNotMatch(frankish, /its seat is its territory/);
+  assert.doesNotMatch(frankish, /seat-marker realm/);
+});
+
+// The rule follows the player's polity in the world, not any marker city in the court.
+test('a seat-marker player that holds a mapped region reads the mapped rule plus its seat', () => {
+  const world = seatMarkerCampaign('copan');
+  const someRegion = Object.keys(world.regionOwnershipOverrides).find((id) => world.regionOwnershipOverrides[id] === 'carolingian-realm');
+  const holding = { ...world, regionOwnershipOverrides: { ...world.regionOwnershipOverrides, [someRegion]: 'copan' } };
+  const text = buildCharacterPromptContext(holding.characterSystem, { world: holding });
+  assert.match(text, /it held a region before the event and holds none after it\. A bare dissolve of that polity is refused\. Its seat at Copán \(seat id "copan-site"\) is territory too/);
+  assert.doesNotMatch(text, /is its territory\./);
+  const seatLost = buildCharacterPromptContext(holding.characterSystem, { world: { ...holding, lostSeatIds: ['copan-site'] } });
+  assert.match(seatLost, /it held a region before the event and holds none after it/);
+  assert.doesNotMatch(seatLost, /seat id/);
+  const landless = buildCharacterPromptContext(world.characterSystem, { world: { ...world, lostSeatIds: ['copan-site'] } });
+  assert.match(landless, /seat-marker realm that has lost its seat at Copán \(seat id "copan-site"\) and holds no mapped region/);
+  // A mapped realm whose court happens to hold a marker city still reads the mapped rule.
+  const frankishWorld = seatMarkerCampaign('carolingian-realm');
+  const state = frankishWorld.characterSystem;
+  const [firstCity] = Object.keys(state.cities);
+  const marked = { ...state, cities: { ...state.cities, [firstCity]: { ...state.cities[firstCity], placement: 'marker' } } };
+  assert.doesNotMatch(buildCharacterPromptContext(marked, { world: frankishWorld }), /seat-marker realm/);
 });
 
 test("a family without government mandate cannot take a seat through a player-linked state order", () => {
