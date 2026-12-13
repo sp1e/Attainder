@@ -16,7 +16,7 @@ import { familySupport } from './support.js';
 // This module imports governance.js, representation.js and others that reach it back, so it reads their exports inside
 // functions only (CONTRACT.md). Spec: docs/superpowers/specs/2026-11-08-married-in-succession-design.md.
 
-export { ELECTION_REASON_SV, electOutsider, generatedAdultRecord, markGeneratedOrigin, nextSuccessionLaw } from './election.js';
+export { ELECTION_REASON_SV, electOutsider, nextSuccessionLaw } from './election.js';
 export { partitionInheritance } from './partition.js';
 
 const alive = (person) => Boolean(person && !person.diedAt);

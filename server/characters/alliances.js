@@ -1,7 +1,7 @@
 import { addGameMonths, compareGameDates } from '../gameDates.js';
 import { getCharacterAge, isAdultCharacter } from './characterCapacity.js';
 import { hashRoll } from './duels.js';
-import { generatedAdultRecord, markGeneratedOrigin } from './succession.js';
+import { generatedAdultRecord, markGeneratedOrigin } from './generatedPeople.js';
 import { FOREIGN, foreignOpinion } from './foreignRealms.js';
 import { hasLivingSpouse } from './marriage.js';
 import { ensurePortraitIdentity } from './portraitState.js';

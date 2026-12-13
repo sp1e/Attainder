@@ -608,7 +608,7 @@ test('a ruler\'s death voids the faction, the demand, the breakdown and the goal
   loads(later);
 });
 
-test('the claimant falls through sibling, heir and leader and is replaced before the deadline', () => {
+test('the claimant falls through sibling, heir and the next adult in line and is replaced before the deadline', () => {
   const { state, faction, story } = opened();
   state.people[AREL].legalParentIds = [CHILDLESS];
   state.people[YARA].legalParentIds = [CHILDLESS];

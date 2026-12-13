@@ -2,7 +2,7 @@ import { formatGameDate, gameDateYear, shiftGameYear } from '../gameDates.js';
 import { ARCHETYPES } from './content.js';
 import { getCharacterAge } from './characterCapacity.js';
 import { ensurePortraitIdentity } from './portraitState.js';
-import { generatedAdultRecord, markGeneratedOrigin } from './succession.js';
+import { generatedAdultRecord, markGeneratedOrigin } from './generatedPeople.js';
 import { hasLivingSpouse } from './marriage.js';
 import { closeKin } from './kinship.js';
 import { addBond, logEvent, remember } from './ledger.js';

@@ -5,7 +5,8 @@ import { createHash } from 'node:crypto';
 import { createHistoricalCharacterSystem } from './scenarioSeed.js';
 import { actionHooks, advanceCharacters, createCharacterSystem, executeCharacterCommand, getCharacterAge, getCharacterPresentation, getSuccessionForecast, normalizeCharacterSystem } from './index.js';
 import { ARCHETYPES, SKILL_LABELS } from './content.js';
-import { ELECTION_REASON_SV, electOutsider, electiveCandidates, generatedAdultRecord, markGeneratedOrigin, nextSuccessionLaw } from './election.js';
+import { ELECTION_REASON_SV, electOutsider, electiveCandidates, nextSuccessionLaw } from './election.js';
+import { generatedAdultRecord, markGeneratedOrigin } from './generatedPeople.js';
 import { addGameMonths } from '../gameDates.js';
 
 const clone = value => JSON.parse(JSON.stringify(value));

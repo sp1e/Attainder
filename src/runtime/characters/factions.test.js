@@ -504,7 +504,7 @@ test('factions stop under an NPC ruler and under a minor', () => {
   }
 });
 
-test('the claimant is the oldest free sibling, then the first free adult in line, then the leader', () => {
+test('the claimant is the oldest free sibling, then the first free adult in line, else nobody', () => {
   const state = ready();
   const faction = withFaction(state);
   const claimant = () => claimantFor(state, faction)?.id ?? null;

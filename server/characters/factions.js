@@ -117,11 +117,12 @@ export function discontentOf(state, person, hooks) {
   return -opinion * DISCONTENT.opinion + realm - family.grievance * DISCONTENT.grievance + natureTerm(state, person, ruler?.id) + fearTerm(person);
 }
 
-/** The eldest free adult royal bastard whose birth is exposed, else the ruler's oldest free adult sibling, else the first free adult in line, else the leader, else null. */
+/** The eldest free adult royal bastard whose birth is exposed, else the ruler's oldest free adult sibling, else the first free adult in line, else null. */
 export function claimantFor(state, faction) {
   const ruler = rulerOf(state), free = (person) => isFree(state, person), leader = state.people[faction.leaderId];
   const sharesParent = (person) => person.id !== ruler?.id && person.legalParentIds.some((id) => ruler?.legalParentIds.includes(id));
   const [sibling] = Object.values(state.people).filter((person) => free(person) && sharesParent(person)).sort(byBirth);
+  // The leader never decides: the real line of succession holds every free adult but the ruler, the leader included.
   return bastardClaimant(state, free) ?? sibling ?? rulerCandidates(state).find(free) ?? (free(leader) ? leader : null);
 }
 
