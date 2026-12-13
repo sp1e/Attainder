@@ -35,7 +35,7 @@ function broken(options) {
   return { state, story: openOf(state, 'stress_breakdown')[0], personId: person.id };
 }
 
-// The head of another house breaks down under an NPC ruler. hooks.canRule() is false, so she speaks for no realm.
+// The head of another house breaks down under an NPC ruler. canRule() in representation.js is false, so she speaks for no realm.
 const underNpc = () => broken({ mode: 'family', familyId: NAMARS });
 
 // A child on the throne and the old ruler as her regent, as in reign.test.js. The reign is the child's, as crown leaves it.

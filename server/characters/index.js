@@ -386,7 +386,7 @@ export function estimateEnvoyRequest(state, request) { return estimateEnvoy(stat
 export function getEnvoyBrief(state, realmId) { return envoyBrief(state, realmId); }
 /** The transitions a feature module calls back into the engine for (deaths, crownings and appointments), and the queries a module may not import.
  * militaryReadiness is a rule of this file. familySupport lives in support.js and stays here for now: factions.test.js and reign.test.js set it per case.
- * reign.js reads councilService here: when reign.js imports council.js, 34 of the 68 engine modules fail to load first with `ReferenceError: Cannot access 'IMPRISONED' before initialization` (actionOdds.js reads IMPRISONED at module top level).
+ * reign.js reads councilService here: when reign.js imports council.js, most engine modules fail to load first (moduleLoad.test.js shows it) with `ReferenceError: Cannot access 'IMPRISONED' before initialization` (actionOdds.js reads IMPRISONED at module top level).
  * Everything else a feature module imports: from representation.js, ledger.js, kinship.js, actionContext.js and succession.js (rulerCandidates). */
 export function actionHooks(state) {
   return { kill: (ids, events, reason) => killPeople(state, ids, events, reason),
