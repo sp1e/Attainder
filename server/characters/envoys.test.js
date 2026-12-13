@@ -10,7 +10,7 @@ import { hashRoll } from './duels.js';
 import { addGameMonths } from '../gameDates.js';
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
-const DATA = JSON.parse(readFileSync(new URL('../../../server/seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
+const DATA = JSON.parse(readFileSync(new URL('../seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
 const streams = (s) => [s.rngState, s.actionRngState, s.lineageRngState, s.healthRngState];
 const CORDOBA = 'emirate-of-cordoba';
 const BETRAYAL = { date: '0780-06-01', label: 'Svek i kriget', amount: -40, until: '0810-06-01' };

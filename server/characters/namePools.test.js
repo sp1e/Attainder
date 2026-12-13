@@ -5,12 +5,12 @@ import { readFileSync } from 'node:fs';
 import { createHistoricalCharacterSystem } from './scenarioSeed.js';
 import { bearChild, createCharacterSystem, normalizeCharacterSystem } from './index.js';
 import { ensureStaff } from './courtStaff.js';
-import { NAME_POOL } from '../../../server/characters/content.js';
+import { NAME_POOL } from './content.js';
 import { validNamePool } from './namePools.js';
-import { validateHistoricalCourt } from '../../../server/historicalScenarios.js';
+import { validateHistoricalCourt } from '../historicalScenarios.js';
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
-const DATA = JSON.parse(readFileSync(new URL('../../../server/seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
+const DATA = JSON.parse(readFileSync(new URL('../seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
 const POOL = { id: 'test-pool', male: ['Walateus', 'Gisleboldus', 'Gerosmus'], female: ['Framengildis', 'Ermentrudis'] };
 const streams = (s) => [s.rngState, s.actionRngState, s.plotRngState, s.lineageRngState, s.healthRngState];
 

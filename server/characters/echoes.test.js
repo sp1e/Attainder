@@ -9,7 +9,7 @@ import { ECHO_AMENDS_SILVER, ECHO_MIN, echoChoices, echoStep } from './echoes.js
 import { addGameMonths } from '../gameDates.js';
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
-const DATA = JSON.parse(readFileSync(new URL('../../../server/seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
+const DATA = JSON.parse(readFileSync(new URL('../seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
 const RULER = 'karl', HEIR = 'karl-den-yngre', OUTSIDER = 'generated-courtier-1', HOUSE = 'royal-house';
 
 let counter = 0;

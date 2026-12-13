@@ -12,7 +12,7 @@ import { addGameMonths } from '../gameDates.js';
 // generated-courtier-2 (first) and generated-courtier-3 (second).
 const KARL = 'karl', FIRST = 'generated-courtier-2', SECOND = 'generated-courtier-3';
 const clone = value => JSON.parse(JSON.stringify(value));
-const data = JSON.parse(readFileSync(new URL('../../../server/seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
+const data = JSON.parse(readFileSync(new URL('../seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
 
 function twoWivesScenario({ oneSided = false } = {}) {
   const h = clone(data.world.historicalScenario), court = h.courtSeeds[data.game.country];

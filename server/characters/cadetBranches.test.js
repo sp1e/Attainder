@@ -9,7 +9,7 @@ import { ensurePortraitIdentity } from './portraitState.js';
 import { addGameMonths } from '../gameDates.js';
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
-const DATA = JSON.parse(readFileSync(new URL('../../../server/seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
+const DATA = JSON.parse(readFileSync(new URL('../seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
 const HOUSE = 'generated-house-1', HEAD = 'generated-courtier-1';
 const BRANCH = ['berta', 'wido', 'child-1', 'child-2'];
 

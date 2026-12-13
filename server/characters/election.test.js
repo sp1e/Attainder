@@ -10,7 +10,7 @@ import { generatedAdultRecord, markGeneratedOrigin } from './generatedPeople.js'
 import { addGameMonths } from '../gameDates.js';
 
 const clone = value => JSON.parse(JSON.stringify(value));
-const load = id => JSON.parse(readFileSync(new URL(`../../../server/seed/historical/${id}/scenario.json`, import.meta.url), 'utf8')).data;
+const load = id => JSON.parse(readFileSync(new URL(`../seed/historical/${id}/scenario.json`, import.meta.url), 'utf8')).data;
 const start = (folder, polityId, law, { seed = 321, date } = {}) => {
   const data = load(folder), h = clone(data.world.historicalScenario);
   if (law) h.courtSeeds[polityId].successionLaw = law;

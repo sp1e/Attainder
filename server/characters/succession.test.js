@@ -140,7 +140,7 @@ test('the hooks bag no longer carries the candidates', () => {
 // Karl's court on Christmas Day 800 (seed 777): nine living children, six of them adults; the royal house holds 110 silver,
 // 2 estates and 45 influence. The death runs through the engine (the kill transition into killPeople), not a hand-built order.
 test('a ruler\'s death under the partition law crowns the eldest child and the next three adult children found houses', () => {
-  const DATA = JSON.parse(readFileSync(new URL('../../../server/seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
+  const DATA = JSON.parse(readFileSync(new URL('../seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
   const state = createHistoricalCharacterSystem({ historicalScenario: plain(DATA.world.historicalScenario), date: DATA.game.startDate, polityId: 'carolingian-realm', mode: 'realm', seed: 777 });
   state.realm.successionLaw = 'partition';
   const HOUSE = 'royal-house', HEIR = 'karl-den-yngre', founders = ['pippin-av-italien', 'ludvig-av-akvitanien', 'rotrud'];

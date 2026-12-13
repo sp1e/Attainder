@@ -11,7 +11,7 @@ import { hashRoll } from './duels.js';
 import { addGameMonths } from '../gameDates.js';
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
-const DATA = JSON.parse(readFileSync(new URL('../../../server/seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
+const DATA = JSON.parse(readFileSync(new URL('../seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
 const streams = (s) => [s.rngState, s.actionRngState, s.plotRngState, s.lineageRngState, s.healthRngState];
 const CORDOBA = 'emirate-of-cordoba', BRIDE = 'test-bride', KEY = `${CORDOBA}|${BRIDE}`;
 let counter = 0;

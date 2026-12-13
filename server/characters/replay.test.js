@@ -12,7 +12,7 @@ import { createHistoricalCharacterSystem } from './scenarioSeed.js';
 // hash means a random draw moved or a rule changed, and the fix belongs in the code.
 // The setup is courtBalance.test.js's century run: the Charlemagne scenario, no player commands, yearly advances.
 
-const CHARLEMAGNE = JSON.parse(readFileSync(new URL('../../../server/seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
+const CHARLEMAGNE = JSON.parse(readFileSync(new URL('../seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
 const YEARS = 50;
 const ok = (result) => { assert.equal(result.ok, true, result.error); return result.state; };
 

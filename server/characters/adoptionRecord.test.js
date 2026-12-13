@@ -13,7 +13,7 @@ const withoutAdoptionMemories = (state) => ({ ...clone(state), memories: state.m
 
 // Huayna Capac adopts his nephew; the nephew's father stays among the kin (election.test.js).
 const adoptedNephew = () => {
-  const data = JSON.parse(readFileSync(new URL('../../../server/seed/historical/world-1500/scenario.json', import.meta.url), 'utf8')).data;
+  const data = JSON.parse(readFileSync(new URL('../seed/historical/world-1500/scenario.json', import.meta.url), 'utf8')).data;
   let state = createHistoricalCharacterSystem({ historicalScenario: data.world.historicalScenario, date: data.game.startDate, polityId: 'inca-empire', mode: 'realm', seed: 321 });
   state.date = '1510-01-01'; state.nextAnnualDate = '1511-01-01';
   const base = state.people.huascar;

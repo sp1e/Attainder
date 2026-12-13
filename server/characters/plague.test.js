@@ -10,7 +10,7 @@ import { addGameMonths } from '../gameDates.js';
 import { activeRepresentative, controlledFamily } from './representation.js';
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
-const DATA = JSON.parse(readFileSync(new URL('../../../server/seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
+const DATA = JSON.parse(readFileSync(new URL('../seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
 const RULER = 'karl', HOUSE = 'royal-house';
 
 let counter = 0;

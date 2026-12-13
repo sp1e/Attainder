@@ -13,7 +13,7 @@ import { LOVER_SHARE, biologicalFather, eligibleLovers, paternityDraw } from './
 import { activeRepresentative } from './representation.js';
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
-const DATA = JSON.parse(readFileSync(new URL('../../../server/seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
+const DATA = JSON.parse(readFileSync(new URL('../seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
 const WIFE = 'rotrud', HUSBAND = 'generated-courtier-1', LOVER = 'generated-courtier-2', THIRD = 'generated-courtier-3', VICTIM = 'berta';
 
 let counter = 0;

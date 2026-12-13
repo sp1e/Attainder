@@ -8,7 +8,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 const run = promisify(execFile);
-const DIR = new URL('../../../server/characters/', import.meta.url);
+const DIR = new URL('./', import.meta.url);
 const MODULES = readdirSync(DIR).filter((file) => file.endsWith('.js') && !file.endsWith('.test.js')).sort();
 const CONCURRENCY = 4;
 

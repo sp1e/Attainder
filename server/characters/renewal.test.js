@@ -10,7 +10,7 @@ import { activeRepresentative } from './representation.js';
 
 const plain = value => JSON.parse(JSON.stringify(value));
 const ok = result => { assert.equal(result.ok, true, result.error); return result.state; };
-const DATA = JSON.parse(readFileSync(new URL('../../../server/seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
+const DATA = JSON.parse(readFileSync(new URL('../seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
 const start = (polityId, { seed = 321, mode = 'realm', familyId } = {}) => createHistoricalCharacterSystem({ historicalScenario: plain(DATA.world.historicalScenario), date: DATA.game.startDate, polityId, mode, familyId, seed });
 const papal = options => start('papal-states', options);
 const fnv = text => { let n = 2166136261; for (const c of text) n = Math.imul(n ^ c.charCodeAt(0), 16777619); return n >>> 0 || 1; };

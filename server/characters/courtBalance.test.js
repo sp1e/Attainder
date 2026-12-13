@@ -171,7 +171,7 @@ test('a spymaster of low loyalty reads worse than the same spymaster at ease', (
 // Court renewal keeps both courts of 800 alive for a century without a player. Karls rike survives on every seed, and Kyrkostaten keeps at least four court adults.
 // At both courts at least one child is born during the century, a generated person with two parents. One run per seed and court serves every assertion.
 const CENTURY = 100;
-const CHARLEMAGNE = JSON.parse(readFileSync(new URL('../../../server/seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
+const CHARLEMAGNE = JSON.parse(readFileSync(new URL('../seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
 
 function century(polityId, seed, years = CENTURY) {
   let state = createHistoricalCharacterSystem({ historicalScenario: CHARLEMAGNE.world.historicalScenario, date: CHARLEMAGNE.game.startDate, polityId, mode: 'realm', seed });

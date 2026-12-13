@@ -11,7 +11,7 @@ import { householdRepresentative, rulerOf } from './representation.js';
 import { deathSuccession, partitionInheritance, reconcileLegalPosition } from './succession.js';
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
-const DATA = JSON.parse(readFileSync(new URL('../../../server/seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
+const DATA = JSON.parse(readFileSync(new URL('../seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
 const HOUSE = 'royal-house', HEIR = 'karl-den-yngre', PIPPIN = 'pippin-av-italien', LUDVIG = 'ludvig-av-akvitanien', ROTRUD = 'rotrud';
 
 // Karl's court on Christmas Day 800: nine living children, six of them adults; the house holds 110 silver, 2 estates and 45 influence.
