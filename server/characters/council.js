@@ -1,9 +1,11 @@
 import { addGameMonths, compareGameDates } from '../gameDates.js';
 import { PRECISION_BANDS, precisionFor } from './actionOdds.js';
 import { spymasterOf } from './extensions.js';
+import { getPersonalOpinion, logEvent } from './ledger.js';
+import { activeRepresentative, charge, controlledFamily, rulerOf } from './representation.js';
 
 // The council: chancellor, general and spymaster. Service turns a councillor's hidden loyalty into what the seat gives the realm, and the player reads loyalty only through the spymaster.
-// `hooks` are the engine's (actionHooks in index.js). Nothing here draws randomness. Only loyaltyDriftStep, chancellorStep and rewardCouncillor write to the state.
+// Nothing here draws randomness. Only loyaltyDriftStep, chancellorStep and rewardCouncillor write to the state.
 // An NPC's ambition is derived on every read and never stored: { ...copy(p) } copies every person field into view.people.
 
 export const COUNCIL_SEATS = Object.freeze(['chancellor', 'general', 'spymaster']);
@@ -35,12 +37,12 @@ function seatHolder(state, officeId) {
   return person && !person.diedAt ? person : null;
 }
 
-const isRuler = (person, hooks) => person.id === hooks.ruler()?.id;
+const isRuler = (state, person) => person.id === rulerOf(state)?.id;
 
 // Why a seat's holder cannot be rewarded, or '' when she can. rewardCouncillor and filledSeats share this, so the command and the menu agree.
-function rewardBar(person, hooks) {
-  if (person.id === hooks.activeRepresentative()?.id) return REFUSALS.self;
-  return isRuler(person, hooks) ? REFUSALS.ruler : '';
+function rewardBar(state, person) {
+  if (person.id === activeRepresentative(state)?.id) return REFUSALS.self;
+  return isRuler(state, person) ? REFUSALS.ruler : '';
 }
 
 /** The new ruler leaves her council seats: crown calls this. The seat stands vacant with the accession as its reason, and nobody is dismissed. */
@@ -55,25 +57,25 @@ export function vacateRulerSeats(state, personId, reason) {
 
 // The ruler holds no council seat: crown empties it, and appoint and the realm's own appointments pass her over. The engine's opinion of oneself
 // is 100, which says nothing of how she serves, so a ruler or regent found in a seat (an older save) counts 0.
-function opinionOfRuler(person, hooks) {
-  const ruler = hooks.ruler();
-  return ruler && !isRuler(person, hooks) ? hooks.getPersonalOpinion(person.id, ruler.id) : 0;
+function opinionOfRuler(state, person) {
+  const ruler = rulerOf(state);
+  return ruler && !isRuler(state, person) ? getPersonalOpinion(state, person.id, ruler.id) : 0;
 }
 
 /** How well a seat's holder serves, 0..100, or null when the seat is vacant. */
-export function serviceOf(state, officeId, hooks) {
+export function serviceOf(state, officeId) {
   const person = seatHolder(state, officeId);
   if (!person) return null;
   const temper = (hasTrait(person, 'dutiful') ? SERVICE.dutiful : 0) - (hasTrait(person, 'ambitious') ? SERVICE.ambitious : 0);
-  return clamp(Math.round(person.loyalty + opinionOfRuler(person, hooks) * SERVICE.opinionWeight + temper), 0, 100);
+  return clamp(Math.round(person.loyalty + opinionOfRuler(state, person) * SERVICE.opinionWeight + temper), 0, 100);
 }
 
 /** The councillor who presents the odds of an action in `skill`, or null when the skill has no seat or the seat is vacant. A holder who serves below 30 flatters. The caller decides whether the player rules. */
-export function advisorFor(state, skill, hooks) {
+export function advisorFor(state, skill) {
   const officeId = Object.hasOwn(ADVISOR_SEATS, skill) ? ADVISOR_SEATS[skill] : null;
   const person = officeId ? seatHolder(state, officeId) : null;
   if (!person) return null;
-  return { personId: person.id, name: person.name, officeId, officeName: state.offices[officeId].name, flatters: serviceOf(state, officeId, hooks) < SERVICE.reluctant };
+  return { personId: person.id, name: person.name, officeId, officeName: state.offices[officeId].name, flatters: serviceOf(state, officeId) < SERVICE.reluctant };
 }
 
 export function serviceTier(service) {
@@ -89,21 +91,21 @@ function intrigueFactor(service) {
 }
 
 /** The intrigue a person brings to the crown's watch: their own, scaled down when they hold a council seat and serve below 50. */
-export function effectiveIntrigue(state, person, hooks) {
+export function effectiveIntrigue(state, person) {
   const officeId = COUNCIL_SEATS.find((id) => seatHolder(state, id)?.id === person.id);
-  const service = officeId ? serviceOf(state, officeId, hooks) : null;
+  const service = officeId ? serviceOf(state, officeId) : null;
   return Math.floor(finite(person.skills?.intrigue) * intrigueFactor(service));
 }
 
 /** The intrigue behind every reading of loyalty: the spymaster's effective intrigue, else half the representative's, rounded down. */
-export function readerIntrigue(state, hooks) {
+export function readerIntrigue(state) {
   const spymaster = spymasterOf(state);
-  if (spymaster) return effectiveIntrigue(state, spymaster, hooks);
-  return Math.floor(finite(hooks.activeRepresentative()?.skills?.intrigue) / 2);
+  if (spymaster) return effectiveIntrigue(state, spymaster);
+  return Math.floor(finite(activeRepresentative(state)?.skills?.intrigue) / 2);
 }
 
-export function loyaltyPrecision(state, hooks) {
-  return precisionFor(readerIntrigue(state, hooks));
+export function loyaltyPrecision(state) {
+  return precisionFor(readerIntrigue(state));
 }
 
 /** Loyalty in words, or as a number at 'exact'. The bands are the odds bands; values above their top of 95 land in the top band, so a band always contains the true value. */
@@ -119,15 +121,15 @@ export function capPrecision(a, b) {
 }
 
 /** Whether the spymaster sees through an advisor's flattery: a living spymaster who is not the advisor and reads loyalty at five bands or better. */
-export function flatteryRevealed(state, advisorId, hooks) {
+export function flatteryRevealed(state, advisorId) {
   const spymaster = spymasterOf(state);
-  return Boolean(spymaster) && spymaster.id !== advisorId && loyaltyPrecision(state, hooks) !== 'three';
+  return Boolean(spymaster) && spymaster.id !== advisorId && loyaltyPrecision(state) !== 'three';
 }
 
 /** A person's loyalty as the player may read it, or null for the representative. Reads only. */
-export function presentLoyalty(state, person, hooks) {
-  if (person.id === hooks.activeRepresentative()?.id) return null;
-  const precision = loyaltyPrecision(state, hooks);
+export function presentLoyalty(state, person) {
+  if (person.id === activeRepresentative(state)?.id) return null;
+  const precision = loyaltyPrecision(state);
   return { label: loyaltyLabel(person.loyalty, precision), precision };
 }
 
@@ -138,9 +140,9 @@ function holdsFewerCities(state, family) {
 }
 
 /** What a person wants most, as an id of AMBITION_LABELS: the first match of throne, office, city, wealth and security. Derived on every read. */
-export function ambitionOf(state, person, hooks) {
+export function ambitionOf(state, person) {
   const family = state.families[person.familyId], ambitious = hasTrait(person, 'ambitious');
-  if (ambitious && !isRuler(person, hooks) && finite(family?.influence) >= THRONE_INFLUENCE && opinionOfRuler(person, hooks) <= 0) return 'throne';
+  if (ambitious && !isRuler(state, person) && finite(family?.influence) >= THRONE_INFLUENCE && opinionOfRuler(state, person) <= 0) return 'throne';
   const holdsOffice = Object.values(state.offices).some((office) => office.holderId === person.id);
   if (!holdsOffice && (ambitious || person.goal?.type === 'office')) return 'office';
   if (family?.headId === person.id && holdsFewerCities(state, family)) return 'city';
@@ -148,68 +150,68 @@ export function ambitionOf(state, person, hooks) {
 }
 
 /** The year's drift for each living councillor, once each: warmth toward the ruler raises loyalty; coldness and the family's grievance lower it. */
-export function loyaltyDriftStep(state, hooks) {
+export function loyaltyDriftStep(state) {
   const holders = new Set(COUNCIL_SEATS.map((id) => seatHolder(state, id)).filter(Boolean));
   for (const person of holders) {
-    const opinion = opinionOfRuler(person, hooks), grievance = finite(state.families[person.familyId]?.grievance);
+    const opinion = opinionOfRuler(state, person), grievance = finite(state.families[person.familyId]?.grievance);
     const drift = (opinion >= DRIFT.warmOpinion ? DRIFT.warm : opinion <= DRIFT.coldOpinion ? DRIFT.cold : 0) + (grievance <= DRIFT.grievance ? DRIFT.aggrieved : 0);
     person.loyalty = clamp(person.loyalty + drift, 0, 100);
   }
 }
 
 /** The year's gain or loss from the chancellor's service, in silver. 0 when the seat is vacant. */
-export function chancellorYield(state, hooks) {
+export function chancellorYield(state) {
   const chancellor = seatHolder(state, 'chancellor');
   if (!chancellor) return 0;
-  const amount = Math.round((finite(chancellor.skills?.stewardship) * (serviceOf(state, 'chancellor', hooks) - SERVICE.reliable)) / YIELD.divisor);
+  const amount = Math.round((finite(chancellor.skills?.stewardship) * (serviceOf(state, 'chancellor') - SERVICE.reliable)) / YIELD.divisor);
   return clamp(amount, -YIELD.max, YIELD.max) + 0; // `+ 0` turns the −0 of a small loss into 0
 }
 
 /** Pays the yield with no separate event and returns the actual treasury delta for annual accounting. */
-export function chancellorStep(state, hooks) {
+export function chancellorStep(state) {
   const before = state.realm.treasury;
-  state.realm.treasury = Math.round(Math.max(0, state.realm.treasury + chancellorYield(state, hooks)) * 100) / 100;
+  state.realm.treasury = Math.round(Math.max(0, state.realm.treasury + chancellorYield(state)) * 100) / 100;
   return Math.round((state.realm.treasury - before) * 100) / 100;
 }
 
 /** The reward_councillor command: realm silver for loyalty, once a year per councillor. The caller has checked the mandate. The public event names the councillor and nothing of the loyalty. */
-export function rewardCouncillor(state, officeId, events, hooks) {
+export function rewardCouncillor(state, officeId, events) {
   if (!COUNCIL_SEATS.includes(officeId)) throw new Error(REFUSALS.seat);
   const person = seatHolder(state, officeId);
   if (!person) throw new Error(REFUSALS.vacant);
-  const bar = rewardBar(person, hooks);
+  const bar = rewardBar(state, person);
   if (bar) throw new Error(bar);
   const cooldown = person.cooldowns.council_reward;
   if (cooldown && compareGameDates(cooldown, state.date) > 0) throw new Error(REFUSALS.recent);
-  hooks.charge(REWARD.silver, { publicFunds: true, orders: REWARD.orders, tag: REWARD.tag });
+  charge(state, REWARD.silver, { publicFunds: true, orders: REWARD.orders, tag: REWARD.tag });
   person.loyalty = clamp(person.loyalty + REWARD.loyalty, 0, 100);
   person.cooldowns.council_reward = addGameMonths(state.date, REWARD.months);
-  hooks.logEvent(events, 'councillor_rewarded', `${person.name} belönades`, `${person.name} fick en belöning ur statskassan.`, [person.id, hooks.ruler()?.id]);
+  logEvent(state, events, 'councillor_rewarded', `${person.name} belönades`, `${person.name} fick en belöning ur statskassan.`, [person.id, rulerOf(state)?.id]);
 }
 
 /** The seats the reward command's office field offers, as `{ id, name }`: filled, and held by neither the ruler nor the person acting. */
-export function filledSeats(state, hooks) {
-  const open = COUNCIL_SEATS.filter((id) => { const holder = seatHolder(state, id); return holder && !rewardBar(holder, hooks); });
+export function filledSeats(state) {
+  const open = COUNCIL_SEATS.filter((id) => { const holder = seatHolder(state, id); return holder && !rewardBar(state, holder); });
   return open.map((id) => ({ id, name: `${state.offices[id].name} · ${seatHolder(state, id).name}` }));
 }
 
 /** Why the reward action is closed, given the seats filledSeats offers: '' while one is open. */
 export const rewardClosedReason = (seats) => (seats.length ? '' : REFUSALS.noSeat);
 
-function presentSeat(state, officeId, precision, hooks) {
+function presentSeat(state, officeId, precision) {
   const holder = seatHolder(state, officeId);
-  const service = holder ? clamp(serviceOf(state, officeId, hooks), SERVICE_DISPLAY.min, SERVICE_DISPLAY.max) : null;
+  const service = holder ? clamp(serviceOf(state, officeId), SERVICE_DISPLAY.min, SERVICE_DISPLAY.max) : null;
   return { officeId, name: state.offices[officeId].name, holderId: holder?.id ?? null, holderName: holder?.name ?? 'Vakant', serviceLabel: holder ? loyaltyLabel(service, precision) : null };
 }
 
-function presentAmbitions(state, hooks) {
-  const ownFamilyId = hooks.controlledFamily()?.id;
+function presentAmbitions(state) {
+  const ownFamilyId = controlledFamily(state)?.id;
   const heads = Object.values(state.families).filter((family) => family.id !== ownFamilyId).map((family) => state.people[family.headId]);
-  return heads.filter((head) => head && !head.diedAt).map((head) => ({ personId: head.id, name: head.name, ambitionLabel: AMBITION_LABELS[ambitionOf(state, head, hooks)] }));
+  return heads.filter((head) => head && !head.diedAt).map((head) => ({ personId: head.id, name: head.name, ambitionLabel: AMBITION_LABELS[ambitionOf(state, head)] }));
 }
 
 /** The council as the player sees it: the seats at the reader's precision, and the ambitions of the other houses' heads at five bands or better. Reads only. */
-export function presentCouncil(state, hooks) {
-  const precision = loyaltyPrecision(state, hooks);
-  return { seats: COUNCIL_SEATS.map((officeId) => presentSeat(state, officeId, precision, hooks)), ambitions: precision === 'three' ? [] : presentAmbitions(state, hooks) };
+export function presentCouncil(state) {
+  const precision = loyaltyPrecision(state);
+  return { seats: COUNCIL_SEATS.map((officeId) => presentSeat(state, officeId, precision)), ambitions: precision === 'three' ? [] : presentAmbitions(state) };
 }

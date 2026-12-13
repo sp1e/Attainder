@@ -5,6 +5,7 @@ import { addGameMonths } from '../gameDates.js';
 import { actionHooks, advanceCharacters, createCharacterSystem, estimateConversation } from './index.js';
 import { BOND_ROWS, bondStep } from './bonds.js';
 import { npcPlotStep } from './npcPlots.js';
+import { addBond } from './ledger.js';
 
 const REP = 'person-0-0';
 const NAMAR = 'person-1-0';
@@ -22,7 +23,7 @@ function setOpinion(state, fromId, toId, amount) {
 }
 const pair = (state, ab, ba) => { setOpinion(state, BAREK, DANEL, ab); setOpinion(state, DANEL, BAREK, ba); return state; };
 const bondsOf = (state) => [state.relations[`${BAREK}:${DANEL}`]?.bonds || [], state.relations[`${DANEL}:${BAREK}`]?.bonds || []];
-const step = (state) => { bondStep(state, actionHooks(state)); return state; };
+const step = (state) => { bondStep(state); return state; };
 const both = (kinds) => [kinds, kinds];
 
 test('a friendship forms at +50 one way while the other way stays above -20', () => {
@@ -40,7 +41,7 @@ test('a rivalry forms at -50 one way while the other way stays below +20', () =>
 
 test('a bond holds until the opinion crosses 20 and leaves other bonds in place', () => {
   const friends = step(pair(base(), 60, 0));
-  actionHooks(friends).addBond(BAREK, DANEL, 'mentor');
+  addBond(friends, BAREK, DANEL, 'mentor');
   assert.deepEqual(bondsOf(step(pair(friends, 30, 0))), both(['friend', 'mentor']));
   assert.deepEqual(bondsOf(step(pair(friends, 19, 0))), both(['mentor']));
   const cooled = step(pair(base(), 60, 0));
@@ -83,10 +84,10 @@ test('a friend or rival bond with the representative adds its conversation row',
   const plain = base();
   assert.equal(rowOf(plain, 'Vänskap'), undefined);
   const friendly = base();
-  actionHooks(friendly).addBond(NAMAR, REP, 'friend');
+  addBond(friendly, NAMAR, REP, 'friend');
   assert.deepEqual(rowOf(friendly, 'Vänskap'), { label: 'Vänskap', value: 8 });
   const hostile = base();
-  actionHooks(hostile).addBond(NAMAR, REP, 'rival');
+  addBond(hostile, NAMAR, REP, 'rival');
   assert.deepEqual(rowOf(hostile, 'Rivalitet'), { label: 'Rivalitet', value: -8 });
 });
 
@@ -97,7 +98,7 @@ test('a rival pair of two families comes first in the choice of a feud', () => {
   setOpinion(state, DANEL, BAREK, -80);
   setOpinion(state, 'person-2-3', 'person-3-3', -5);
   setOpinion(state, 'person-3-3', 'person-2-3', 0);
-  actionHooks(state).addBond('person-2-3', 'person-3-3', 'rival');
+  addBond(state, 'person-2-3', 'person-3-3', 'rival');
   state.plotRngState = 1; // the first plot draw falls below the feud chance
   npcPlotStep(state, [], actionHooks(state));
   const feud = state.schemes.find((scheme) => !scheme.playerControlled);

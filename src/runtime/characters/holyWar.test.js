@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHistoricalCharacterSystem } from './scenarioSeed.js';
-import { actionHooks, executeCharacterCommand, getCharacterPresentation, normalizeCharacterSystem } from './index.js';
+import { executeCharacterCommand, getCharacterPresentation, normalizeCharacterSystem } from './index.js';
 import { HOLY_WAR, holyWarCaller, holyWarClosedReason, holyWarStep, holyWarTargets } from './holyWar.js';
 import { CLAIM } from './claims.js';
 import { foreignOpinion, validateForeignRealms } from './foreignRealms.js';
@@ -23,7 +23,6 @@ const command = (state, type, payload) => executeCharacterCommand(state, { id: `
 const realmOf = (state, id) => state.foreignRealms.find((realm) => realm.id === id);
 const story = (state) => state.stories.find((item) => item.type === 'holy_war_call');
 const answer = (state, choiceId) => ok(command(state, 'resolve_story', { storyId: story(state).id, choiceId })).state;
-const hooks = (state) => actionHooks(state);
 
 // Drops the shipped traditions unless `traditions` is 'shipped', then sets the given ones on each court's first religion.
 function court(traditions = {}) {
@@ -47,7 +46,7 @@ function heretic() {
 function call(state) {
   state.date = addGameMonths(state.date, 12);
   for (state.plotRngState = 1; hashRoll(`${state.plotRngState}|${state.date}|holy`) >= HOLY_WAR.call; state.plotRngState++);
-  holyWarStep(state, [], hooks(state));
+  holyWarStep(state, []);
   return story(state);
 }
 
@@ -56,14 +55,14 @@ test('each neighbor carries the faith of its court, and without traditions no ne
   assert.deepEqual(realmOf(state, PAPAL).faith, { id: 'latin-church', name: 'Den latinska kyrkan', tradition: null });
   assert.deepEqual(realmOf(state, CORDOBA).faith.id, 'congregational-mosque-unspecified');
   assert.equal(Object.hasOwn(state.religions['latin-church'], 'tradition'), false);
-  assert.deepEqual(holyWarTargets(state, hooks(state)), [], 'without a founded faith or traditions, no neighbor counts as another faith');
+  assert.deepEqual(holyWarTargets(state), [], 'without a founded faith or traditions, no neighbor counts as another faith');
 });
 
 test('the shipped traditions set Karls rike against the two emirates', () => {
   const state = court('shipped');
   assert.equal(state.religions['latin-church'].tradition, 'christian');
   assert.equal(realmOf(state, PAPAL).faith.tradition, 'christian');
-  assert.deepEqual(holyWarTargets(state, hooks(state)).map((realm) => realm.id), [CORDOBA, 'aghlabid-emirate']);
+  assert.deepEqual(holyWarTargets(state).map((realm) => realm.id), [CORDOBA, 'aghlabid-emirate']);
 });
 
 test('another faith: the faith the ruler broke from, or a different tradition', () => {
@@ -72,10 +71,10 @@ test('another faith: the faith the ruler broke from, or a different tradition', 
   assert.equal(otherFaith(state, own, realmOf(state, PAPAL).faith), true);
   assert.equal(otherFaith(state, own, realmOf(state, ASTURIAS).faith), false);
   assert.equal(otherFaith(state, own, null), false);
-  assert.deepEqual(holyWarTargets(state, hooks(state)).map((realm) => realm.id), [PAPAL]);
+  assert.deepEqual(holyWarTargets(state).map((realm) => realm.id), [PAPAL]);
   const marked = court({ 'carolingian-realm': 'christian', [ASTURIAS]: 'christian', [CORDOBA]: 'islamic' });
   assert.equal(marked.religions['latin-church'].tradition, 'christian');
-  assert.deepEqual(holyWarTargets(marked, hooks(marked)).map((realm) => realm.id), [CORDOBA]);
+  assert.deepEqual(holyWarTargets(marked).map((realm) => realm.id), [CORDOBA]);
   const founded = ok(command(marked, 'reform_faith', { mode: 'reform' })).state;
   assert.equal(founded.religions[founded.people.karl.religionId].tradition, 'christian', 'a founded faith keeps the tradition it left');
 });
@@ -103,7 +102,7 @@ test('no call without a caller, during a war, or in Hadara', () => {
   const quiet = heretic();
   quiet.offices.priest.holderId = 'karl';
   quiet.religions[quiet.people.karl.religionId].leaderId = null;
-  assert.equal(holyWarCaller(quiet, hooks(quiet)), null);
+  assert.equal(holyWarCaller(quiet), null);
   assert.equal(call(quiet), undefined);
   const warring = heretic();
   realmOf(warring, ASTURIAS).claim = { since: warring.date, readyAt: warring.date, status: 'ready', exposed: false };
@@ -120,7 +119,7 @@ test('the faith leader calls when the priest holds another faith', () => {
   state.offices.priest.holderId = 'generated-courtier-3';
   state.people['generated-courtier-3'].religionId = 'latin-church';
   faith.leaderId = PRIEST;
-  assert.equal(holyWarCaller(state, hooks(state)).id, PRIEST);
+  assert.equal(holyWarCaller(state).id, PRIEST);
 });
 
 test('a holy war starts the border war at once, and the priests and the faith stand behind the ruler', () => {
@@ -164,21 +163,21 @@ test('a refusal, or silence past the due date, turns the priest and costs the fa
 test('the call falls away when the target is allied or the caller dies, and a regency is not a bar', () => {
   const state = heretic();
   const opened = call(state);
-  assert.equal(holyWarClosedReason(state, opened, hooks(state)), '');
+  assert.equal(holyWarClosedReason(state, opened), '');
   realmOf(state, PAPAL).alliance = { since: state.date, personId: 'karl', spouseId: 'karl' };
-  assert.match(holyWarClosedReason(state, opened, hooks(state)), /Målet/);
+  assert.match(holyWarClosedReason(state, opened), /Målet/);
   realmOf(state, PAPAL).alliance = null;
   realmOf(state, PAPAL).claim = { since: state.date, readyAt: addGameMonths(state.date, 24), status: 'forging', exposed: false };
-  assert.match(holyWarClosedReason(state, opened, hooks(state)), /Målet/, 'a claim forged on the target');
+  assert.match(holyWarClosedReason(state, opened), /Målet/, 'a claim forged on the target');
   realmOf(state, PAPAL).claim = null;
   realmOf(state, ASTURIAS).claim = { since: state.date, readyAt: state.date, status: 'ready', exposed: false };
   realmOf(state, ASTURIAS).war = { since: state.date, score: 0, battles: 0 };
-  assert.match(holyWarClosedReason(state, opened, hooks(state)), /annat krig/);
+  assert.match(holyWarClosedReason(state, opened), /annat krig/);
   realmOf(state, ASTURIAS).war = null; realmOf(state, ASTURIAS).claim = null;
-  assert.match(holyWarClosedReason(state, { ...opened, familyId: 'other' }, hooks(state)), /Familjen styrs/);
-  assert.match(holyWarClosedReason(state, { ...opened, actorId: 'other' }, hooks(state)), /företräder/);
+  assert.match(holyWarClosedReason(state, { ...opened, familyId: 'other' }), /Familjen styrs/);
+  assert.match(holyWarClosedReason(state, { ...opened, actorId: 'other' }), /företräder/);
   state.people[PRIEST].diedAt = state.date;
-  assert.match(holyWarClosedReason(state, opened, hooks(state)), /Prästen/);
+  assert.match(holyWarClosedReason(state, opened), /Prästen/);
   const record = { id: 'office:ruler', principalId: state.offices.ruler.holderId, regentId: state.offices.ruler.holderId, phase: 'contested', grants: [] };
   assert.equal(regencyVetoForRecord(state, record, 'holy_war_call'), '');
 });

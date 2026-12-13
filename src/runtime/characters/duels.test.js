@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import { createHistoricalCharacterSystem } from './scenarioSeed.js';
 import { actionHooks, executeCharacterCommand, normalizeCharacterSystem } from './index.js';
 import { refreshCourtStories } from './court.js';
-import { DUEL_CHAMPION_SILVER, DUEL_DEATH, DUEL_HATRED, duelChoices, duelStep, hashRoll, resolveDuel, winChance } from './duels.js';
+import { DUEL_CHAMPION_SILVER, DUEL_DEATH, DUEL_HATRED, duelChoices, duelHeir, duelStep, hashRoll, resolveDuel, winChance } from './duels.js';
+import { activeRepresentative } from './representation.js';
 import { addGameMonths } from '../gameDates.js';
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
@@ -56,6 +57,12 @@ test('the heir challenges the most hated rival outside the house, once, and draw
   normalizeCharacterSystem(plain(state));
 });
 
+// The heir governs as regent for his father, so the player acts through him.
+function heirGoverns(state) {
+  state.offices.ruler.regentId = HEIR;
+  state.regencies['office:ruler'] = { id: 'office:ruler', principalId: state.offices.ruler.holderId, regentId: HEIR, phase: 'incapacity', startedAt: state.date, grants: [], requestAfter: {}, handoverDueAt: null };
+}
+
 test('no challenge in Hadara, above the hatred threshold, or against a rival of the heir\'s own house', () => {
   const hadara = court();
   delete hadara.historicalOrigin;
@@ -69,7 +76,10 @@ test('no challenge in Hadara, above the hatred threshold, or against a rival of 
   duelStep(kin, [], actionHooks(kin));
   assert.equal(duels(kin).length, 0);
   const own = court();
-  duelStep(own, [], { ...actionHooks(own), activeRepresentative: () => own.people[HEIR] });
+  heirGoverns(own);
+  assert.equal(duelHeir(own, actionHooks(own))?.id, HEIR);
+  assert.equal(activeRepresentative(own)?.id, HEIR);
+  duelStep(own, [], actionHooks(own));
   assert.equal(duels(own).length, 0, 'an heir who decides for the family is never asked');
 });
 
@@ -126,12 +136,12 @@ test('a champion needs a better fighter in the family and the silver, and fights
   const { state, story } = challenged();
   for (const person of Object.values(state.people)) if (person.familyId === HOUSE && person.skills) person.skills.prowess = Math.min(person.skills.prowess, 3);
   state.people[HEIR].skills.prowess = 5;
-  assert.equal(duelChoices(state, story, actionHooks(state)).find((c) => c.id === 'champion').disabledReason, 'Ingen i familjen strider bättre än arvingen.');
+  assert.equal(duelChoices(state, story).find((c) => c.id === 'champion').disabledReason, 'Ingen i familjen strider bättre än arvingen.');
   state.people[BROTHER].skills.prowess = 12;
   state.families[HOUSE].treasury = DUEL_CHAMPION_SILVER - 1;
-  assert.equal(duelChoices(state, story, actionHooks(state)).find((c) => c.id === 'champion').disabledReason, `Det behövs ${DUEL_CHAMPION_SILVER} silver ur familjens kassa.`);
+  assert.equal(duelChoices(state, story).find((c) => c.id === 'champion').disabledReason, `Det behövs ${DUEL_CHAMPION_SILVER} silver ur familjens kassa.`);
   state.families[HOUSE].treasury = 100;
-  const pick = duelChoices(state, story, actionHooks(state)).find((c) => c.id === 'champion');
+  const pick = duelChoices(state, story).find((c) => c.id === 'champion');
   assert.equal(pick.label, 'Sänd Pippin av Italien som kämpe');
   const events = [];
   resolveDuel(state, story, 'champion', events, actionHooks(state));

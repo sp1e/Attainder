@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHistoricalCharacterSystem } from './scenarioSeed.js';
-import { advanceCharacters, getCharacterPresentation, normalizeCharacterSystem } from './index.js';
+import { actionHooks, advanceCharacters, getCharacterPresentation, normalizeCharacterSystem } from './index.js';
 import { FOREIGN, foreignHeir, foreignOpinion, foreignRealmStep } from './foreignRealms.js';
 import { courtAnnualStep } from './court.js';
 import { addGameMonths } from '../gameDates.js';
@@ -15,10 +15,10 @@ const realmOf = (state, id) => state.foreignRealms.find((realm) => realm.id === 
 function court() {
   return createHistoricalCharacterSystem({ historicalScenario: plain(DATA.world.historicalScenario), date: DATA.game.startDate, polityId: 'carolingian-realm', mode: 'realm', seed: 777 });
 }
-// The yearly step on its own, with a log that keeps what it is given.
+// The yearly step on its own, collecting the events it logs.
 function years(state, count) {
-  const events = [], hooks = { logEvent: (list, type, title, description) => list.push({ type, title, description }) };
-  for (let i = 0; i < count; i++) { state.date = addGameMonths(state.date, 12); foreignRealmStep(state, events, hooks); }
+  const events = [];
+  for (let i = 0; i < count; i++) { state.date = addGameMonths(state.date, 12); foreignRealmStep(state, events); }
   return events;
 }
 
@@ -120,6 +120,6 @@ test('the neighbors live on after the realm of the player falls', () => {
   const state = court(), rome = realmOf(state, 'papal-states');
   state.realm.alive = false;
   const ruler = rome.people[rome.rulerId];
-  for (let i = 0; i < 80 && rome.people[rome.rulerId] === ruler; i++) { state.date = addGameMonths(state.date, 12); courtAnnualStep(state, [], { logEvent: () => {} }); }
+  for (let i = 0; i < 80 && rome.people[rome.rulerId] === ruler; i++) { state.date = addGameMonths(state.date, 12); courtAnnualStep(state, [], actionHooks(state)); }
   assert.notEqual(rome.rulerId, 'leo-iii');
 });

@@ -6,6 +6,7 @@ import { exposeSecret } from './secrets.js';
 import { imprisonPerson } from './prisoners.js';
 import { primogenitureCandidates } from './succession.js';
 import { biologicalFather, eligibleLovers, paternityDraw, paternityStep } from './paternity.js';
+import { activeRepresentative } from './representation.js';
 
 const MOTHER = 'person-2-2';
 const HUSBAND = 'person-2-3';
@@ -24,7 +25,7 @@ const childOf = (state, motherId) => Object.values(state.people).filter((p) => p
 test('without an affair the husband is the father and no stream moves', () => {
   const state = base();
   const before = streams(state);
-  assert.equal(biologicalFather(state, state.people['person-0-2'], state.people['person-0-3'], actionHooks(state)).id, 'person-0-3');
+  assert.equal(biologicalFather(state, state.people['person-0-2'], state.people['person-0-3']).id, 'person-0-3');
   assert.deepEqual(streams(state), before);
 });
 
@@ -32,20 +33,23 @@ test('an affair gives the lover from a paternity draw below one half, else the h
   const state = base();
   const u = steer(state, (value) => value < 0.5);
   const before = streams(state);
-  const father = biologicalFather(state, state.people[MOTHER], state.people[HUSBAND], actionHooks(state));
+  const father = biologicalFather(state, state.people[MOTHER], state.people[HUSBAND]);
   assert.equal(father.id, LOVERS[Math.floor((u / 0.5) * LOVERS.length)]);
   assert.deepEqual(streams(state), before);
   steer(state, (value) => value >= 0.5);
-  assert.equal(biologicalFather(state, state.people[MOTHER], state.people[HUSBAND], actionHooks(state)).id, HUSBAND);
+  assert.equal(biologicalFather(state, state.people[MOTHER], state.people[HUSBAND]).id, HUSBAND);
 });
 
 test('the husband, kin, a prisoner, a minor, a woman and the representative are never lovers', () => {
   const state = base();
   const hooks = actionHooks(state);
-  assert.deepEqual(eligibleLovers(state, state.people[MOTHER], state.people[HUSBAND], hooks).map((p) => p.id), LOVERS);
+  assert.deepEqual(eligibleLovers(state, state.people[MOTHER], state.people[HUSBAND]).map((p) => p.id), LOVERS);
   imprisonPerson(state, 'person-1-1', 'family-arel', [], hooks);
-  const asRepresentative = { ...hooks, activeRepresentative: () => state.people['person-3-3'] };
-  assert.deepEqual(eligibleLovers(state, state.people[MOTHER], state.people[HUSBAND], asRepresentative).map((p) => p.id), ['person-0-1', 'person-0-3', 'person-1-3', 'person-3-1']);
+  // person-3-3 governs as regent, so the player acts through him.
+  state.offices.ruler.regentId = 'person-3-3';
+  state.regencies['office:ruler'] = { id: 'office:ruler', principalId: state.offices.ruler.holderId, regentId: 'person-3-3', phase: 'incapacity', startedAt: state.date, grants: [], requestAfter: {}, handoverDueAt: null };
+  assert.equal(activeRepresentative(state)?.id, 'person-3-3');
+  assert.deepEqual(eligibleLovers(state, state.people[MOTHER], state.people[HUSBAND]).map((p) => p.id), ['person-0-1', 'person-0-3', 'person-1-3', 'person-3-1']);
 });
 
 test("the lover's child keeps the husband as legal father and leaves a secret held by mother and lover", () => {
@@ -93,11 +97,11 @@ test('the husband turns against wife and lover once the secret is out, and only 
   const lover = LOVERS[Math.floor((steer(state, (value) => value < 0.5) / 0.5) * LOVERS.length)];
   bearChild(state, state.people[MOTHER], state.people[HUSBAND], []);
   const secret = state.secrets.find((s) => s.type === 'illegitimate_child');
-  paternityStep(state, actionHooks(state));
+  paternityStep(state);
   assert.equal((state.relations[`${HUSBAND}:${MOTHER}`]?.causes ?? []).filter((c) => c.label === 'Oäkta barn').length, 0, 'a hidden secret changes nothing');
   exposeSecret(state, secret.id);
-  paternityStep(state, actionHooks(state));
-  paternityStep(state, actionHooks(state));
+  paternityStep(state);
+  paternityStep(state);
   for (const target of [MOTHER, lover]) {
     assert.deepEqual(state.relations[`${HUSBAND}:${target}`].causes.filter((c) => c.label === 'Oäkta barn').map(({ amount, causeId }) => ({ amount, causeId })), [{ amount: -25, causeId: `bastard:${secret.id}` }]);
   }

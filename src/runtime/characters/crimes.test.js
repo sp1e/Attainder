@@ -4,6 +4,9 @@ import { actionHooks, createCharacterSystem, executeCharacterCommand, getCharact
 import { EFFECT_KINDS, crime, kill, legitimacy } from './actionCatalog.js';
 import { applyTierEffects, recordNarrative, validateActionLog } from './actionResolution.js';
 import { CRIME_LABELS, exposeCrime } from './crimes.js';
+import { openStory, remember } from './ledger.js';
+import { related } from './kinship.js';
+import { rulerOf } from './representation.js';
 
 const RULER = 'person-0-0';
 const SERA = 'person-0-2';
@@ -20,7 +23,7 @@ const run = (state, type, payload) => executeCharacterCommand(state, { id: `comm
 // Applies a list of effects as one tier of a made-up action, with the anchor memory a real resolution would have written first.
 function apply(state, effects, actorId, targetId, events = []) {
   const hooks = actionHooks(state);
-  const anchor = hooks.memory('action', 'Provminne', [actorId, targetId], { knownBy: [actorId] });
+  const anchor = remember(state, 'action', 'Provminne', [actorId, targetId], { knownBy: [actorId] });
   const resolution = { actorId, targetIds: [targetId], memoryId: anchor.id, tier: 'clean_success' };
   const entry = { label: 'Prov', tiers: { clean_success: { effects } } };
   return { applied: applyTierEffects(state, resolution, entry, hooks, events), anchor, hooks, resolution, entry };
@@ -39,21 +42,20 @@ test('the new effect kinds are listed and the constructors build plain data', ()
 
 test('the new action hooks: ruler, related and openStory', () => {
   const state = fresh();
-  const hooks = actionHooks(state);
-  assert.equal(hooks.ruler().id, RULER);
-  assert.equal(hooks.related(SERA, TAREK), true, 'spouses');
-  assert.equal(hooks.related('person-0-1', SERA), true, 'parent and child');
-  assert.equal(hooks.related('person-0-4', 'person-0-5'), true, 'siblings');
-  assert.equal(hooks.related(SERA, 'person-0-5'), true, 'same family');
-  assert.equal(hooks.related(SERA, KELAN), false, 'strangers of different families');
-  assert.equal(hooks.related(SERA, SERA), false, 'nobody is their own kin');
+  assert.equal(rulerOf(state).id, RULER);
+  assert.equal(related(state, SERA, TAREK), true, 'spouses');
+  assert.equal(related(state, 'person-0-1', SERA), true, 'parent and child');
+  assert.equal(related(state, 'person-0-4', 'person-0-5'), true, 'siblings');
+  assert.equal(related(state, SERA, 'person-0-5'), true, 'same family');
+  assert.equal(related(state, SERA, KELAN), false, 'strangers of different families');
+  assert.equal(related(state, SERA, SERA), false, 'nobody is their own kin');
   const before = state.sequence;
-  const story = hooks.openStory({ type: 'punish_crime', title: 'T', actorId: SERA, status: 'closed' });
+  const story = openStory(state, { type: 'punish_crime', title: 'T', actorId: SERA, status: 'closed' });
   assert.equal(story.id, `story-${before + 1}`);
   assert.equal(story.status, 'open');
   assert.equal(state.stories.at(-1), story);
   state.realm.alive = false; state.offices.ruler.holderId = null;
-  assert.equal(actionHooks(state).ruler(), null);
+  assert.equal(rulerOf(state), null);
 });
 
 test('a kill effect kills once, and succession runs when the victim is the ruler', () => {
@@ -166,10 +168,10 @@ test('a ruler who is exposed as a murderer loses 8 legitimacy, a kinslayer 12', 
 
 test('exposing the same crime twice charges it once', () => {
   const state = fresh();
-  const { applied, hooks } = apply(state, [crime('murder', true)], SERA, KELAN);
+  const { applied } = apply(state, [crime('murder', true)], SERA, KELAN);
   const before = opinionOf(state, NAMAR_ADULTS, SERA);
   const stories = state.stories.length;
-  exposeCrime(state, { secretId: applied[0].secretId, crime: 'murder', victimId: KELAN }, [], hooks);
+  exposeCrime(state, { secretId: applied[0].secretId, crime: 'murder', victimId: KELAN }, []);
   assert.deepEqual(opinionOf(state, NAMAR_ADULTS, SERA), before);
   assert.equal(state.stories.length, stories);
 });
@@ -315,7 +317,7 @@ test('a legitimacy effect moves the ruler\'s legitimacy inside 0..100, and not f
 test('a narrative can move a legitimacy effect inside its envelope', () => {
   const state = fresh();
   const logged = loggedResolution(state, [legitimacy(-10, -4)], RULER, KELAN);
-  recordNarrative(state, { resolutionId: logged.id, title: 'Hovet viskar', narrative: 'Tronen skakas.', adjustments: [{ effectIndex: 0, value: -10 }] }, actionHooks(state), []);
+  recordNarrative(state, { resolutionId: logged.id, title: 'Hovet viskar', narrative: 'Tronen skakas.', adjustments: [{ effectIndex: 0, value: -10 }] }, []);
   assert.equal(state.realm.legitimacy, 55);
   assert.equal(logged.effects[0].value, -10);
   assert.equal(logged.rejectedAdjustments, 0);

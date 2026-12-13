@@ -6,6 +6,7 @@ import { createHistoricalCharacterSystem } from './scenarioSeed.js';
 import { actionHooks, executeCharacterCommand, getAvailableCharacterActions, getCharacterPresentation, normalizeCharacterSystem } from './index.js';
 import { ALLIANCE, CALL_OUTCOMES, allianceStep, battleChance, callClosedReason, foreignPartners } from './alliances.js';
 import { foreignOpinion } from './foreignRealms.js';
+import { activeRepresentative, canRule } from './representation.js';
 import { hashRoll } from './duels.js';
 import { addGameMonths } from '../gameDates.js';
 
@@ -33,7 +34,7 @@ function allied() {
 // Moves the plot stream's state, which the step only reads, until the ally calls to war this year.
 function call(state) {
   for (state.plotRngState = 1; hashRoll(`${state.plotRngState}|${state.date}|war|${CORDOBA}`) >= ALLIANCE.war; state.plotRngState++);
-  allianceStep(state, [], actionHooks(state));
+  allianceStep(state, []);
   return state.stories.find((story) => story.type === 'call_to_arms');
 }
 const answer = (state, storyId, choiceId) => ok(command(state, 'resolve_story', { storyId, choiceId })).state;
@@ -81,7 +82,7 @@ test('an ally calls to war: joining pays and may win, and the ally remembers', (
   assert.equal(after.realm.prestige, prestige + CALL_OUTCOMES.win.prestige);
   assert.equal(foreignOpinion(after, CORDOBA), ALLIANCE.bond.amount + CALL_OUTCOMES.win.memory.amount);
   assert.ok(realmOf(after, CORDOBA).alliance, 'the alliance stands');
-  allianceStep(after, [], actionHooks(after));
+  allianceStep(after, []);
   assert.equal(after.stories.filter((item) => item.type === 'call_to_arms').length, 1, 'no second call within five years');
 });
 
@@ -111,10 +112,10 @@ test('a death ends the alliance, and an open call then closes without effect', (
   const bride = state.people[state.people.karl.spouseId];
   bride.diedAt = state.date;
   const events = [];
-  allianceStep(state, events, actionHooks(state));
+  allianceStep(state, events);
   assert.equal(realmOf(state, CORDOBA).alliance, null);
   assert.ok(events.some((event) => event.type === 'alliance_ended'));
-  assert.match(callClosedReason(state, story, actionHooks(state)), /Alliansen finns inte/);
+  assert.match(callClosedReason(state, story), /Alliansen finns inte/);
 });
 
 test('a broken alliance in a save is refused', () => {
@@ -126,12 +127,20 @@ test('a broken alliance in a save is refused', () => {
   assert.throws(() => normalizeCharacterSystem(unmarried), /grannriken/, 'the two must be married to each other');
 });
 
+// A contested handover leaves the crown without an executive while the ruler still acts for his house.
+function contest(state) {
+  const office = state.offices.ruler;
+  state.regencies['office:ruler'] = { id: 'office:ruler', principalId: office.holderId, regentId: office.regentId, phase: 'contested', startedAt: state.date, grants: [], requestAfter: {}, handoverDueAt: null };
+}
+
 test('without the ruler mandate no call opens, and an open call closes', () => {
-  const state = allied(), story = call(state), hooks = actionHooks(state);
-  const npc = { ...hooks, canRule: () => false };
-  assert.match(callClosedReason(state, story, npc), /mandat/);
+  const state = allied(), story = call(state);
+  contest(state);
+  assert.equal(activeRepresentative(state)?.id, story.actorId);
+  assert.equal(canRule(state), false);
+  assert.match(callClosedReason(state, story), /mandat/);
   state.stories = state.stories.filter((item) => item.id !== story.id);
-  allianceStep(state, [], npc);
+  allianceStep(state, []);
   assert.equal(state.stories.some((item) => item.type === 'call_to_arms'), false);
 });
 

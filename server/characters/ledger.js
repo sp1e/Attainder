@@ -1,4 +1,5 @@
 import { addGameMonths, compareGameDates } from '../gameDates.js';
+import { OPINION_BASE_LABELS_SV } from './content.js';
 
 // The ledger: what happened and who remembers it. The public event log (state.log), the Minne (state.memories),
 // the opinion causes and bonds between two people (state.relations) and the open stories (state.stories).
@@ -25,8 +26,8 @@ export function getPersonalOpinion(state, fromId, toId) { if (fromId === toId) r
 
 /** The rows behind getPersonalOpinion, for the presentation and the conversation brief. */
 export function opinionReasons(state, fromId, toId) {
-  if (fromId === toId) return [{ label: 'Egen person', value: 100 }];
-  const items = state.people[fromId]?.familyId === state.people[toId]?.familyId ? [{ label: 'Gemensam familj', value: 8 }] : [];
+  if (fromId === toId) return [{ label: OPINION_BASE_LABELS_SV.self, value: 100 }];
+  const items = state.people[fromId]?.familyId === state.people[toId]?.familyId ? [{ label: OPINION_BASE_LABELS_SV.sharedFamily, value: 8 }] : [];
   const causes = state.relations[fromId + ':' + toId]?.causes || [];
   return [...items, ...causes.filter((c) => current(state, c)).map((c) => ({ label: c.label, value: c.amount, causeId: c.causeId, expiresAt: c.expiresAt }))];
 }

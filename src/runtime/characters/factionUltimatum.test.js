@@ -6,11 +6,14 @@ import { bandFor } from './actionOdds.js';
 import { breakdownStep } from './breakdowns.js';
 import { serviceOf } from './council.js';
 import { refreshCourtStories } from './court.js';
+import { dreadOf } from './dread.js';
 import { actionRandom, plotRandom } from './extensions.js';
 import { demandStep } from './familyDemands.js';
 import { GRACE_MONTHS, claimantFor, crushOdds, factionStep, factionStrength, presentFactions, refreshFactions, resolveUltimatum, ultimatumChoices, validateFactions } from './factions.js';
 import { isImprisoned } from './prisoners.js';
+import { activeRepresentative, canRule, rulerOf } from './representation.js';
 import { createSecret, exposeSecret } from './secrets.js';
+import { opinionReasons } from './ledger.js';
 
 // The end of a faction: the ultimatum and the four ways it closes. factions.test.js holds how a faction forms and grows, factionsPresent.test.js what the player sees of one.
 
@@ -88,30 +91,44 @@ function opened(options, fields) {
 }
 // Legitimacy moves strength by a half, so two points of it make one of strength.
 function atStrength(state, faction, value) {
-  const hooks = actionHooks(state);
-  state.realm.legitimacy += 2 * (factionStrength(state, faction, hooks) - value);
-  assert.equal(factionStrength(state, faction, hooks), value);
+  state.realm.legitimacy += 2 * (factionStrength(state, faction) - value);
+  assert.equal(factionStrength(state, faction), value);
+}
+
+// A regency of the crown: the regent acts for the realm, and a contested one leaves nobody who may.
+function regency(state, regentId, phase) {
+  const office = state.offices.ruler;
+  office.regentId = regentId;
+  state.regencies['office:ruler'] = { id: 'office:ruler', principalId: office.holderId, regentId, phase, startedAt: state.date, grants: [], requestAfter: {}, handoverDueAt: null };
+}
+
+// Dread is the mean fear of the free adults outside the ruler's family, so one fear for everyone there sets it.
+function dreadAt(state, value) {
+  const rulingFamilyId = rulerOf(state).familyId;
+  for (const person of Object.values(state.people)) if (person.familyId !== rulingFamilyId) person.fear = value;
+  assert.equal(dreadOf(state), value);
 }
 
 // Every input at the value whose row falls out: readiness 55, service 50, legitimacy 50, strength 50 and dread 0.
 function evenOdds() {
   const { state, faction } = strong();
-  const hooks = { ...actionHooks(state), militaryReadiness: () => 55, dreadOf: () => 0 };
+  const hooks = { ...actionHooks(state), militaryReadiness: () => 55 };
+  dreadAt(state, 0);
   state.realm.legitimacy = 50;
-  state.families[NAMARS].influence += 2 * (50 - factionStrength(state, faction, hooks));
-  assert.equal(factionStrength(state, faction, hooks), 50);
+  state.families[NAMARS].influence += 2 * (50 - factionStrength(state, faction));
+  assert.equal(factionStrength(state, faction), 50);
   state.people[KELAN].traits = [];
   serveAt({ state, hooks }, 50);
   return { state, faction, hooks };
 }
-function serveAt({ state, hooks }, service) {
+function serveAt({ state }, service) {
   const general = state.people[KELAN];
-  general.loyalty += service - serviceOf(state, 'general', hooks);
-  assert.equal(serviceOf(state, 'general', hooks), service);
+  general.loyalty += service - serviceOf(state, 'general');
+  assert.equal(serviceOf(state, 'general'), service);
 }
 const rowsOf = (odds) => Object.fromEntries(odds.rows.map(({ label, value }) => [label, value]));
 const sum = (rows) => rows.reduce((total, row) => total + row.value, 0);
-const setStrength = ({ state, faction, hooks }, value) => { state.families[NAMARS].influence += 2 * (value - factionStrength(state, faction, hooks)); assert.equal(factionStrength(state, faction, hooks), value); };
+const setStrength = ({ state, faction }, value) => { state.families[NAMARS].influence += 2 * (value - factionStrength(state, faction)); assert.equal(factionStrength(state, faction), value); };
 const ROW_CASES = [
   ['Härens beredskap', (f) => { f.hooks.militaryReadiness = () => 75; }, 10],
   ['Härens beredskap', (f) => { f.hooks.militaryReadiness = () => 35; }, -10],
@@ -130,10 +147,10 @@ const ROW_CASES = [
   ['Faktionens styrka', (f) => setStrength(f, 70), -10],
   ['Faktionens styrka', (f) => setStrength(f, 40), 5],
   ['Faktionens styrka', (f) => setStrength(f, 49), undefined],
-  ['Rädsla för härskaren', (f) => { f.hooks.dreadOf = () => 25; }, 5],
-  ['Rädsla för härskaren', (f) => { f.hooks.dreadOf = () => 24; }, 4],
-  ['Rädsla för härskaren', (f) => { f.hooks.dreadOf = () => 4; }, undefined],
-  ['Rädsla för härskaren', (f) => { f.hooks.dreadOf = () => 90; }, 10],
+  ['Rädsla för härskaren', (f) => dreadAt(f.state, 25), 5],
+  ['Rädsla för härskaren', (f) => dreadAt(f.state, 24), 4],
+  ['Rädsla för härskaren', (f) => dreadAt(f.state, 4), undefined],
+  ['Rädsla för härskaren', (f) => dreadAt(f.state, 90), 10],
 ];
 const SWEDISH_LABEL = /^[A-ZÅÄÖ][a-zåäö ]+$/;
 
@@ -199,7 +216,7 @@ test('an appeased faction returns to the dark once the quiet ends, and it stays 
   stepOn(state, MISS);
   assert.deepEqual({ status: faction.status, ultimatumAt: faction.ultimatumAt }, { status: 'active', ultimatumAt: addGameMonths(state.date, -12) });
   loads(state);
-  const [shown] = presentFactions(state, actionHooks(state));
+  const [shown] = presentFactions(state);
   assert.equal(shown.stageLabel, 'I det fördolda');
   assert.equal(shown.claimantName, state.people[SERA].name);
   assert.equal(shown.dueAt, null);
@@ -223,7 +240,7 @@ test('crush odds move with each row, stay integers from 5 to 95, and each row ha
 test('crush odds stop at 5 and 95, and the cut is a row of its own', () => {
   const high = evenOdds();
   high.hooks.militaryReadiness = () => 200;
-  high.hooks.dreadOf = () => 90;
+  dreadAt(high.state, 90);
   const top = crushOdds(high.state, high.faction, high.hooks);
   assert.equal(top.value, 95);
   assert.ok(rowsOf(top)['Högsta möjliga chans'] < 0);
@@ -304,8 +321,9 @@ test('an answer needs the mandate and an order, and the concession needs the sil
   assert.equal(answer(state, story, 'crush').ok, false);
   state.actionPoints = 1;
   assert.equal(answer(state, story, 'forced').ok, false, 'the expiry is no choice');
-  const hooks = { ...actionHooks(state), canRule: () => false };
-  assert.ok(ultimatumChoices(state, story, hooks).every((choice) => choice.disabledReason === 'Kräver härskarmandat.'));
+  regency(state, null, 'contested');
+  assert.equal(canRule(state), false);
+  assert.ok(ultimatumChoices(state, story, actionHooks(state)).every((choice) => choice.disabledReason === 'Kräver härskarmandat.'));
 });
 
 test('abdicate crowns the claimant lawfully', () => {
@@ -391,15 +409,16 @@ test('the crush event names the leader alone', () => {
 test('a house that won names no faction in its opinion of the new ruler', () => {
   const { state, story } = opened();
   const after = advance(state, story.dueAt);
-  assert.ok(!actionHooks(after).opinionReasons(NAMAR, SERA).some(({ label }) => /faktion|tronen/i.test(label)), 'a prompt reads these rows');
-  assert.ok(actionHooks(after).opinionReasons(NAMAR, SERA).some(({ label }) => label === 'Stöder det nya styret'));
+  assert.ok(!opinionReasons(after, NAMAR, SERA).some(({ label }) => /faktion|tronen/i.test(label)), 'a prompt reads these rows');
+  assert.ok(opinionReasons(after, NAMAR, SERA).some(({ label }) => label === 'Stöder det nya styret'));
 });
 
 test('a crushed leader who speaks for the realm stays free', () => {
   const { state, story, faction } = opened();
   state.actionRngState = CERTAIN;
-  const hooks = { ...actionHooks(state), activeRepresentative: () => state.people[NAMAR] };
-  resolveUltimatum(state, story, 'crush', [], hooks);
+  regency(state, NAMAR, 'incapacity');
+  assert.equal(activeRepresentative(state)?.id, NAMAR);
+  resolveUltimatum(state, story, 'crush', [], actionHooks(state));
   assert.equal(faction.outcome, 'crushed');
   assert.equal(isImprisoned(state, NAMAR), false);
 });
@@ -567,9 +586,9 @@ test('a deposed ruler who no longer heads the household goes to prison in family
 test('a ruler\'s death voids the faction, the demand, the breakdown and the goals without a penalty', () => {
   const fixture = opened();
   fixture.state.plotRngState = HIT;
-  demandStep(fixture.state, [], actionHooks(fixture.state));
+  demandStep(fixture.state, []);
   fixture.state.people[AREL].stress = 100;
-  breakdownStep(fixture.state, [], actionHooks(fixture.state));
+  breakdownStep(fixture.state, []);
   const state = ok(command(fixture.state, 'set_reign_goal', { goalType: 'fill_treasury' }));
   const breakdown = state.stories.find((story) => story.type === 'stress_breakdown');
   const { prestige } = state.realm, influence = state.families[ARELS].influence, events = [];
@@ -655,7 +674,7 @@ test('a faction that falls apart takes its ultimatum with it', () => {
 test('a demand due on the same day falls with the old reign and costs the new ruler nothing', () => {
   const { state, story } = opened();
   state.plotRngState = HIT;
-  demandStep(state, [], actionHooks(state));
+  demandStep(state, []);
   const [demand] = state.familyDemands, demandStory = storyOf(state, demand.storyId);
   demand.dueAt = story.dueAt;
   demandStory.dueAt = story.dueAt;

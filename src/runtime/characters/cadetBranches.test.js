@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHistoricalCharacterSystem } from './scenarioSeed.js';
-import { actionHooks, normalizeCharacterSystem } from './index.js';
+import { normalizeCharacterSystem } from './index.js';
 import { CADET_GRUDGE, CADET_LABEL, CADET_SIZE, cadetBranchOf, cadetBranchStep } from './cadetBranches.js';
 import { ensurePortraitIdentity } from './portraitState.js';
 import { addGameMonths } from '../gameDates.js';
@@ -32,7 +32,7 @@ function court() {
   return state;
 }
 
-const step = (state) => { const events = []; cadetBranchStep(state, events, actionHooks(state)); return events; };
+const step = (state) => { const events = []; cadetBranchStep(state, events); return events; };
 const causeOf = (state, fromId, toId) => state.relations[`${fromId}:${toId}`]?.causes.filter((cause) => cause.label === CADET_LABEL) ?? [];
 
 test('a collateral line of a house at ten members leaves and founds a rival house with its share', () => {
@@ -59,13 +59,13 @@ test('a house below the size, the head\'s own line and a spouse who married in f
   const small = court();
   small.people['heir-5'].diedAt = small.date;
   assert.equal(CADET_SIZE, 10);
-  assert.equal(cadetBranchOf(small, small.families[HOUSE], actionHooks(small)), null);
+  assert.equal(cadetBranchOf(small, small.families[HOUSE]), null);
   const own = court();
   for (const id of ['berta']) { own.people[id].legalParentIds = [HEAD]; own.people[id].biologicalParentIds = [HEAD]; }
-  assert.equal(cadetBranchOf(own, own.families[HOUSE], actionHooks(own)), null);
+  assert.equal(cadetBranchOf(own, own.families[HOUSE]), null);
   const married = court();
   married.people.berta.legalParentIds = [];
-  assert.equal(cadetBranchOf(married, married.families[HOUSE], actionHooks(married)), null);
+  assert.equal(cadetBranchOf(married, married.families[HOUSE]), null);
 });
 
 test('a branch that would leave fewer than five behind does not split, and no child of the founder splits in its place', () => {
@@ -74,7 +74,7 @@ test('a branch that would leave fewer than five behind does not split, and no ch
   for (const n of [3, 4, 5]) state.people[`heir-${n}`].biologicalParentIds = ['berta'];
   state.people['child-1'].bornAt = addGameMonths(state.date, -240);
   add(state, 'grandchild', { name: 'Barnbarn', bornAt: state.date, legalParentIds: ['child-1'], biologicalParentIds: ['child-1'] });
-  assert.equal(cadetBranchOf(state, state.families[HOUSE], actionHooks(state)), null);
+  assert.equal(cadetBranchOf(state, state.families[HOUSE]), null);
 });
 
 test('a prisoner and a spouse of another house stay behind, and a house without estates gives none', () => {
@@ -83,7 +83,7 @@ test('a prisoner and a spouse of another house stay behind, and a house without 
   add(state, 'heir-6', { name: 'Arvinge 6', bornAt: state.date, legalParentIds: [HEAD], biologicalParentIds: [HEAD] });
   state.prisoners.push({ id: 'prisoner-1', personId: 'child-2', captorFamilyId: 'royal-house', since: state.date, ransom: 40, status: 'held', closedAt: null, reason: null });
   state.families[HOUSE].estates = 0;
-  const { branch } = cadetBranchOf(state, state.families[HOUSE], actionHooks(state));
+  const { branch } = cadetBranchOf(state, state.families[HOUSE]);
   assert.deepEqual(branch.map((person) => person.id), ['berta', 'child-1']);
   step(state);
   const house = state.families[state.people.berta.familyId];

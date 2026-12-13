@@ -1,9 +1,11 @@
 import { addGameMonths, compareGameDates } from '../gameDates.js';
 import { precisionFor } from './actionOdds.js';
-import { getCharacterAge } from './characterCapacity.js';
+import { getCharacterAge, isAdultCharacter } from './characterCapacity.js';
 import { staffOf } from './courtStaff.js';
 import { ageDeathRisk, conditionFatalRisk } from './health.js';
 import { exposeSecret } from './secrets.js';
+import { getPersonalOpinion, opinionCause } from './ledger.js';
+import { activeRepresentative } from './representation.js';
 
 // The physician's prognosis and the deathbed (spec docs/superpowers/specs/2026-11-09-deathbed-design.md). Nothing here draws from a random stream.
 export const DEATHBED_RISK = 0.12;
@@ -37,8 +39,8 @@ export function prognosis(state, person) {
 }
 
 /** In courtAnnualStep: the active representative at a risk of DEATHBED_RISK or more gets a deathbed, unless one is open or the same person had one in the last five years. */
-export function deathbedStep(state, events, hooks) {
-  const actor = hooks.activeRepresentative();
+export function deathbedStep(state, events) {
+  const actor = activeRepresentative(state);
   if (!actor || actor.diedAt || deathRisk(state, actor) < DEATHBED_RISK) return;
   const recent = (story) => story.type === 'deathbed' && (story.status === 'open' || (story.actorId === actor.id && compareGameDates(addGameMonths(story.createdAt, QUIET_MONTHS), state.date) > 0));
   if (state.stories.some(recent)) return;
@@ -60,16 +62,16 @@ const childrenOf = (state, person) => Object.values(state.people).filter((child)
 // The youngest living legal child, the later id on a shared birth date.
 const youngestChild = (state, person) => childrenOf(state, person).sort((a, b) => compareGameDates(b.bornAt, a.bornAt) || byId(b, a))[0] ?? null;
 // The living adult with the lowest opinion of the person, at ENEMY_AT or lower; the earlier id on a tie.
-function worstEnemy(state, person, hooks) {
-  const scored = Object.values(state.people).filter((other) => !other.diedAt && other.id !== person.id && hooks.adult(other)).map((other) => ({ other, opinion: hooks.getPersonalOpinion(other.id, person.id) }));
+function worstEnemy(state, person) {
+  const scored = Object.values(state.people).filter((other) => !other.diedAt && other.id !== person.id && isAdultCharacter(other, state.date)).map((other) => ({ other, opinion: getPersonalOpinion(state, other.id, person.id) }));
   const enemy = scored.filter((item) => item.opinion <= ENEMY_AT).sort((a, b) => a.opinion - b.opinion || byId(a.other, b.other))[0];
   return enemy?.other ?? null;
 }
 const confessable = (state, person) => state.secrets.find((secret) => !secret.exposed && CONFESSABLE.includes(secret.type) && (secret.type === 'illegitimate_child' ? secret.holderIds[0] === person.id : secret.subjectId === person.id)) ?? null;
 
 /** The four choices, with a Swedish reason on each that cannot apply. */
-export function deathbedChoices(state, story, hooks) {
-  const actor = state.people[story.actorId], child = youngestChild(state, actor), enemy = worstEnemy(state, actor, hooks), amount = Math.min(BEQUEST_MAX, Math.floor(actor.wealth));
+export function deathbedChoices(state, story) {
+  const actor = state.people[story.actorId], child = youngestChild(state, actor), enemy = worstEnemy(state, actor), amount = Math.min(BEQUEST_MAX, Math.floor(actor.wealth));
   return [
     { id: 'bequest', label: child ? `Testamentera silver till ${child.name}` : 'Testamentera silver', description: `${Math.max(0, amount)} silver ur den egna förmögenheten går till det yngsta barnet.`, cost: `${Math.max(0, amount)} silver`, stress: '0', disabledReason: !child ? REFUSED.child : amount < 1 ? REFUSED.poor : '' },
     { id: 'reconcile', label: enemy ? `Försonas med ${enemy.name}` : 'Försonas med en fiende', description: 'Agget mellan er upphör åt båda hållen, och fienden ser mildare på dina barn.', cost: '0 silver', stress: '0', disabledReason: enemy ? '' : REFUSED.enemy },
@@ -78,23 +80,23 @@ export function deathbedChoices(state, story, hooks) {
   ];
 }
 
-function reconcile(state, actor, story, hooks) {
-  const enemy = worstEnemy(state, actor, hooks);
+function reconcile(state, actor, story) {
+  const enemy = worstEnemy(state, actor);
   for (const key of [`${enemy.id}:${actor.id}`, `${actor.id}:${enemy.id}`]) for (const cause of state.relations[key]?.causes || []) if (cause.amount < 0 && activeAt(cause, state.date)) cause.expiresAt = state.date;
-  for (const child of childrenOf(state, actor).filter((item) => hooks.adult(item) && item.id !== enemy.id).sort(byId)) hooks.opinionCause(enemy.id, child.id, PEACE.value, PEACE.label, `deathbed:${story.id}`, PEACE.years);
+  for (const child of childrenOf(state, actor).filter((item) => isAdultCharacter(item, state.date) && item.id !== enemy.id).sort(byId)) opinionCause(state, enemy.id, child.id, PEACE.value, PEACE.label, `deathbed:${story.id}`, PEACE.years);
 }
 
 /** Applies a choice resolveStory has already checked, or the expiry `rest`. */
-export function resolveDeathbed(state, story, choiceId, events, hooks) {
+export function resolveDeathbed(state, story, choiceId, events) {
   const actor = state.people[story.actorId];
   if (choiceId === 'bequest') { const child = youngestChild(state, actor), amount = Math.min(BEQUEST_MAX, Math.floor(actor.wealth)); actor.wealth -= amount; child.wealth += amount; deathbedLog(state, events, `${story.id}-bequest`, 'bequest', 'Ett testamente', `${actor.name} testamenterar ${amount} silver till ${child.name}.`, [actor.id, child.id]); }
-  if (choiceId === 'reconcile') reconcile(state, actor, story, hooks);
+  if (choiceId === 'reconcile') reconcile(state, actor, story);
   if (choiceId === 'confess') { exposeSecret(state, confessable(state, actor).id); actor.stress = Math.max(0, actor.stress - CONFESS_STRESS); deathbedLog(state, events, `${story.id}-confession`, 'confession', 'En bekännelse', `${actor.name} bekänner en hemlighet inför hovet.`, [actor.id]); }
 }
 
 /** Why an open deathbed no longer stands, or '' while it does. Such a story closes with no effect. */
-export function deathbedClosedReason(state, story, hooks) {
+export function deathbedClosedReason(state, story) {
   const actor = state.people[story.actorId];
   if (!actor || actor.diedAt) return CLOSED.dead;
-  return hooks.activeRepresentative()?.id === actor.id ? '' : CLOSED.replaced;
+  return activeRepresentative(state)?.id === actor.id ? '' : CLOSED.replaced;
 }

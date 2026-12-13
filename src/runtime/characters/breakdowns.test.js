@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addGameMonths } from '../gameDates.js';
 import { actionHooks, advanceCharacters, createCharacterSystem, executeCharacterCommand, getCharacterPresentation, getNextCharacterTransitionDate, getPersonalOpinion, normalizeCharacterSystem } from './index.js';
-import { BREAKDOWN_STRESS, CRISIS_MEMORY_MONTHS, CRISIS_STRESS, breakdownChoices, breakdownDue, breakdownStep, natureStress, resolveBreakdown, stressPressureStep } from './breakdowns.js';
+import { BREAKDOWN_STRESS, CRISIS_MEMORY_MONTHS, CRISIS_STRESS, breakdownChoices, breakdownDue, breakdownStep, resolveBreakdown, stressPressureStep } from './breakdowns.js';
+import { activeRepresentative, canRule, charge, controlledFamily, natureStress } from './representation.js';
 import { COURT_STORY_TYPES, courtAnnualStep, courtStoryChoices, refreshCourtStories } from './court.js';
 
 const REP = 'person-0-0';
@@ -28,9 +29,9 @@ const captionOf = (state, story) => getCharacterPresentation(state).stories.find
 
 // The representative's breakdown stands open, six months from its due date and twelve from the year turn. High stress draws illness at a real year turn, so the step runs alone here and the costs stay exact.
 function broken(options) {
-  const state = base(options), hooks = actionHooks(state), person = hooks.activeRepresentative();
+  const state = base(options), person = activeRepresentative(state);
   person.stress = 120;
-  breakdownStep(state, [], hooks);
+  breakdownStep(state, []);
   return { state, story: openOf(state, 'stress_breakdown')[0], personId: person.id };
 }
 
@@ -51,7 +52,7 @@ function regency() {
 
 // What a path through a breakdown can cost, for the representative of `state`.
 function ledger(state, personId = REP) {
-  const person = state.people[personId], family = actionHooks(state).controlledFamily();
+  const person = state.people[personId], family = controlledFamily(state);
   return { stress: person.stress, health: person.health, orders: state.actionPoints, lostOrders: state.reign.lostOrders, legitimacy: state.realm.legitimacy, prestige: state.realm.prestige, deeds: state.reign.deeds.breakdowns, silver: family.treasury };
 }
 
@@ -62,7 +63,7 @@ const failedGoal = (state, type, monthsAgo = 0) => ({ id: `goal-${++counter}`, t
 function stressOf(traits, tag) {
   const state = base(), person = state.people[REP];
   Object.assign(person, { traits, stress: 0 });
-  actionHooks(state).charge(0, { orders: 0, tag });
+  charge(state, 0, { orders: 0, tag });
   return person.stress;
 }
 
@@ -179,7 +180,7 @@ test('a breakdown opens as the public story and event the court reads', () => {
 
 test('only one breakdown stands open at a time', () => {
   const { state } = broken();
-  breakdownStep(state, [], actionHooks(state));
+  breakdownStep(state, []);
   assert.equal(openOf(state, 'stress_breakdown').length, 1);
 });
 
@@ -203,7 +204,7 @@ test('rage passes over a dead head and a family in exile', () => {
   const { state, story } = broken(), dead = 'person-2-0', exiled = 'person-3-0';
   state.people[dead].diedAt = state.date;
   state.families['family-safra'].exiled = true;
-  resolveBreakdown(state, story, 'rage', [], actionHooks(state));
+  resolveBreakdown(state, story, 'rage', []);
   assert.equal(state.relations[`${dead}:${REP}`]?.causes?.length ?? 0, 0);
   assert.equal(state.relations[`${exiled}:${REP}`]?.causes?.length ?? 0, 0);
   assert.equal(state.relations[`person-1-0:${REP}`].causes.filter((cause) => cause.amount === -15).length, 1);
@@ -211,9 +212,8 @@ test('rage passes over a dead head and a family in exile', () => {
 
 test('a second rage hurts as much as the first', () => {
   const { state, story } = broken(), opinion = getPersonalOpinion(state, 'person-1-0', REP);
-  const hooks = actionHooks(state);
-  resolveBreakdown(state, story, 'rage', [], hooks);
-  resolveBreakdown(state, { ...story, id: 'story-later' }, 'rage', [], hooks);
+  resolveBreakdown(state, story, 'rage', []);
+  resolveBreakdown(state, { ...story, id: 'story-later' }, 'rage', []);
   assert.equal(getPersonalOpinion(state, 'person-1-0', REP), opinion - 30);
 });
 
@@ -224,7 +224,7 @@ test('vice takes 35 stress, 15 health and 30 silver of the family, with floors a
   assert.deepEqual(after, { ...before, stress: before.stress - 35, health: 45, silver: before.silver - 30, prestige: before.prestige - 5, deeds: 1 });
   const poor = broken();
   poor.state.people[REP].health = 10;
-  actionHooks(poor.state).controlledFamily().treasury = 12;
+  controlledFamily(poor.state).treasury = 12;
   const spent = ledger(resolve(poor.state, poor.story.id, 'vice'));
   assert.equal(spent.health, 1);
   assert.equal(spent.silver, 0);
@@ -380,16 +380,16 @@ test('the texts of a breakdown under an NPC ruler name only what the path charge
 
 test('a family head who holds the crown and a regent both speak for the realm', () => {
   const crowned = broken({ mode: 'family', familyId: OWN });
-  assert.equal(actionHooks(crowned.state).canRule(), true);
+  assert.equal(canRule(crowned.state), true);
   assert.equal(captionOf(crowned.state, crowned.story), REALM_CAPTION);
   const before = ledger(crowned.state), after = ledger(resolve(crowned.state, crowned.story.id, 'rage'));
   assert.deepEqual(after, { ...before, stress: before.stress - 40, legitimacy: before.legitimacy - 2, prestige: before.prestige - 5, deeds: 1 });
 
-  const state = regency(), hooks = actionHooks(state);
-  assert.equal(hooks.activeRepresentative().id, REP);
-  assert.equal(hooks.canRule(), true);
+  const state = regency();
+  assert.equal(activeRepresentative(state).id, REP);
+  assert.equal(canRule(state), true);
   state.people[REP].stress = 120;
-  breakdownStep(state, [], hooks);
+  breakdownStep(state, []);
   const [story] = openOf(state, 'stress_breakdown'), reigning = ledger(state);
   assert.equal(captionOf(state, story), REALM_CAPTION);
   assert.deepEqual(ledger(resolve(state, story.id, 'withdraw')), { ...reigning, stress: reigning.stress - 50, orders: 0, lostOrders: 2, legitimacy: reigning.legitimacy - 4, prestige: reigning.prestige - 5 }, 'the deed stays the ruler\'s, and a regent is not the ruler');
@@ -400,7 +400,7 @@ test('the caption of an open breakdown follows the crown, and the collapse charg
   const crowned = broken({ mode: 'family', familyId: OWN });
   assert.equal(captionOf(crowned.state, crowned.story), REALM_CAPTION);
   const deposed = ok(executeCharacterCommand(crowned.state, { id: 'abdicate', expectedRevision: crowned.state.revision, type: 'abdicate', payload: {} }));
-  assert.equal(actionHooks(deposed).canRule(), false);
+  assert.equal(canRule(deposed), false);
   assert.equal(openOf(deposed, 'stress_breakdown').length, 1);
   assert.equal(captionOf(deposed, crowned.story), HOUSEHOLD_CAPTION);
   assert.equal(ok(advanceCharacters(deposed, crowned.story.dueAt, { id: 'collapse-deposed' })).realm.legitimacy, deposed.realm.legitimacy);
@@ -409,7 +409,7 @@ test('the caption of an open breakdown follows the crown, and the collapse charg
   const { state, story } = underNpc();
   assert.equal(captionOf(state, story), HOUSEHOLD_CAPTION);
   actionHooks(state).crown(state.people[HEAD], [], 'Testet kröner henne.');
-  assert.equal(actionHooks(state).canRule(), true);
+  assert.equal(canRule(state), true);
   assert.equal(openOf(state, 'stress_breakdown').length, 1);
   assert.equal(captionOf(state, story), REALM_CAPTION);
   assert.equal(ok(advanceCharacters(state, story.dueAt, { id: 'collapse-crowned' })).realm.legitimacy, state.realm.legitimacy - 8);
@@ -422,11 +422,11 @@ test('the caption of an open breakdown follows the crown, and the collapse charg
 
 test('the choices, the pressure and the opening draw nothing', () => {
   const { state, story } = broken(), rng = rngOf(state), before = plain(state);
-  assert.deepEqual(breakdownChoices(state, story, actionHooks(state)).map((choice) => choice.id), ['withdraw', 'rage', 'vice']);
-  assert.deepEqual(courtStoryChoices(state, story, actionHooks(state)), breakdownChoices(state, story, actionHooks(state)));
+  assert.deepEqual(breakdownChoices(state, story).map((choice) => choice.id), ['withdraw', 'rage', 'vice']);
+  assert.deepEqual(courtStoryChoices(state, story, actionHooks(state)), breakdownChoices(state, story));
   assert.deepEqual(plain(state), before);
-  stressPressureStep(state, actionHooks(state));
-  breakdownStep(state, [], actionHooks(state));
+  stressPressureStep(state);
+  breakdownStep(state, []);
   assert.deepEqual(rngOf(state), rng);
 });
 
@@ -446,7 +446,7 @@ test('stressPressureStep sums over empty lists until demands and factions exist'
     const state = base();
     change(state);
     state.people[REP].stress = 10;
-    stressPressureStep(state, actionHooks(state));
+    stressPressureStep(state);
     assert.equal(state.people[REP].stress, 10);
   }
 });
@@ -456,7 +456,7 @@ test('the pressure counts a failed goal once and a low treasury below 20', () =>
     const state = base();
     state.people[REP].stress = 10;
     prepare(state);
-    stressPressureStep(state, actionHooks(state));
+    stressPressureStep(state);
     return state.people[REP].stress - 10;
   };
   assert.equal(pressure((state) => { state.reign.goals = [failedGoal(state, 'fill_treasury')]; }), 4);
@@ -473,7 +473,7 @@ test('the pressure reads refused and lapsed demands and the known factions, at m
     const state = base();
     state.people[REP].stress = 10;
     prepare(state);
-    stressPressureStep(state, actionHooks(state));
+    stressPressureStep(state);
     return state.people[REP].stress - 10;
   };
   assert.equal(pressure((state) => { state.familyDemands = [closed(state, 'refused'), closed(state, 'lapsed'), closed(state, 'granted')]; }), 8);
@@ -493,7 +493,7 @@ test('the pressure falls on the representative, also when she is a family head a
   const state = base({ mode: 'family', familyId: NAMARS });
   state.families[NAMARS].treasury = 19;
   const { stress } = state.people[HEAD], rulerStress = state.people[REP].stress;
-  stressPressureStep(state, actionHooks(state));
+  stressPressureStep(state);
   assert.equal(state.people[HEAD].stress, stress + 3);
   assert.equal(state.people[REP].stress, rulerStress);
 });
@@ -503,7 +503,7 @@ test('under an NPC ruler the low treasury is the family\'s own, and the realm\'s
     const state = base({ mode: 'family', familyId: NAMARS });
     state.people[HEAD].stress = 10;
     prepare(state);
-    stressPressureStep(state, actionHooks(state));
+    stressPressureStep(state);
     return state.people[HEAD].stress - 10;
   };
   assert.equal(pressure((state) => { state.realm.treasury = 0; }), 0);
@@ -516,7 +516,7 @@ test('a regent feels the realm\'s treasury, not the family\'s', () => {
     const state = regency();
     state.people[REP].stress = 10;
     prepare(state);
-    stressPressureStep(state, actionHooks(state));
+    stressPressureStep(state);
     return state.people[REP].stress - 10;
   };
   assert.equal(pressure((state) => { state.realm.treasury = 19; }), 3);
@@ -557,7 +557,7 @@ test('a new ruler on the throne leaves a family head\'s lost orders to fall due'
   const before = state.offices.ruler.holderId;
   actionHooks(state).kill([before], [], 'Ett prov');
   assert.notEqual(state.offices.ruler.holderId, before);
-  assert.equal(actionHooks(state).activeRepresentative().id, HEAD);
+  assert.equal(activeRepresentative(state).id, HEAD);
   assert.equal(state.reign.lostOrders, 2);
   state = months(state, 11);
   assert.deepEqual([state.actionPoints, state.reign.lostOrders], [2, 0]);

@@ -44,7 +44,7 @@ test('a start without tribe data has no tribes and offers no tribe command', () 
   assert.deepEqual(state.tribes, []);
   assert.deepEqual(getCharacterPresentation(state).tribes, []);
   for (const type of ['bribe_tribe', 'hire_tribe', 'crush_tribe']) assert.equal(action(state, type), undefined, type);
-  assert.equal(tribeStep(state, [], actionHooks(state)), 0);
+  assert.equal(tribeStep(state, []), 0);
 });
 
 test('the shipped Charlemagne tribes within reach of Aachen are seeded nearest first, and the Emishi are out of reach', () => {
@@ -71,7 +71,7 @@ test('a restless tribe raids when its yearly roll falls under a tenth, and a pai
     state.date = addGameMonths(state.date, 12);
     const expected = state.tribes.filter((tribe) => hashRoll(`${state.plotRngState}|${state.date}|${tribe.id}|raid`) < TRIBE.raid);
     const treasury = state.realm.treasury, events = [];
-    assert.equal(tribeStep(state, events, actionHooks(state)), 0 - TRIBE.raidSilver * expected.length);
+    assert.equal(tribeStep(state, events), 0 - TRIBE.raidSilver * expected.length);
     assert.equal(state.realm.treasury, treasury - TRIBE.raidSilver * expected.length);
     assert.deepEqual(events.map((event) => event.title), expected.map((tribe) => `Räd från ${tribe.name}`));
     raids += expected.length;
@@ -81,7 +81,7 @@ test('a restless tribe raids when its yearly roll falls under a tenth, and a pai
   for (const tribe of state.tribes) tribe.paidUntil = addGameMonths(state.date, 600);
   for (let year = 0; year < 20; year++) {
     state.date = addGameMonths(state.date, 12);
-    assert.equal(tribeStep(state, [], actionHooks(state)), 0);
+    assert.equal(tribeStep(state, []), 0);
   }
 });
 
@@ -91,7 +91,7 @@ test('a raid takes only what the treasury holds, and 2 legitimacy held at 0', ()
   const legitimacy = state.realm.legitimacy;
   for (let year = 0; year < 60 && state.realm.treasury === 4; year++) {
     state.date = addGameMonths(state.date, 12);
-    tribeStep(state, [], actionHooks(state));
+    tribeStep(state, []);
   }
   assert.equal(state.realm.treasury, 0);
   assert.equal(state.realm.legitimacy, Math.max(0, legitimacy - TRIBE.raidLegitimacy));
@@ -99,7 +99,7 @@ test('a raid takes only what the treasury holds, and 2 legitimacy held at 0', ()
   for (const tribe of state.tribes) tribe.paidUntil = null;
   for (let year = 0; year < 60 && state.realm.legitimacy === 1; year++) {
     state.date = addGameMonths(state.date, 12);
-    tribeStep(state, [], actionHooks(state));
+    tribeStep(state, []);
   }
   assert.equal(state.realm.legitimacy, 0);
 });

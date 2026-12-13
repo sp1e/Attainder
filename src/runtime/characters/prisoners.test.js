@@ -8,6 +8,8 @@ import { actionHooks, advanceCharacters, createCharacterSystem, estimateCharacte
 import { actionRandom, plotRandom } from './extensions.js';
 import { createSecret, exposeSecret } from './secrets.js';
 import { IMPRISONED, RANSOM, closePrisoner, heldPrisoners, imprisonPerson, isImprisoned, presentPrisoners, prisonerOf, prisonerStep } from './prisoners.js';
+import { remember } from './ledger.js';
+import { actionContext } from './actionContext.js';
 
 const REP = 'person-0-0';
 const SERA = 'person-0-2';
@@ -39,7 +41,7 @@ function seize(state, personId, options) {
 // Writes a complete action log entry with the given effects applied, the way a resolved action leaves it, so the state still validates.
 function record(state, actorId, targetId, effects) {
   const hooks = actionHooks(state);
-  const anchor = hooks.memory('action', 'Provminne', [actorId, targetId], { knownBy: [actorId] });
+  const anchor = remember(state, 'action', 'Provminne', [actorId, targetId], { knownBy: [actorId] });
   const resolution = { id: `resolution-${++state.sequence}`, commandId: null, actionId: 'imprison', actorId, targetIds: [targetId], agentIds: [], date: state.date, playerControlled: false, precision: 'exact', memoryId: anchor.id,
     estimate: { success: 50, secrecy: 50, refusal: null }, rolls: { refusal: null, success: 10, secrecy: 10 }, tier: 'clean_success', effects: [], narrative: null, refused: false };
   resolution.effects = applyTierEffects(state, resolution, { label: 'Prov', tiers: { clean_success: { effects } } }, hooks, []);
@@ -254,7 +256,7 @@ test('a prisoner who inherits the throne is released', () => {
   assert.equal(record.reason, 'Ärvde tronen');
   assert.equal(record.closedAt, state.date);
   assert.equal(isImprisoned(state, SERA), false);
-  const probe = estimateAction(state, { actionId: 'sway', actorId: SERA, targetIds: [KELAN] }, actionHooks(state).estimateContext());
+  const probe = estimateAction(state, { actionId: 'sway', actorId: SERA, targetIds: [KELAN] }, actionContext(state));
   assert.equal(probe.ok, true, probe.reason);
   normalizeCharacterSystem(copy(state));
 });
@@ -469,7 +471,7 @@ test('an open offer is not offered again and draws nothing', () => {
   const state = heldYear({ plotSeed: OFFER });
   const open = advance(state, state.nextAnnualDate);
   const stream = open.plotRngState, events = [];
-  prisonerStep(open, events, actionHooks(open));
+  prisonerStep(open, events);
   assert.equal(open.stories.filter((item) => item.type === 'ransom_offer').length, 1);
   assert.equal(open.plotRngState, stream);
   assert.deepEqual(events, []);
@@ -502,13 +504,13 @@ test('prisonerStep does nothing once the campaign has ended', () => {
   const ended = copy(state);
   ended.status = { ended: true, reason: 'Riket saknar en giltig fortsättning.' };
   const events = [];
-  prisonerStep(ended, events, actionHooks(ended));
+  prisonerStep(ended, events);
   assert.deepEqual(events, []);
   assert.equal(ended.plotRngState, NO_OFFER);
   assert.equal(ended.families[NAMARS].grievance, state.families[NAMARS].grievance);
   assert.deepEqual(ended.stories, state.stories);
   const live = [];
-  prisonerStep(control, live, actionHooks(control));
+  prisonerStep(control, live);
   assert.equal(live.length > 0 && control.plotRngState !== NO_OFFER, true, 'the same state acts while the campaign runs');
 });
 
@@ -586,7 +588,7 @@ test('a year with prisoners advanced whole and split gives identical state', () 
 function openCase() {
   const state = base();
   const hooks = actionHooks(state);
-  const anchor = hooks.memory('action', 'Provminne', [KELAN, BAREK], { knownBy: [KELAN] });
+  const anchor = remember(state, 'action', 'Provminne', [KELAN, BAREK], { knownBy: [KELAN] });
   const entry = { label: 'Prov', tiers: { clean_success: { effects: [kill('target', 'Mördad'), crime('murder', true)] } } };
   applyTierEffects(state, { actorId: KELAN, targetIds: [BAREK], memoryId: anchor.id, tier: 'clean_success' }, entry, hooks, []);
   return state;
@@ -767,7 +769,7 @@ test('a prisoner of the controlled family held by an NPC crown gets a ransom dem
   const { state, record } = npcCaptor(KELAN, OFFER);
   const events = [];
   const before = { rng: state.rngState, action: state.actionRngState };
-  prisonerStep(state, events, actionHooks(state));
+  prisonerStep(state, events);
   assert.equal(state.plotRngState, (() => { const dice = { plotRngState: OFFER }; plotRandom(dice); return dice.plotRngState; })(), 'one plot draw for the record');
   assert.deepEqual([state.rngState, state.actionRngState], [before.rng, before.action]);
   const story = state.stories.find((item) => item.type === 'ransom_offer');
@@ -788,7 +790,7 @@ test('a ransom demand moves with the prisoner when the crown passes from one NPC
   const state = createCharacterSystem({ seed: 321, mode: 'family', familyId });
   const record = seize(state, BAREK);
   state.plotRngState = OFFER;
-  prisonerStep(state, [], actionHooks(state));
+  prisonerStep(state, []);
   const story = state.stories.find((item) => item.type === 'ransom_offer');
   assert.equal(story.familyId, ARELS);
   actionHooks(state).kill(Object.values(state.people).filter((person) => person.familyId === ARELS).map((person) => person.id), [], 'Sjukdom');
@@ -808,13 +810,13 @@ test('a ransom demand moves with the prisoner when the crown passes from one NPC
 test('the player cannot pay a demand the family treasury does not cover; above the chance no demand opens', () => {
   const { state } = npcCaptor(KELAN, OFFER);
   state.families[NAMARS].treasury = 10;
-  prisonerStep(state, [], actionHooks(state));
+  prisonerStep(state, []);
   const story = state.stories.find((item) => item.type === 'ransom_offer');
   const view = getCharacterPresentation(state).stories.find((item) => item.id === story.id);
   assert.notEqual(view.choices.find((choice) => choice.id === 'accept').disabledReason, '');
   assert.equal(run(state, 'resolve_story', { storyId: story.id, choiceId: 'accept' }).ok, false);
   const quiet = npcCaptor(KELAN, NO_OFFER).state;
-  prisonerStep(quiet, [], actionHooks(quiet));
+  prisonerStep(quiet, []);
   assert.equal(quiet.stories.some((item) => item.type === 'ransom_offer'), false);
   assert.notEqual(quiet.plotRngState, NO_OFFER, 'the draw was made');
 });
@@ -823,7 +825,7 @@ test('an NPC captor accepts a ransom the prisoner\'s family can pay, with one pl
   const { state, record } = npcCaptor(BAREK, OFFER);
   const events = [];
   const before = { rng: state.rngState, action: state.actionRngState, eshmun: state.families['family-eshmun'].treasury, realm: state.realm.treasury };
-  prisonerStep(state, events, actionHooks(state));
+  prisonerStep(state, events);
   assert.deepEqual([record.status, record.reason], ['ransomed', 'Lösen betald']);
   assert.equal(state.families['family-eshmun'].treasury, before.eshmun - RANSOM);
   assert.equal(state.realm.treasury, before.realm + RANSOM);
@@ -833,7 +835,7 @@ test('an NPC captor accepts a ransom the prisoner\'s family can pay, with one pl
   normalizeCharacterSystem(copy(state));
   const poor = npcCaptor(BAREK, OFFER).state;
   poor.families['family-eshmun'].treasury = 10;
-  prisonerStep(poor, [], actionHooks(poor));
+  prisonerStep(poor, []);
   assert.equal(poor.prisoners[0].status, 'held', 'a family that cannot pay stays without its kin');
   assert.notEqual(poor.plotRngState, OFFER, 'one draw per record per year all the same');
 });

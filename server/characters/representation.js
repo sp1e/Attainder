@@ -2,7 +2,6 @@ import { ARCHETYPES } from './content.js';
 import { canExerciseMandate } from './characterCapacity.js';
 import { consumeRegencyConsent, regencyVetoForRecord, royalRegency } from './governance.js';
 import { isImprisoned } from './prisoners.js';
-import { fitsNature, natureStress } from './breakdowns.js';
 import { recordDeed } from './reign.js';
 
 // Företrädare: who acts for the controlled house and the realm, who pays, and who can act at all.
@@ -14,6 +13,14 @@ const clamp = (value, min = 0, max = 100) => Math.max(min, Math.min(max, Number(
 const rounded = (value) => { const number = Math.round(value * 100) / 100; return number === 0 ? 0 : number; };
 const alive = (person) => Boolean(person && !person.diedAt);
 const has = (person, trait) => Boolean(person?.traits?.includes(trait));
+// Tag, then trait, then the stress the trait adds to the tag.
+const NATURE_COSTS = Object.freeze({
+  cruel: Object.freeze({ just: 8 }),
+  betrayal: Object.freeze({ honest: 12, just: 6 }),
+  risky: Object.freeze({ craven: 12, paranoid: 6 }),
+  surrender: Object.freeze({ brave: 8 }),
+});
+const FITTING_TRAIT = Object.freeze({ cruel: 'cruel', betrayal: 'deceitful' });
 
 /** The holder of the ruler office, or null in an interregnum. */
 export function rulerOf(state) { return state.people[state.offices.ruler?.holderId] || null; }
@@ -74,6 +81,14 @@ export function commandActor(state, type) {
 
 /** The payer rule: public funds are paid by the realm executive from the realm treasury, everything else by the household representative from the controlled house. */
 export function payer(state, publicFunds) { return publicFunds ? { actor: realmExecutive(state), account: state.realm } : { actor: householdRepresentative(state), account: controlledFamily(state) }; }
+
+/** Whether the deed comes naturally to the person, who then pays no stress for it. */
+export const fitsNature = (person, tag) => has(person, FITTING_TRAIT[tag]);
+
+/** The stress a person's nature adds to a deed's tag. */
+export function natureStress(person, tag) {
+  return Object.entries(NATURE_COSTS[tag] ?? {}).reduce((sum, [trait, cost]) => (has(person, trait) ? sum + cost : sum), 0);
+}
 
 /** The stress a person takes from a decision of this tag, 0 when it fits their nature. */
 export function stressFor(person, tag) { const costs = { cruel: (has(person, 'compassionate') ? 28 : 7) + (has(person, 'dutiful') ? 8 : 0), betrayal: (has(person, 'dutiful') ? 28 : 8) + (has(person, 'compassionate') ? 10 : 0), generous: has(person, 'greedy') ? 14 : 0, risky: has(person, 'cautious') ? 18 : 4, surrender: has(person, 'ambitious') ? 24 : 6, duty: has(person, 'dutiful') ? 0 : 3 }; return fitsNature(person, tag) ? 0 : (costs[tag] || 0) + natureStress(person, tag); }

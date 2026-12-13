@@ -1,10 +1,11 @@
 import { addGameMonths, astronomicalYear, compareGameDates, normalizeGameDate, parseGameDate } from '../gameDates.js';
 import { ARCHETYPES } from './content.js';
+import { logEvent, remember } from './ledger.js';
 
 // The reign record: who rules, since when and what the reign has added up to. It lives in state.reign as { rulerId, startedAt, lawful, deeds, goals, sources, lostOrders } and starts over at each accession (beginReign), except lostOrders: those are the player's and carry over.
 // realm.legitimacy stays one number with all its writers. `sources` counts what accession, goals and prestige added; legitimacySources shows the rest as `Styre och händelser`, so the rows always add up.
 // A reign sets at most two goals at a time and tries each goal once (REIGN_GOALS). A goal is the ruler's: its deed and its stress follow state.reign.rulerId, also during a regency. A new reign starts with no goals.
-// This module imports only gameDates.js and content.js, so extensions.js can fill the record without joining the cycle of actionResolution.js, npcPlots.js and schemes.js. The goals that read the council and the dread get their values through `hooks`. Nothing here draws randomness.
+// This module imports only gameDates.js, content.js and ledger.js (which imports only gameDates.js and content.js), so extensions.js can fill the record without joining the cycle of actionResolution.js, npcPlots.js and schemes.js. The goals that read the council and the dread get their values through `hooks`. Nothing here draws randomness.
 
 export const DEED_KEYS = Object.freeze(['cruel', 'betrayal', 'generous', 'risky', 'surrender', 'executions', 'breakdowns', 'goalsMet']);
 const GRANT_SOURCES = Object.freeze(['goals', 'prestige']);
@@ -153,20 +154,20 @@ export function openGoals(state, hooks) {
 /** Why the command is closed, given `openGoals`: with no goal left, every goal gives a refusal, so the first one speaks for them. */
 export const goalClosedReason = (state, goals, hooks) => (goals.length ? '' : goalRefusal(state, REIGN_GOALS[0].id, hooks));
 
-function reachGoal(state, row, ruler, events, hooks) {
+function reachGoal(state, row, ruler, events) {
   grantLegitimacy(state, 'goals', row.legitimacy);
   addPrestige(state, GOAL_REWARD.prestige);
   recordDeed(state, 'goalsMet');
   moveStress(ruler, GOAL_REWARD.stress);
-  const event = hooks.logEvent(events, 'reign_goal_met', `Regeringsmålet uppnått: ${row.label}`, `${ruler.name} har nått det mål regeringen satte upp.`, [ruler.id]);
-  hooks.memory('reign_goal', event.title, [ruler.id], { causeId: event.id });
+  const event = logEvent(state, events, 'reign_goal_met', `Regeringsmålet uppnått: ${row.label}`, `${ruler.name} har nått det mål regeringen satte upp.`, [ruler.id]);
+  remember(state, 'reign_goal', event.title, [ruler.id], { causeId: event.id });
 }
 
 // The loss goes straight to realm.legitimacy, so the rows show it under `Styre och händelser`.
-function missGoal(state, row, ruler, events, hooks) {
+function missGoal(state, row, ruler, events) {
   state.realm.legitimacy = clamp(state.realm.legitimacy + GOAL_PENALTY.legitimacy);
   moveStress(ruler, GOAL_PENALTY.stress);
-  hooks.logEvent(events, 'reign_goal_failed', `Regeringsmålet förfelat: ${row.label}`, `${ruler.name} nådde inte målet i tid.`, [ruler.id]);
+  logEvent(state, events, 'reign_goal_failed', `Regeringsmålet förfelat: ${row.label}`, `${ruler.name} nådde inte målet i tid.`, [ruler.id]);
 }
 
 /** Yearly, in array order. A goal that holds is met also at the first check past its date, because the calendar only looks once a year. */
@@ -176,7 +177,7 @@ export function goalStep(state, events, hooks) {
     const row = goalRow(goal.type), met = row.met(state, goal, hooks);
     if (!met && compareGameDates(state.date, goal.dueAt) <= 0) continue;
     Object.assign(goal, { status: met ? 'met' : 'failed', closedAt: state.date });
-    (met ? reachGoal : missGoal)(state, row, ruler, events, hooks);
+    (met ? reachGoal : missGoal)(state, row, ruler, events);
   }
 }
 

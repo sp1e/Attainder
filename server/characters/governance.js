@@ -2,6 +2,7 @@ import { addGameMonths, compareGameDates, normalizeGameDate } from '../gameDates
 import { canExerciseMandate } from './characterCapacity.js';
 import { grantMatchesMandate, reconcileMandateEpisode } from './mandateEpisodes.js';
 import { SUCCESSION_LAW_LABELS_SV } from './content.js';
+import { controlledFamily } from './representation.js';
 
 const values = (map) => Object.values(map || {});
 const alive = (person) => Boolean(person && !person.diedAt);
@@ -121,7 +122,7 @@ export function royalRegency(state) {
 
 export function relevantRegencies(state) {
   const office = state.offices.ruler;
-  const family = state.families[state.identity.mode === 'family' ? state.identity.familyId : state.people[office.holderId]?.familyId];
+  const family = controlledFamily(state);
   const guardian = family && activeRegency(state, state.regencies?.[`family:${family.id}`], family.headId, family.guardianId);
   const royal = royalRegency(state);
   const royalRelevant = state.identity.mode === 'realm' || [office.holderId, office.regentId].includes(family?.headId);

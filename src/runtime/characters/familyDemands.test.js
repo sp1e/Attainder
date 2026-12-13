@@ -7,6 +7,8 @@ import { courtAnnualStep, refreshCourtStories } from './court.js';
 import { plotRandom } from './extensions.js';
 import { demandChoices, demandStep, presentDemands, seatReaction, validateFamilyDemands, voidOpenDemands } from './familyDemands.js';
 import { attachMandateGrant } from './mandateEpisodes.js';
+import { canRule } from './representation.js';
+import { opinionReasons } from './ledger.js';
 
 const AREL = 'person-0-0';
 const HEIR = 'person-0-2';
@@ -15,6 +17,8 @@ const KELAN = 'person-1-2';
 const NAMAR_KIN = 'person-1-3';
 const ESHMUN = 'person-2-0';
 const SAFRA = 'person-3-0';
+// Tarek Arel is ambitious: as regent he withholds the council's consent to appointments.
+const TAREK = 'person-0-3';
 const ARELS = 'family-arel';
 const NAMARS = 'family-namar';
 const ESHMUNS = 'family-eshmun';
@@ -26,6 +30,12 @@ const NO_ORDERS = 'Årets handlingsutrymme är slut. För tiden framåt.';
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const base = (options = {}) => plain(createCharacterSystem({ seed: 321, ...options }));
+// A regency of the crown: the regent exercises the ruler's mandate.
+function regency(state, regentId, phase) {
+  const office = state.offices.ruler;
+  office.regentId = regentId;
+  state.regencies['office:ruler'] = { id: 'office:ruler', principalId: office.holderId, regentId, phase, startedAt: state.date, grants: [], requestAfter: {}, handoverDueAt: null };
+}
 const ok = (result) => { assert.equal(result.ok, true, result.error); return result.state; };
 const advance = (state, date) => ok(advanceCharacters(state, date));
 const opinion = (state, fromId) => getPersonalOpinion(state, fromId, AREL);
@@ -56,7 +66,7 @@ function stepAlone(state, familyId, stream = HIT) {
   exile(state, othersThan(familyId));
   state.plotRngState = stream;
   const events = [];
-  demandStep(state, events, actionHooks(state));
+  demandStep(state, events);
   exile(state, othersThan(familyId), false);
   return events;
 }
@@ -66,7 +76,7 @@ function opened(options = {}, familyId = NAMARS) {
   return { state, demand, story: storyOf(state, demand.storyId), events };
 }
 const kindAndTarget = ({ kind, targetId }) => ({ kind, targetId });
-const opensAt = (state, roll) => { state.plotRngState = roll; demandStep(state, [], actionHooks(state)); return state.familyDemands.length === 1; };
+const opensAt = (state, roll) => { state.plotRngState = roll; demandStep(state, []); return state.familyDemands.length === 1; };
 
 test('a family with no valid target draws nothing', () => {
   const state = base();
@@ -98,8 +108,10 @@ for (const [name, arrange] of Object.entries(SKIPS)) test(`${name} makes no dema
 test('the ruler\'s family and the controlled family make no demand', () => {
   const state = base({ mode: 'family', familyId: ESHMUNS });
   state.plotRngState = HIT;
-  // Arel rules and Eshmun, first in id order after it, is controlled. canRule is forced, because a family that controls the crown without ruling needs a regency this test does not need.
-  demandStep(state, [], { ...actionHooks(state), canRule: () => true });
+  // Arel rules and Eshmun, first in id order after it, is controlled. Eshmun's head governs as regent, so the controlled family holds the crown's mandate.
+  regency(state, ESHMUN, 'incapacity');
+  assert.equal(canRule(state), true);
+  demandStep(state, []);
   assert.deepEqual(state.familyDemands.map((demand) => demand.familyId), [NAMARS]);
 });
 
@@ -151,13 +163,13 @@ test('a demand opens a public story with a year to answer', () => {
 test('the draws run in family id order and the first hit ends the step', () => {
   const first = base();
   first.plotRngState = HIT;
-  demandStep(first, [], actionHooks(first));
+  demandStep(first, []);
   assert.deepEqual(first.familyDemands.map((demand) => demand.familyId), [ESHMUNS]);
   assert.equal(first.plotRngState, afterDraws(HIT, 1));
 
   const second = base(), missThenHit = streamWith((roll) => roll >= 99, (roll) => roll < 1);
   second.plotRngState = missThenHit;
-  demandStep(second, [], actionHooks(second));
+  demandStep(second, []);
   assert.deepEqual(second.familyDemands.map((demand) => demand.familyId), [NAMARS]);
   assert.equal(second.plotRngState, afterDraws(missThenHit, 2));
 });
@@ -260,35 +272,41 @@ for (const [traits, stress] of [[['dutiful'], 0], [[], 3]]) test(`each answer sh
     const { state, story } = opened();
     state.people[AREL].traits = traits;
     state.people[AREL].stress = 10;
-    assert.equal(choice(demandChoices(state, story, actionHooks(state)), choiceId).stress, String(stress));
+    assert.equal(choice(demandChoices(state, story), choiceId).stress, String(stress));
     assert.equal(ok(answer(state, story, choiceId)).people[AREL].stress, 10 + stress);
   }
 });
 
 test('an answer the ruler cannot give shows why', () => {
   const { state, story } = opened();
-  const hooks = actionHooks(state), enabled = demandChoices(state, story, hooks);
+  const enabled = demandChoices(state, story);
   assert.deepEqual(enabled.map((item) => [item.id, item.disabledReason]), [['grant', ''], ['compensate', ''], ['refuse', '']]);
   assert.deepEqual(enabled.map((item) => item.label), ['Bevilja kravet', 'Köp tid med silver', 'Avvisa kravet']);
-  assert.equal(choice(demandChoices(state, story, { ...hooks, appointReason: () => 'Regenten säger nej.' }), 'grant').disabledReason, 'Regenten säger nej.');
+  const vetoed = plain(state);
+  regency(vetoed, TAREK, 'incapacity');
+  assert.equal(choice(demandChoices(vetoed, story), 'grant').disabledReason, 'Tarek Arel samtycker inte till detta beslut. Förhandla eller vänd dig till rådet.');
 
   state.realm.treasury = 39;
-  assert.equal(choice(demandChoices(state, story, hooks), 'compensate').disabledReason, 'Otillräcklig statskassa.');
+  assert.equal(choice(demandChoices(state, story), 'compensate').disabledReason, 'Otillräcklig statskassa.');
   state.realm.treasury = 40;
-  assert.equal(choice(demandChoices(state, story, hooks), 'compensate').disabledReason, '');
+  assert.equal(choice(demandChoices(state, story), 'compensate').disabledReason, '');
 
   state.actionPoints = 0;
-  for (const id of ['grant', 'compensate', 'refuse']) assert.equal(choice(demandChoices(state, story, hooks), id).disabledReason, NO_ORDERS);
+  for (const id of ['grant', 'compensate', 'refuse']) assert.equal(choice(demandChoices(state, story), id).disabledReason, NO_ORDERS);
   assert.equal(answer(state, story, 'refuse').ok, false);
 
   state.actionPoints = 4;
-  for (const id of ['grant', 'compensate', 'refuse']) assert.equal(choice(demandChoices(state, story, { ...hooks, canRule: () => false }), id).disabledReason, 'Kräver härskarmandat.');
+  // A family campaign for a house without the crown: the crown can decide, the player cannot.
+  const outside = plain(state);
+  outside.identity = { ...outside.identity, mode: 'family', familyId: ESHMUNS };
+  assert.equal(canRule(outside), false);
+  for (const id of ['grant', 'compensate', 'refuse']) assert.equal(choice(demandChoices(outside, story), id).disabledReason, 'Kräver härskarmandat.');
 });
 
 test('the grant closes when the family has no free adult', () => {
   const { state, story } = opened();
   for (const [index, personId] of [NAMAR, 'person-1-1', KELAN, NAMAR_KIN].entries()) state.prisoners.push({ id: `prisoner-${index + 1}`, personId, captorFamilyId: ARELS, since: state.date, ransom: 40, status: 'held', closedAt: null, reason: null });
-  const choices = demandChoices(state, story, actionHooks(state));
+  const choices = demandChoices(state, story);
   assert.equal(choice(choices, 'grant').disabledReason, 'Familjen saknar en behörig kandidat till ämbetet.');
   assert.equal(choice(choices, 'refuse').disabledReason, '');
 });
@@ -304,7 +322,7 @@ test('a granted demand spends the regent\'s one consent to an appointment', () =
   const state = normalizeCharacterSystem(start);
   stepAlone(state, NAMARS);
   const story = state.stories.find((item) => item.type === 'family_demand');
-  assert.match(choice(demandChoices(state, story, actionHooks(state)), 'grant').disabledReason, /samtycker/);
+  assert.match(choice(demandChoices(state, story), 'grant').disabledReason, /samtycker/);
   const record = state.regencies['office:ruler'];
   record.grants.push(attachMandateGrant(record, { actionType: 'appoint', grantedAt: state.date, expiresAt: addGameMonths(state.date, 24), usedAt: null, approach: 'negotiate' }));
   const after = ok(answer(state, story, 'grant'));
@@ -349,7 +367,7 @@ test('a refusal and a lapse each weigh on the ruler once, and the other answers 
   const pressure = (state, date) => {
     const before = state.people[AREL].stress;
     state.date = date;
-    stressPressureStep(state, actionHooks(state));
+    stressPressureStep(state);
     return state.people[AREL].stress - before;
   };
   const answered = (choiceId) => {
@@ -369,7 +387,7 @@ test('a refusal and a lapse each weigh on the ruler once, and the other answers 
 
 test('demands stop under an NPC ruler', () => {
   const state = base({ mode: 'family', familyId: SAFRAS });
-  assert.equal(actionHooks(state).canRule(), false);
+  assert.equal(canRule(state), false);
   assert.equal(opensAt(state, HIT), false);
   assert.equal(state.plotRngState, HIT);
   assert.deepEqual(advance(state, state.nextAnnualDate).familyDemands, []);
@@ -468,7 +486,7 @@ test('a player appointment that tilts the seats angers the others and an automat
   assert.deepEqual(grievances(after), { [ARELS]: -4, [NAMARS]: 1, [ESHMUNS]: -4, [SAFRAS]: -4 });
   assert.equal(opinion(after, ESHMUN) - opinion(before, ESHMUN), -5);
   assert.equal(opinion(after, SAFRA) - opinion(before, SAFRA), -5);
-  assert.ok(actionHooks(after).opinionReasons(SAFRA, AREL).some((reason) => reason.label === 'Gynnande av Namar' && reason.value === -5));
+  assert.ok(opinionReasons(after, SAFRA, AREL).some((reason) => reason.label === 'Gynnande av Namar' && reason.value === -5));
 
   const automatic = tilted();
   actionHooks(automatic).assignOffice(automatic.offices.spymaster, automatic.people[NAMAR_KIN], [], 'Rikets ledning fyller ett vakant ämbete');
@@ -494,7 +512,7 @@ test('the reaction passes over exiled houses and counts the ruler\'s seat for no
   const state = base(), before = plain(state);
   state.offices.chancellor.holderId = KELAN;
   state.families[SAFRAS].exiled = true;
-  seatReaction(state, state.families[NAMARS], [], actionHooks(state));
+  seatReaction(state, state.families[NAMARS], []);
   // Namar three seats, Eshmun one, Arel one: with the ruler's seat Arel would stand one behind and stay calm.
   assert.deepEqual(grievances(state), { ...grievances(before), [ARELS]: -4, [ESHMUNS]: -4 });
   assert.equal(opinion(state, SAFRA), opinion(before, SAFRA));
@@ -503,7 +521,7 @@ test('the reaction passes over exiled houses and counts the ruler\'s seat for no
 test('the reaction under force reaches every other house in the realm', () => {
   const state = base(), before = plain(state), events = [];
   state.families[SAFRAS].exiled = true;
-  seatReaction(state, state.families[NAMARS], events, actionHooks(state), { force: true });
+  seatReaction(state, state.families[NAMARS], events, { force: true });
   assert.deepEqual(grievances(state), { ...grievances(before), [ARELS]: -6, [ESHMUNS]: -6 });
   assert.equal(opinion(state, ESHMUN) - opinion(before, ESHMUN), -8);
   assert.deepEqual(events.map((event) => event.title), ['Gynnande av Namar']);
@@ -511,7 +529,7 @@ test('the reaction under force reaches every other house in the realm', () => {
 
 test('a reaction nobody feels leaves no trace', () => {
   const state = base(), before = plain(state), events = [];
-  seatReaction(state, state.families[NAMARS], events, actionHooks(state));
+  seatReaction(state, state.families[NAMARS], events);
   assert.deepEqual(state, before);
   assert.deepEqual(events, []);
 });
@@ -603,7 +621,7 @@ test('a demand does not survive a dissolved realm in family mode', () => {
 test('a breakdown does not survive a dissolved realm in family mode', () => {
   const state = base({ mode: 'family', familyId: ARELS });
   state.people[AREL].stress = 100;
-  breakdownStep(state, [], actionHooks(state));
+  breakdownStep(state, []);
   const story = state.stories.find((item) => item.type === 'stress_breakdown');
   assert.equal(story.status, 'open');
   const after = ok(applyRealmDissolution(state, { id: 'dissolve-breakdown', date: state.date, reason: 'Riket faller.', hostCandidates: [] }));

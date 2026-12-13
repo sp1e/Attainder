@@ -1,11 +1,13 @@
 import { addGameMonths, compareGameDates } from '../gameDates.js';
-import { getCharacterAge } from './characterCapacity.js';
+import { getCharacterAge, isAdultCharacter } from './characterCapacity.js';
 import { hashRoll } from './duels.js';
 import { generatedAdultRecord, markGeneratedOrigin } from './election.js';
 import { FOREIGN, foreignOpinion } from './foreignRealms.js';
 import { hasLivingSpouse } from './marriage.js';
 import { ensurePortraitIdentity } from './portraitState.js';
 import { addPrestige } from './reign.js';
+import { addBond, logEvent, opinionCause, remember } from './ledger.js';
+import { activeRepresentative, canRule, charge, controlledFamily } from './representation.js';
 
 // A marriage to the neighbor's daughter brings his war (spec docs/superpowers/specs/2026-11-10-marriage-alliance-design.md). Historical campaigns only.
 // Every roll is hashRoll of text; nothing here moves a random stream.
@@ -39,14 +41,14 @@ export function foreignPartners(state) {
 }
 
 /** The unmarried living adults of the controlled family. Reads only. */
-export const marriageableKin = (state, hooks) => Object.values(state.people)
-  .filter((person) => !person.diedAt && person.familyId === hooks.controlledFamily()?.id && hooks.adult(person) && !hasLivingSpouse(state, person))
+export const marriageableKin = (state) => Object.values(state.people)
+  .filter((person) => !person.diedAt && person.familyId === controlledFamily(state)?.id && isAdultCharacter(person, state.date) && !hasLivingSpouse(state, person))
   .sort((a, b) => a.id.localeCompare(b.id));
 
 /** Why no foreign marriage can be offered now, or ''. Reads only. */
-export function foreignMarriageRefusal(state, hooks) {
+export function foreignMarriageRefusal(state) {
   if (!state.historicalOrigin) return REFUSALS.hadara;
-  if (!marriageableKin(state, hooks).length) return REFUSALS.person;
+  if (!marriageableKin(state).length) return REFUSALS.person;
   return foreignPartners(state).length ? '' : REFUSALS.none;
 }
 
@@ -70,22 +72,22 @@ function bringToCourt(state, realm, foreign, spouse, id) {
 }
 
 /** Runs the command foreign_marriage after requireRule. `id` is the new court person's id. */
-export function arrangeForeignMarriage(state, { personId, partnerKey }, actor, id, events, hooks) {
+export function arrangeForeignMarriage(state, { personId, partnerKey }, actor, id, events) {
   if (!state.historicalOrigin) throw new Error(REFUSALS.hadara);
   const spouse = Object.hasOwn(state.people, personId) ? state.people[personId] : null;
-  if (!marriageableKin(state, hooks).some((person) => person.id === spouse?.id)) throw new Error(REFUSALS.person);
+  if (!marriageableKin(state).some((person) => person.id === spouse?.id)) throw new Error(REFUSALS.person);
   const { realm, person: foreign } = partnerOf(state, partnerKey);
   if (foreign.sex === spouse.sex) throw new Error(REFUSALS.sex);
-  hooks.charge(ALLIANCE.cost, { publicFunds: true });
+  charge(state, ALLIANCE.cost, { publicFunds: true });
   const partner = bringToCourt(state, realm, foreign, spouse, id);
   spouse.spouseId = partner.id; partner.spouseId = spouse.id;
-  hooks.addBond(spouse.id, partner.id, 'partner');
-  const note = hooks.memory('marriage', `Ett äktenskap med ${realm.name}`, [spouse.id, partner.id]);
-  hooks.opinionCause(spouse.id, partner.id, 20, 'Äktenskap', note.id, 0);
-  hooks.opinionCause(partner.id, spouse.id, 20, 'Äktenskap', note.id, 0);
+  addBond(state, spouse.id, partner.id, 'partner');
+  const note = remember(state, 'marriage', `Ett äktenskap med ${realm.name}`, [spouse.id, partner.id]);
+  opinionCause(state, spouse.id, partner.id, 20, 'Äktenskap', note.id, 0);
+  opinionCause(state, partner.id, spouse.id, 20, 'Äktenskap', note.id, 0);
   realm.alliance = { since: state.date, personId: spouse.id, spouseId: partner.id };
   rememberAbroad(state, realm, ALLIANCE.bond);
-  hooks.logEvent(events, 'foreign_marriage', `${spouse.name} gifter sig med ${partner.name}`, `Äktenskapet binder riket till ${realm.name}. ${actor.name} har slutit en allians.`, [spouse.id, partner.id]);
+  logEvent(state, events, 'foreign_marriage', `${spouse.name} gifter sig med ${partner.name}`, `Äktenskapet binder riket till ${realm.name}. ${actor.name} har slutit en allians.`, [spouse.id, partner.id]);
 }
 
 const callOpen = (state, realm) => state.stories.some((story) => story.type === 'call_to_arms' && story.realmId === realm.id
@@ -97,26 +99,26 @@ function enemyOf(state, realm) {
   return others[Math.floor(hashRoll(`${state.plotRngState}|${state.date}|enemy|${realm.id}`) * others.length)].name;
 }
 
-function callToArms(state, realm, events, hooks) {
-  const actor = hooks.activeRepresentative(), family = hooks.controlledFamily(), ruler = realm.people[realm.rulerId];
-  if (!actor || !family || !hooks.canRule() || callOpen(state, realm) || hashRoll(`${state.plotRngState}|${state.date}|war|${realm.id}`) >= ALLIANCE.war) return;
+function callToArms(state, realm, events) {
+  const actor = activeRepresentative(state), family = controlledFamily(state), ruler = realm.people[realm.rulerId];
+  if (!actor || !family || !canRule(state) || callOpen(state, realm) || hashRoll(`${state.plotRngState}|${state.date}|war|${realm.id}`) >= ALLIANCE.war) return;
   const enemy = enemyOf(state, realm), title = `${realm.name} kallar till krig`;
-  const event = hooks.logEvent(events, 'call_to_arms', title, `${ruler.name} går i krig mot ${enemy} och väntar sig att det allierade riket ställer upp.`, [actor.id]);
+  const event = logEvent(state, events, 'call_to_arms', title, `${ruler.name} går i krig mot ${enemy} och väntar sig att det allierade riket ställer upp.`, [actor.id]);
   state.stories.push({ id: `call-${realm.id}-${state.date}`, type: 'call_to_arms', status: 'open', title, causeId: event.id,
     description: `${ruler.name} kräver hjälp mot ${enemy}. Att vägra bryter alliansen, och ${realm.name} glömmer inte ett svek.`,
     realmId: realm.id, enemyName: enemy, seed: state.plotRngState, familyId: family.id, actorId: actor.id, createdAt: state.date, dueAt: addGameMonths(state.date, ALLIANCE.dueMonths), knownBy: 'public' });
 }
 
 /** In courtAnnualStep: an alliance ends when a spouse dies; a living one may call the player to war. */
-export function allianceStep(state, events, hooks) {
+export function allianceStep(state, events) {
   if (!state.historicalOrigin) return;
   for (const realm of state.foreignRealms) {
     if (!realm.alliance) continue;
     const { personId, spouseId } = realm.alliance;
     if (state.people[personId]?.diedAt || state.people[spouseId]?.diedAt || !state.people[personId] || !state.people[spouseId]) {
       realm.alliance = null;
-      hooks.logEvent(events, 'alliance_ended', `Alliansen med ${realm.name} upphör`, 'Äktenskapet som band rikena är över genom ett dödsfall.', []);
-    } else callToArms(state, realm, events, hooks);
+      logEvent(state, events, 'alliance_ended', `Alliansen med ${realm.name} upphör`, 'Äktenskapet som band rikena är över genom ett dödsfall.', []);
+    } else callToArms(state, realm, events);
   }
 }
 
@@ -125,7 +127,7 @@ export const battleChance = (readiness) => Math.min(0.8, Math.max(0.2, 0.3 + rea
 
 /** The two answers to a call to arms. Reads only. */
 export function callChoices(state, story, hooks) {
-  const short = !hooks.canRule() ? 'Kräver härskarmandat.' : state.realm.treasury < ALLIANCE.join ? `Det behövs ${ALLIANCE.join} silver ur statskassan.` : '';
+  const short = !canRule(state) ? 'Kräver härskarmandat.' : state.realm.treasury < ALLIANCE.join ? `Det behövs ${ALLIANCE.join} silver ur statskassan.` : '';
   const percent = Math.round(battleChance(hooks.militaryReadiness()) * 100);
   return [
     { id: 'join', label: 'Gå med i kriget', description: `Hären marscherar. Chansen att vinna är ${percent} procent; vinst ger ryktbarhet och legitimitet.`, cost: `${ALLIANCE.join} silver`, stress: '0', disabledReason: short },
@@ -147,13 +149,13 @@ export function resolveCall(state, story, choiceId, events, hooks) {
   state.realm.armyStrength = clamp(state.realm.armyStrength + outcome.army);
   rememberAbroad(state, realm, outcome.memory);
   const text = outcome === CALL_OUTCOMES.win ? `Kriget mot ${story.enemyName} vinns.` : outcome === CALL_OUTCOMES.loss ? `Kriget mot ${story.enemyName} går förlorat.` : `${realm.name} får gå i krig ensamt.`;
-  hooks.logEvent(events, 'call_answered', choiceId === 'join' ? `Riket går i krig vid ${realm.name}s sida` : `Riket sviker ${realm.name}`, text, [story.actorId]);
+  logEvent(state, events, 'call_answered', choiceId === 'join' ? `Riket går i krig vid ${realm.name}s sida` : `Riket sviker ${realm.name}`, text, [story.actorId]);
 }
 
 /** Why an open call no longer stands, or '' while it does. Such a story closes with no effect. */
-export function callClosedReason(state, story, hooks) {
+export function callClosedReason(state, story) {
   if (!state.foreignRealms?.find((entry) => entry.id === story.realmId)?.alliance) return CLOSED.ended;
-  if (hooks.controlledFamily()?.id !== story.familyId) return CLOSED.family;
-  if (!hooks.canRule()) return CLOSED.mandate;
-  return hooks.activeRepresentative()?.id === story.actorId ? '' : CLOSED.replaced;
+  if (controlledFamily(state)?.id !== story.familyId) return CLOSED.family;
+  if (!canRule(state)) return CLOSED.mandate;
+  return activeRepresentative(state)?.id === story.actorId ? '' : CLOSED.replaced;
 }

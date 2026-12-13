@@ -13,6 +13,23 @@ Pure ESM exports from `index.js`; no I/O, browser globals or external dependenci
 - `getCharacterAge(person, date)`, `getPersonalOpinion(state, fromId, toId)` and `evaluateCharacterDecision(state, personId)` exported for validation/debugging.
 - `canCharacterDirectRealm(state)` returns whether the current campaign representative can issue public state orders. Host legacy order paths must use this same query; family membership or an outside guardian alone never grants state command.
 
+## Engine modules and the transition bag
+
+Feature modules import the campaign's shared rules from the module that owns them. Only `reign.js` still reads a few of them through `hooks`, for the reason given below.
+
+- `representation.js` owns Kampanjidentitet, Företrädare and Mandat: `rulerOf`, `controlledFamily`, `householdRepresentative`, `realmExecutive`, `activeRepresentative`, `canRule`, `royalDecisionReason(state, type)` and `consumeRoyalConsent`, the command sets (`isCommandAction`, `commandActor`), the payer rule (`payer(state, publicFunds)`, which `charge` and `resolve_story`'s spending both use), `charge`, and the nature and stress costs (`fitsNature`, `natureStress`, `stressFor`). `canAct(state, person)` is the one capacity query that includes imprisonment: adult, alive, not incapacitated (`canExerciseMandate` in `characterCapacity.js`) and not in prison.
+- `ledger.js` owns the writes to the event log, Minne and opinion: `logEvent`, `remember`, `relation`, `opinionCause`, `getPersonalOpinion`, `opinionReasons`, `addBond` and `openStory`.
+- `kinship.js` owns `related` and `closeKin`.
+- `actionContext.js` owns the estimate contexts: `actionContext(state)` for the player and `npcActionContext(state, actorId)` for an NPC.
+- `prisoners.js`: `imprisonRefusal(state, personId, people)` refuses the ruler and both representatives. `people` defaults to the live `{ ruler, active, household }`; `estimateAction` passes the people of its estimate context.
+
+`actionHooks(state)` in `index.js` is the transition bag. It holds the transitions a feature module calls back into the engine for, `kill`, `crown` and `assignOffice`, and the queries that cannot move without an import cycle:
+
+- `familySupport`, `rulerCandidates` and `militaryReadiness` are rules of `index.js` itself. A feature module that imported them would import `index.js`, which imports every feature module.
+- `ruler`, `activeRepresentative`, `charge`, `councilService` and `dreadOf` are read by `reign.js`. `extensions.js` imports `reign.js`, so `reign.js` imports only `gameDates.js`, `content.js` and `ledger.js`: importing `representation.js` would close `reign → representation → reign` (a deed is recorded through `reign.js`) and `reign → representation → prisoners → extensions → reign`.
+
+Event chains (`chainHooks`) and the story director receive their own bags from `index.js`, built from the modules above; they are outside the transition bag.
+
 Action descriptor: `{ type, label, description, cost, stress, disabledReason, fields: [{ key, label, type: 'select', options: [{value,label}] }] }`. Payload keys are declared in each action's fields. Actions may be rendered generically. Selection-specific checks occur again when submitted. `cost` and `stress` are display strings; `disabledReason` is empty when broadly available. All selectable entities have stable IDs.
 
 Presentation story: `{id,type,title,description,actorId,targetId,createdAt,dueAt,status,choices:[{id,label,description,cost,stress,disabledReason}]}`. Resolve via command type `resolve_story`, payload `{storyId, choiceId}`. Choices should be displayed even if disabled, with reason. Engine always supplies a viable fallback for open stories.

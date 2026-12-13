@@ -10,6 +10,7 @@ import { crimeOfSecret } from './crimes.js';
 import { isLawfulSubject } from './prisoners.js';
 import { exposeSecret } from './secrets.js';
 import { LOVER_SHARE, biologicalFather, eligibleLovers, paternityDraw } from './paternity.js';
+import { activeRepresentative } from './representation.js';
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const DATA = JSON.parse(readFileSync(new URL('../../../server/seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
@@ -118,15 +119,15 @@ test('a child of the feast affair is the seducer\'s when the paternity draw name
   Object.assign(state.people[HUSBAND], { spouseId: WIFE });
   feeling(state, WIFE, LOVER, 30);
   const { state: after } = feast(state);
-  const [wife, husband, hooks] = [after.people[WIFE], after.people[HUSBAND], actionHooks(after)];
-  const eligible = eligibleLovers(after, wife, husband, hooks);
+  const [wife, husband] = [after.people[WIFE], after.people[HUSBAND]];
+  const eligible = eligibleLovers(after, wife, husband);
   assert.ok(eligible.length > 1 && eligible.some((man) => man.id === LOVER));
   // A draw below LOVER_SHARE whose share of the eligible list would pick someone else without the feast's bond.
   for (after.plotRngState = 1; ; after.plotRngState++) {
     const u = paternityDraw(after, wife);
     if (u < LOVER_SHARE && eligible[Math.floor((u / LOVER_SHARE) * eligible.length)].id !== LOVER) break;
   }
-  assert.equal(biologicalFather(after, wife, husband, hooks).id, LOVER);
+  assert.equal(biologicalFather(after, wife, husband).id, LOVER);
 });
 
 test('the host takes no part either, when someone other than the representative pays', () => {
@@ -135,8 +136,9 @@ test('the host takes no part either, when someone other than the representative 
   const outcome = (hostId) => {
     const state = court(), events = [];
     feeling(state, HUSBAND, VICTIM, -90);
-    const hooks = { ...actionHooks(state), activeRepresentative: () => state.people.karl };
-    feastOutcomes(state, { id: `occasion-host-${id}`, hostId, guestIds: [HUSBAND, VICTIM, THIRD] }, null, events, hooks);
+    // Karl rules the realm campaign, so the player acts through him.
+    assert.equal(activeRepresentative(state)?.id, 'karl');
+    feastOutcomes(state, { id: `occasion-host-${id}`, hostId, guestIds: [HUSBAND, VICTIM, THIRD] }, null, events, actionHooks(state));
     return kinds(events);
   };
   assert.deepEqual(outcome('karl'), ['feast_quarrel', 'feast_poisoning']);

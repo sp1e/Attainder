@@ -2,6 +2,7 @@ import content from './eventChainContent.js';
 import { addGameMonths, compareGameDates, normalizeGameDate, parseGameDate } from '../gameDates.js';
 import { canExerciseMandate, getCharacterAge } from './characterCapacity.js';
 import { isImprisoned } from './prisoners.js';
+import { canAct } from './representation.js';
 
 export const EVENT_CHAIN_VERSION = 1;
 export const EVENT_CHAIN_TEMPLATES = Object.freeze(Object.fromEntries(content.map((entry) => [entry.id, entry])));
@@ -58,7 +59,7 @@ export function getEventChainCandidates(state, context) {
   const family = context.forScope('family').family;
   if (!family) return [];
   const household = context.forScope('family').actor, royal = context.forScope('public').actor;
-  const own = peopleIn(state, family.id), adults = own.filter((p) => canExerciseMandate(p, state.date) && !isImprisoned(state, p.id));
+  const own = peopleIn(state, family.id), adults = own.filter((p) => canAct(state, p));
   const result = [];
   // A prisoner fills no role. Without prisoners the list is the same, so the chain stream draws as before.
   const add = (templateId, roles, refs, sourceKey, weight = 1, sourceMemoryId = null) => {

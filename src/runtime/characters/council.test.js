@@ -8,6 +8,8 @@ import { courtAnnualStep } from './court.js';
 import { plotRandom } from './extensions.js';
 import { hearScheme } from './rumors.js';
 import { advanceSchemes } from './schemes.js';
+import { getPersonalOpinion, opinionCause } from './ledger.js';
+import { activeRepresentative, rulerOf } from './representation.js';
 
 const REP = 'person-0-0';
 const SERA = 'person-0-2';
@@ -29,8 +31,8 @@ const streams = ({ rngState, actionRngState, plotRngState }) => ({ rngState, act
 let counter = 0;
 const run = (state, type, payload) => executeCharacterCommand(state, { id: `council-${++counter}`, expectedRevision: state.revision, type, payload });
 const ok = (result) => { assert.equal(result.ok, true, result.error); return result.state; };
-const setOpinion = (state, fromId, toId, amount) => actionHooks(state).opinionCause(fromId, toId, amount, 'Prov', `council-test-${++counter}`, 10);
-const opinionOf = (state, id) => actionHooks(state).getPersonalOpinion(id, REP);
+const setOpinion = (state, fromId, toId, amount) => opinionCause(state, fromId, toId, amount, 'Prov', `council-test-${++counter}`, 10);
+const opinionOf = (state, id) => getPersonalOpinion(state, id, REP);
 // Moves a person's opinion of the ruler to exactly `target`, whatever the family bonds add.
 const setRulerOpinion = (state, id, target) => setOpinion(state, id, REP, target - opinionOf(state, id));
 
@@ -80,7 +82,7 @@ function discoveredAt(service, percent) {
 function heardBy(state) {
   const scheme = plant(state, { targetIds: [NAMAR], nextCheckAt: addGameMonths(state.date, 1) });
   state.plotRngState = drawOf(0.01);
-  return hearScheme(state, scheme, actionHooks(state));
+  return hearScheme(state, scheme);
 }
 
 // Whether a hearing draw of `percent` reaches the player, at a given service of a spymaster with intrigue 12.
@@ -89,7 +91,7 @@ function hears(service, percent) {
   seat(state, 'spymaster', TALIA, { loyalty: service, intrigue: 12 });
   const scheme = plant(state, { targetIds: [NAMAR], nextCheckAt: addGameMonths(state.date, 1) });
   state.plotRngState = drawOf(percent);
-  return hearScheme(state, scheme, actionHooks(state)) !== null;
+  return hearScheme(state, scheme) !== null;
 }
 
 function drifted(opinion, grievance, loyalty = 50) {
@@ -97,7 +99,7 @@ function drifted(opinion, grievance, loyalty = 50) {
   seat(state, 'general', KELAN, { loyalty });
   setRulerOpinion(state, KELAN, opinion);
   state.families[NAMARS].grievance = grievance;
-  loyaltyDriftStep(state, actionHooks(state));
+  loyaltyDriftStep(state);
   return state.people[KELAN].loyalty;
 }
 
@@ -200,7 +202,7 @@ test('the chancellor step returns the paid delta after clamping and rounding', (
   for (const [loyalty, treasury, expected, paid] of [[75, 1.13, 5.13, 4], [0, 1.13, 0, -1.13], [0, 0, 0, 0], [null, 1.13, 1.13, 0]]) {
     const state = accountingYear(loyalty), before = streams(state);
     state.realm.treasury = treasury;
-    assert.equal(chancellorStep(state, actionHooks(state)), paid);
+    assert.equal(chancellorStep(state), paid);
     assert.equal(state.realm.treasury, expected);
     assert.deepEqual(streams(state), before);
   }
@@ -238,29 +240,29 @@ test('the council seats are the three of moment 17, without the priest', () => {
 });
 
 test('service follows loyalty, opinion and personality', () => {
-  const state = plain(base()), hooks = actionHooks(state);
-  assert.equal(serviceOf(state, 'spymaster', hooks), null, 'a vacant seat');
+  const state = plain(base());
+  assert.equal(serviceOf(state, 'spymaster'), null, 'a vacant seat');
   seat(state, 'spymaster', TALIA, { loyalty: 60 });
-  assert.equal(serviceOf(state, 'spymaster', hooks), 60);
+  assert.equal(serviceOf(state, 'spymaster'), 60);
   setRulerOpinion(state, TALIA, 5);
-  assert.equal(serviceOf(state, 'spymaster', hooks), 62, '61.5 rounds up');
+  assert.equal(serviceOf(state, 'spymaster'), 62, '61.5 rounds up');
   setRulerOpinion(state, TALIA, -10);
-  assert.equal(serviceOf(state, 'spymaster', hooks), 57);
+  assert.equal(serviceOf(state, 'spymaster'), 57);
   setRulerOpinion(state, TALIA, 0);
   state.people[TALIA].traits = ['dutiful'];
-  assert.equal(serviceOf(state, 'spymaster', hooks), 70);
+  assert.equal(serviceOf(state, 'spymaster'), 70);
   state.people[TALIA].traits = ['ambitious'];
-  assert.equal(serviceOf(state, 'spymaster', hooks), 55);
+  assert.equal(serviceOf(state, 'spymaster'), 55);
   state.people[TALIA].traits = ['dutiful', 'ambitious'];
-  assert.equal(serviceOf(state, 'spymaster', hooks), 65);
+  assert.equal(serviceOf(state, 'spymaster'), 65);
   // Service stays in 0..100.
   state.people[TALIA].traits = ['dutiful']; state.people[TALIA].loyalty = 100;
-  assert.equal(serviceOf(state, 'spymaster', hooks), 100);
+  assert.equal(serviceOf(state, 'spymaster'), 100);
   state.people[TALIA].traits = ['ambitious']; state.people[TALIA].loyalty = 2;
-  assert.equal(serviceOf(state, 'spymaster', hooks), 0);
+  assert.equal(serviceOf(state, 'spymaster'), 0);
   // The dead hold nothing.
   state.people[TALIA].diedAt = state.date;
-  assert.equal(serviceOf(state, 'spymaster', hooks), null);
+  assert.equal(serviceOf(state, 'spymaster'), null);
 });
 
 test('a crowned councillor leaves the seat', () => {
@@ -294,16 +296,16 @@ test('the ruler is refused a council seat, and the realm\'s leadership passes he
 test('a ruler an older save left in a seat counts no opinion of herself and cannot reward herself', () => {
   const state = plain(base());
   state.offices.spymaster.holderId = SERA;
-  assert.equal(serviceOf(state, 'spymaster', actionHooks(state)), 70);
+  assert.equal(serviceOf(state, 'spymaster'), 70);
   const crowned = plain(ok(run(state, 'abdicate', {})));
   crowned.offices.spymaster.holderId = SERA;
-  assert.equal(serviceOf(crowned, 'spymaster', actionHooks(crowned)), crowned.people[SERA].loyalty);
+  assert.equal(serviceOf(crowned, 'spymaster'), crowned.people[SERA].loyalty);
   const refused = run(crowned, 'reward_councillor', { officeId: 'spymaster' });
   assert.equal(refused.ok, false);
   assert.equal(refused.error, 'Du kan inte belöna dig själv.');
   // Her own opinion moves no drift either.
   const { loyalty } = crowned.people[SERA];
-  loyaltyDriftStep(crowned, actionHooks(crowned));
+  loyaltyDriftStep(crowned);
   assert.equal(crowned.people[SERA].loyalty, loyalty);
 });
 
@@ -334,9 +336,8 @@ test('the reward menu leaves out the ruler\'s own seat', () => {
 
 test('a regent in a seat cannot reward herself', () => {
   const state = regency({ spymaster: REP, general: MIRA });
-  const hooks = actionHooks(state);
-  assert.equal(hooks.ruler().id, MIRA);
-  assert.equal(hooks.activeRepresentative().id, REP);
+  assert.equal(rulerOf(state).id, MIRA);
+  assert.equal(activeRepresentative(state).id, REP);
   const refused = run(state, 'reward_councillor', { officeId: 'spymaster' });
   assert.equal(refused.ok, false);
   assert.equal(refused.error, 'Du kan inte belöna dig själv.');
@@ -367,11 +368,11 @@ test('the reward action closes with a reason when no seat can be rewarded', () =
 });
 
 test('a sitting ruler wants no throne', () => {
-  const state = plain(base()), hooks = actionHooks(state);
+  const state = plain(base());
   state.people[REP].traits = ['ambitious'];
   assert.ok(state.families[state.people[REP].familyId].influence >= 50);
-  assert.equal(hooks.ruler().id, REP);
-  assert.notEqual(ambitionOf(state, state.people[REP], hooks), 'throne');
+  assert.equal(rulerOf(state).id, REP);
+  assert.notEqual(ambitionOf(state, state.people[REP]), 'throne');
 });
 
 test('service reads as four tiers', () => {
@@ -379,14 +380,14 @@ test('service reads as four tiers', () => {
 });
 
 test('a spymaster below 50 service hears less and sees less', () => {
-  const state = plain(base()), hooks = actionHooks(state), talia = state.people[TALIA];
+  const state = plain(base()), talia = state.people[TALIA];
   seat(state, 'spymaster', TALIA, { intrigue: 12 });
-  const effective = (service) => { talia.loyalty = service; return effectiveIntrigue(state, talia, hooks); };
+  const effective = (service) => { talia.loyalty = service; return effectiveIntrigue(state, talia); };
   assert.deepEqual([100, 50, 49, 30, 29, 0].map(effective), [12, 12, 9, 9, 6, 6]);
   talia.skills.intrigue = 7; talia.loyalty = 30;
-  assert.equal(effectiveIntrigue(state, talia, hooks), 5, 'floor(5.25)');
+  assert.equal(effectiveIntrigue(state, talia), 5, 'floor(5.25)');
   talia.loyalty = 29;
-  assert.equal(effectiveIntrigue(state, talia, hooks), 3, 'floor(3.5)');
+  assert.equal(effectiveIntrigue(state, talia), 3, 'floor(3.5)');
 
   // spymasterWatch: base chance 20 plus half the effective intrigue, 6, 4 or 3.
   for (const [service, chance] of [[50, 26], [49, 24], [30, 24], [29, 23]]) {
@@ -405,39 +406,39 @@ test('a spymaster below 50 service hears less and sees less', () => {
 });
 
 test('Phase 2 numbers hold at 50 service or more', () => {
-  const state = plain(base()), hooks = actionHooks(state), talia = state.people[TALIA];
+  const state = plain(base()), talia = state.people[TALIA];
   seat(state, 'spymaster', TALIA);
   for (const intrigue of [1, 7, 12, 13, 20]) {
     talia.skills.intrigue = intrigue;
     for (const service of [50, 75, 100]) {
       talia.loyalty = service;
-      assert.equal(effectiveIntrigue(state, talia, hooks), intrigue);
+      assert.equal(effectiveIntrigue(state, talia), intrigue);
     }
   }
   // Someone who holds no council seat keeps their intrigue, the representative above all.
   const representative = state.people[REP];
   representative.loyalty = 0;
-  assert.equal(effectiveIntrigue(state, representative, hooks), representative.skills.intrigue);
+  assert.equal(effectiveIntrigue(state, representative), representative.skills.intrigue);
   // The priest is outside the council.
   const safra = state.people[SAFRA];
   safra.loyalty = 0;
-  assert.equal(effectiveIntrigue(state, safra, hooks), safra.skills.intrigue);
+  assert.equal(effectiveIntrigue(state, safra), safra.skills.intrigue);
 });
 
 test('the reader is the spymaster, else half the representative', () => {
-  const state = plain(base()), hooks = actionHooks(state);
+  const state = plain(base());
   assert.equal(state.people[REP].skills.intrigue, 4);
-  assert.equal(readerIntrigue(state, hooks), 2);
+  assert.equal(readerIntrigue(state), 2);
   state.people[REP].skills.intrigue = 5;
-  assert.equal(readerIntrigue(state, hooks), 2, 'rounds down');
+  assert.equal(readerIntrigue(state), 2, 'rounds down');
   seat(state, 'spymaster', TALIA, { loyalty: 40, intrigue: 12 });
-  assert.equal(readerIntrigue(state, hooks), 9);
-  assert.equal(loyaltyPrecision(state, hooks), 'five');
+  assert.equal(readerIntrigue(state), 9);
+  assert.equal(loyaltyPrecision(state), 'five');
   state.people[TALIA].loyalty = 50;
-  assert.equal(loyaltyPrecision(state, hooks), 'exact');
+  assert.equal(loyaltyPrecision(state), 'exact');
   state.people[TALIA].diedAt = state.date;
-  assert.equal(readerIntrigue(state, hooks), 2, 'a dead spymaster reads nothing');
-  assert.equal(loyaltyPrecision(state, hooks), 'three');
+  assert.equal(readerIntrigue(state), 2, 'a dead spymaster reads nothing');
+  assert.equal(loyaltyPrecision(state), 'three');
 });
 
 test('loyalty bands contain the true value', () => {
@@ -462,14 +463,14 @@ test('the presentation carries no loyalty and reads it at the reader\'s precisio
   const sera = state.people[SERA];
   state.offices.spymaster.holderId = SERA;
   assert.equal(sera.skills.intrigue, 7);
-  assert.equal(serviceOf(state, 'spymaster', actionHooks(state)), 70);
+  assert.equal(serviceOf(state, 'spymaster'), 70);
   assert.deepEqual(reading(state), { label: 'jämn', precision: 'five' });
   sera.skills.intrigue = 12;
   assert.deepEqual(reading(state), { label: '48 av 100', precision: 'exact' });
 
   // Service 20: intrigue 14 falls to 7 and exact to five, intrigue 7 falls to 3 and five to three.
   sera.loyalty = 18;
-  assert.equal(serviceOf(state, 'spymaster', actionHooks(state)), 20);
+  assert.equal(serviceOf(state, 'spymaster'), 20);
   sera.skills.intrigue = 14;
   assert.deepEqual(reading(state), { label: 'jämn', precision: 'five' });
   sera.skills.intrigue = 7;
@@ -479,7 +480,7 @@ test('the presentation carries no loyalty and reads it at the reader\'s precisio
   assert.equal(view.ruler.loyaltyReading, null, 'the representative reads no loyalty of himself');
   for (const person of [...view.people, view.ruler, view.representative]) assert.equal(person.loyalty, undefined);
   assert.doesNotMatch(JSON.stringify(view), /"loyalty"/);
-  assert.equal(presentLoyalty(state, state.people[REP], actionHooks(state)), null);
+  assert.equal(presentLoyalty(state, state.people[REP]), null);
 });
 
 test('no prompt carries a true loyalty', () => {
@@ -503,11 +504,11 @@ test('a new representative\'s last decision keeps loyalty out of the view and th
 test('presenting the council and the readings draws nothing and spends nothing', () => {
   const state = plain(base());
   seat(state, 'spymaster', TALIA, { loyalty: 40, intrigue: 12 });
-  const before = plain(state), hooks = actionHooks(state);
+  const before = plain(state);
   getCharacterPresentation(state);
-  presentCouncil(state, hooks);
-  presentLoyalty(state, state.people[NAMAR], hooks);
-  ambitionOf(state, state.people[NAMAR], hooks);
+  presentCouncil(state);
+  presentLoyalty(state, state.people[NAMAR]);
+  ambitionOf(state, state.people[NAMAR]);
   assert.deepEqual(plain(state), before);
 });
 
@@ -586,7 +587,7 @@ test('loyalty drift reaches only the living holders of council seats, once each'
   setRulerOpinion(state, priest, 20);
   setRulerOpinion(state, governor, 20);
   const before = plain(state);
-  loyaltyDriftStep(state, actionHooks(state));
+  loyaltyDriftStep(state);
   assert.equal(state.people[BAREK].loyalty, 51, 'two seats drift once');
   assert.equal(dead.loyalty, 50);
   assert.equal(state.people[priest].loyalty, before.people[priest].loyalty);
@@ -595,9 +596,9 @@ test('loyalty drift reaches only the living holders of council seats, once each'
 });
 
 test('the chancellor\'s yield follows service and draws nothing', () => {
-  const state = plain(base()), hooks = actionHooks(state);
+  const state = plain(base());
   seat(state, 'chancellor', BAREK, { stewardship: 10 });
-  const yieldAt = (service) => { state.people[BAREK].loyalty = service; return chancellorYield(state, hooks); };
+  const yieldAt = (service) => { state.people[BAREK].loyalty = service; return chancellorYield(state); };
   assert.deepEqual([75, 25, 100, 0, 50].map(yieldAt), [10, -10, 12, -12, 0]);
   // A loss too small to round to a coin is 0, never −0.
   state.people[BAREK].skills.stewardship = 1;
@@ -605,25 +606,25 @@ test('the chancellor\'s yield follows service and draws nothing', () => {
   state.people[BAREK].skills.stewardship = 0;
   assert.equal(yieldAt(0), 0);
   state.offices.chancellor.holderId = null;
-  assert.equal(chancellorYield(state, hooks), 0, 'a vacant seat');
+  assert.equal(chancellorYield(state), 0, 'a vacant seat');
 
   seat(state, 'chancellor', BAREK, { loyalty: 75, stewardship: 10 });
   const before = plain(state);
-  chancellorStep(state, hooks);
+  chancellorStep(state);
   assert.equal(state.realm.treasury, before.realm.treasury + 10);
   assert.deepEqual({ ...plain(state), realm: before.realm }, before, 'the treasury moves and nothing else, so no log line reveals the sign');
   // The realm treasury has a floor of 0, and no amount of money falls below it.
   state.people[BAREK].loyalty = 0;
   state.realm.treasury = 5;
-  chancellorStep(state, hooks);
+  chancellorStep(state);
   assert.equal(state.realm.treasury, 0);
 });
 
 test('a treasury in cents keeps two decimals after the yield', () => {
-  const state = plain(base()), hooks = actionHooks(state);
+  const state = plain(base());
   seat(state, 'chancellor', BAREK, { loyalty: 75, stewardship: 10 });
   state.realm.treasury = 1.13;
-  chancellorStep(state, hooks);
+  chancellorStep(state);
   assert.equal(state.realm.treasury, 11.13);
 });
 
@@ -679,8 +680,8 @@ test('reward_councillor raises loyalty once a year and refuses a vacant seat', (
 });
 
 test('ambition follows the first match of five', () => {
-  const state = plain(base()), hooks = actionHooks(state);
-  const label = (id) => ambitionOf(state, state.people[id], hooks);
+  const state = plain(base());
+  const label = (id) => ambitionOf(state, state.people[id]);
   const namar = state.people[NAMAR];
 
   // Throne: ambitious, a family of influence 50 or more, opinion of the ruler 0 or less.
@@ -714,8 +715,8 @@ test('ambition follows the first match of five', () => {
 });
 
 test('ambition reaches the view only at five-band precision or better', () => {
-  const state = plain(base()), hooks = actionHooks(state);
-  assert.deepEqual(presentCouncil(state, hooks).ambitions, []);
+  const state = plain(base());
+  assert.deepEqual(presentCouncil(state).ambitions, []);
   assert.deepEqual(getCharacterPresentation(state).court.council.ambitions, []);
 
   seat(state, 'spymaster', TALIA, { loyalty: 60, intrigue: 7 });
@@ -724,20 +725,20 @@ test('ambition reaches the view only at five-band precision or better', () => {
     { personId: ESHMUN, name: state.people[ESHMUN].name, ambitionLabel: 'Rikedom' },
     { personId: SAFRA, name: state.people[SAFRA].name, ambitionLabel: 'En stad' },
   ];
-  assert.deepEqual(presentCouncil(state, hooks).ambitions, expected);
+  assert.deepEqual(presentCouncil(state).ambitions, expected);
   state.people[TALIA].skills.intrigue = 12;
-  assert.deepEqual(presentCouncil(state, hooks).ambitions, expected);
+  assert.deepEqual(presentCouncil(state).ambitions, expected);
   // The ambition itself is never stored on a person.
   assert.doesNotMatch(JSON.stringify(state.people), /ambition/i);
   // A spymaster who serves poorly loses the view again.
   state.people[TALIA].skills.intrigue = 7;
   state.people[TALIA].loyalty = 29;
-  assert.deepEqual(presentCouncil(state, hooks).ambitions, []);
+  assert.deepEqual(presentCouncil(state).ambitions, []);
 });
 
 test('the council shows each seat at the reader\'s precision, with service kept inside 5..95', () => {
-  const state = plain(base()), hooks = actionHooks(state);
-  const view = presentCouncil(state, hooks);
+  const state = plain(base());
+  const view = presentCouncil(state);
   assert.deepEqual(view.seats, [
     { officeId: 'chancellor', name: 'Kansler', holderId: BAREK, holderName: state.people[BAREK].name, serviceLabel: 'stark' },
     { officeId: 'general', name: 'Överbefälhavare', holderId: KELAN, holderName: state.people[KELAN].name, serviceLabel: 'oviss' },
@@ -748,21 +749,21 @@ test('the council shows each seat at the reader\'s precision, with service kept 
   seat(state, 'spymaster', TALIA, { loyalty: 60, intrigue: 12 });
   seat(state, 'chancellor', BAREK, { loyalty: 100 });
   seat(state, 'general', KELAN, { loyalty: 0 });
-  const exact = presentCouncil(state, hooks).seats;
+  const exact = presentCouncil(state).seats;
   assert.deepEqual(exact.map((row) => row.serviceLabel), ['95 av 100', '5 av 100', '60 av 100']);
 });
 
 test('a dead holder leaves the seat vacant in the council view', () => {
-  const state = plain(base()), hooks = actionHooks(state);
+  const state = plain(base());
   state.people[KELAN].diedAt = state.date;
-  const general = presentCouncil(state, hooks).seats.find((row) => row.officeId === 'general');
+  const general = presentCouncil(state).seats.find((row) => row.officeId === 'general');
   assert.deepEqual(general, { officeId: 'general', name: 'Överbefälhavare', holderId: null, holderName: 'Vakant', serviceLabel: null });
 });
 
 test('the player\'s own house is left out of the ambitions', () => {
-  const state = plain(base()), hooks = actionHooks(state);
+  const state = plain(base());
   seat(state, 'spymaster', TALIA, { loyalty: 60, intrigue: 7 });
-  const ids = presentCouncil(state, hooks).ambitions.map((row) => row.personId);
+  const ids = presentCouncil(state).ambitions.map((row) => row.personId);
   assert.ok(!ids.includes(REP));
   assert.ok(!ids.includes(MIRA));
 });

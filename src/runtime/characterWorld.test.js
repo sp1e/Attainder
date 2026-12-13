@@ -7,6 +7,7 @@ import { discontentOf, validateFactions } from "./characters/factions.js";
 import { createRumor, presentRumors } from "./characters/rumors.js";
 import { createSecret } from "./characters/secrets.js";
 import { imprisonPerson } from "./characters/prisoners.js";
+import { activeRepresentative } from "./characters/representation.js";
 import { applyEventImpactsToWorld, normalizeEvents, normalizeWorldState, viewAsSeen } from "./gameState.js";
 import { buildCharacterPromptContext, buildHistoricalPromptContext, characterTransitionEvents, normalizeCharacterOps, planCharacterAdvance, prepareCharacterTimeline, projectCharacterWorld } from "./characterWorld.js";
 import { addGameMonths } from "./gameDates.js";
@@ -78,7 +79,7 @@ const start = () => normalizeWorldState({
 
 test("a new court story stops a longer advance", () => {
   const world = { ...start(), characterSystem: createCharacterSystem({ polityId: "Hadara", polityName: "Hadara", date: "-0300-01-01", seed: 321 }) };
-  const rep = actionHooks(world.characterSystem).activeRepresentative().id;
+  const rep = activeRepresentative(world.characterSystem).id;
   world.characterSystem.people[rep].stress = 120;
   const turn = planCharacterAdvance(world, "-0296-01-01", { pauseForCharacterDecisions: true });
   const story = turn.state.stories.find((item) => item.type === "stress_breakdown");
@@ -411,7 +412,7 @@ test("the year prompt carries the court as the player knows it", () => {
 
 test("a model proposal of set_reign_goal, reward_councillor or a court story stays advisory", () => {
   const world = { ...start(), characterSystem: createCharacterSystem({ polityId: "Hadara", polityName: "Hadara", date: "-0300-01-01", seed: 321 }) };
-  world.characterSystem.people[actionHooks(world.characterSystem).activeRepresentative().id].stress = 120;
+  world.characterSystem.people[activeRepresentative(world.characterSystem).id].stress = 120;
   const turn = planCharacterAdvance(world, "-0299-01-01");
   const story = turn.state.stories.find((item) => item.type === "stress_breakdown");
   const proposals = { set_reign_goal: { goalType: "full_council" }, reward_councillor: { officeId: "general" }, resolve_story: { storyId: story.id, choiceId: "withdraw" } };
@@ -455,7 +456,7 @@ test("realm_effect stays inside its envelope and never touches reign sources", (
 test("the same choices give the same outcome whatever the player typed", () => {
   const played = (words) => {
     let state = phase2State();
-    const rep = actionHooks(state).activeRepresentative().id;
+    const rep = activeRepresentative(state).id;
     const run = (id, type, payload) => {
       const result = executeCharacterCommand(state, { id, expectedRevision: state.revision, type, payload: { ...payload, ...words } });
       assert.equal(result.ok, true, result.error);

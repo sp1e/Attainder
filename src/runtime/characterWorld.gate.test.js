@@ -2,11 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from 'node:fs';
 import { createHistoricalCharacterSystem } from './characters/scenarioSeed.js';
-import { advanceCharacters, createCharacterSystem, estimateCharacterAction, executeCharacterCommand, getCatalogActions, getCharacterPresentation,
+import { actionHooks, advanceCharacters, createCharacterSystem, estimateCharacterAction, executeCharacterCommand, getCatalogActions, getCharacterPresentation,
   getPersonalOpinion, normalizeCharacterSystem } from "./characters/index.js";
 import { estimateAction } from "./characters/actionOdds.js";
 import { ACTION_CATALOG } from "./characters/actionCatalog.js";
 import { resolveScheme } from "./characters/actionResolution.js";
+import { activeRepresentative, controlledFamily, householdRepresentative } from "./characters/representation.js";
 import { applyEventImpactsToWorld, normalizeWorldState } from "./gameState.js";
 import { buildCharacterPromptContext, prepareCharacterTimeline } from "./characterWorld.js";
 import { addGameMonths } from "./gameDates.js";
@@ -230,14 +231,14 @@ test("agents fall back to the actor's family when there is no controlled family"
   const intent = { actionId: "sway", actorId: REP, targetIds: [NPC] };
   const estimate = estimateCharacterAction(state, intent);
   assert.equal(estimate.ok, true, estimate.reason);
-  const hooks = {
-    memory: (type, title, participants, options = {}) => { const item = { id: `memory-${++state.sequence}`, date: state.date, type, title, participants, causeId: null, knownBy: "public", familyIds: [], ...options }; state.memories.push(item); return item; },
-    opinionCause: () => {},
-    logEvent: (events, type, title, description, participants = [], extra = {}) => { const event = { id: `event-${++state.sequence}`, date: state.date, type, title, description, participants, public: true, ...extra }; state.log.push(event); events.push(event); return event; },
-    controlledFamily: () => null, householdRepresentative: () => null, activeRepresentative: () => null,
-  };
+  // The crown falls vacant before the scheme comes due, so nobody controls a family or acts for it.
+  state.offices.ruler.holderId = null;
+  assert.equal(controlledFamily(state), null);
+  assert.equal(householdRepresentative(state), null);
+  assert.equal(activeRepresentative(state), null);
+
   const scheme = { actionId: "sway", commandId: null, playerControlled: true, means: { silver: 0, agentRoles: ["cook"] } };
-  const entry = resolveScheme(state, scheme, estimate, [], hooks);
+  const entry = resolveScheme(state, scheme, estimate, [], actionHooks(state));
   assert.equal(entry.agentIds.length, 1);
   assert.equal(state.courtStaff[entry.agentIds[0]].familyId, PLAYER_FAMILY);
 });

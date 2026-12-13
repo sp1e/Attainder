@@ -7,6 +7,7 @@ import { actionHooks, executeCharacterCommand, normalizeCharacterSystem } from '
 import { refreshCourtStories } from './court.js';
 import { PLAGUE_CHANCE, PLAGUE_CHOICES, PLAGUE_TOLL, plagueChoices, plagueClosedReason, plagueRoll, plagueStep, plagueToll } from './plague.js';
 import { addGameMonths } from '../gameDates.js';
+import { activeRepresentative, controlledFamily } from './representation.js';
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const DATA = JSON.parse(readFileSync(new URL('../../../server/seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
@@ -29,7 +30,7 @@ function rollWhere(state, wanted) {
 function outbreak() {
   const state = court();
   rollWhere(state, (roll) => roll < PLAGUE_CHANCE);
-  plagueStep(state, [], actionHooks(state));
+  plagueStep(state, []);
   return { state, story: plagues(state)[0] };
 }
 
@@ -37,14 +38,14 @@ test('the plague reaches the capital on a low roll, once, and draws nothing', ()
   const state = court(), events = [];
   rollWhere(state, (roll) => roll < PLAGUE_CHANCE);
   const before = streams(state);
-  plagueStep(state, events, actionHooks(state));
+  plagueStep(state, events);
   const [story, ...rest] = plagues(state);
   assert.equal(rest.length, 0);
   assert.deepEqual({ id: story.id, actor: story.actorId, family: story.familyId, due: story.dueAt, title: story.title },
     { id: `plague-${state.date}`, actor: RULER, family: HOUSE, due: addGameMonths(state.date, 3), title: 'Pesten når huvudstaden' });
   assert.equal(state.memories.find((memory) => memory.id === story.causeId).type, 'plague_outbreak');
   assert.equal(events.filter((event) => event.type === 'plague_outbreak').length, 1);
-  plagueStep(state, [], actionHooks(state));
+  plagueStep(state, []);
   assert.equal(plagues(state).length, 1, 'one outbreak at a time');
   assert.deepEqual(streams(state), before);
   normalizeCharacterSystem(plain(state));
@@ -53,19 +54,19 @@ test('the plague reaches the capital on a low roll, once, and draws nothing', ()
 test('no plague on a high roll, in Hadara, or within fifteen years of the last', () => {
   const high = court();
   rollWhere(high, (roll) => roll >= PLAGUE_CHANCE);
-  plagueStep(high, [], actionHooks(high));
+  plagueStep(high, []);
   assert.equal(plagues(high).length, 0);
   const hadara = court();
   delete hadara.historicalOrigin;
   rollWhere(hadara, (roll) => roll < PLAGUE_CHANCE);
-  plagueStep(hadara, [], actionHooks(hadara));
+  plagueStep(hadara, []);
   assert.equal(plagues(hadara).length, 0);
   const { state, story } = outbreak();
   Object.assign(story, { status: 'resolved', createdAt: addGameMonths(state.date, -179) });
-  plagueStep(state, [], actionHooks(state));
+  plagueStep(state, []);
   assert.equal(plagues(state).length, 1);
   story.createdAt = addGameMonths(state.date, -180);
-  plagueStep(state, [], actionHooks(state));
+  plagueStep(state, []);
   assert.equal(plagues(state).length, 2);
 });
 
@@ -138,10 +139,18 @@ test('the ruler dying of the plague hands on the crown, and prayer still counts 
 
 test('the outbreak closes without effect when the representative changes or the family is lost', () => {
   const { state, story } = outbreak();
-  const hooks = actionHooks(state);
-  assert.equal(plagueClosedReason(state, story, hooks), '');
-  assert.match(plagueClosedReason(state, story, { ...hooks, activeRepresentative: () => state.people['karl-den-yngre'] }), /företräder inte längre/);
-  assert.match(plagueClosedReason(state, story, { ...hooks, controlledFamily: () => null }), /styrs inte längre/);
+  assert.equal(plagueClosedReason(state, story), '');
+  // Karl the Younger governs as regent, so someone else now acts for the house.
+  const replaced = structuredClone(state);
+  replaced.offices.ruler.regentId = 'karl-den-yngre';
+  replaced.regencies['office:ruler'] = { id: 'office:ruler', principalId: replaced.offices.ruler.holderId, regentId: 'karl-den-yngre', phase: 'incapacity', startedAt: replaced.date, grants: [], requestAfter: {}, handoverDueAt: null };
+  assert.equal(activeRepresentative(replaced)?.id, 'karl-den-yngre');
+  assert.match(plagueClosedReason(replaced, story), /företräder inte längre/);
+  // The crown passes to another house, which the player now controls instead.
+  const lost = structuredClone(state);
+  lost.offices.ruler.holderId = Object.values(lost.people).find((person) => !person.diedAt && person.familyId !== story.familyId).id;
+  assert.notEqual(controlledFamily(lost)?.id, story.familyId);
+  assert.match(plagueClosedReason(lost, story), /styrs inte längre/);
 });
 
 test('prayer and the gates need silver; prayer lifts legitimacy and eases the representative', () => {

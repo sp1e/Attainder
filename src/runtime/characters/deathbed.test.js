@@ -22,7 +22,7 @@ const open = (state) => state.stories.filter((story) => story.type === 'deathbed
 const streams = (s) => [s.rngState, s.actionRngState, s.plotRngState, s.lineageRngState, s.healthRngState];
 // The representative at 75 with full health: a yearly risk of 0.12.
 function aged(state = base()) { state.people[REP].bornAt = addGameMonths(state.date, -75 * 12); state.people[REP].health = 100; return state; }
-function dying() { const state = aged(); deathbedStep(state, [], actionHooks(state)); return { state, story: open(state)[0] }; }
+function dying() { const state = aged(); deathbedStep(state, []); return { state, story: open(state)[0] }; }
 const choice = (state, story, id) => executeCharacterCommand(state, { id: 'peek', expectedRevision: state.revision, type: 'resolve_story', payload: { storyId: story.id, choiceId: id } });
 function grudge(state, fromId, toId, amount) {
   const key = `${fromId}:${toId}`;
@@ -53,15 +53,15 @@ test('the physician sets how exact the prognosis is', () => {
 
 test('the deathbed opens for the representative at a risk of 0.12, once, and not again within five years', () => {
   const young = base();
-  deathbedStep(young, [], actionHooks(young));
+  deathbedStep(young, []);
   assert.equal(open(young).length, 0, 'a risk below 0.12');
   const { state, story } = dying();
   assert.deepEqual({ actorId: story.actorId, dueAt: story.dueAt }, { actorId: REP, dueAt: addGameMonths(state.date, 6) });
   assert.match(story.description, /Läkaren bedömer risken att Arel av Hadara dör inom ett år som påtaglig\./);
-  deathbedStep(state, [], actionHooks(state));
+  deathbedStep(state, []);
   assert.equal(open(state).length, 1);
   const rested = resolve(state, story.id, 'rest');
-  deathbedStep(rested, [], actionHooks(rested));
+  deathbedStep(rested, []);
   assert.equal(open(rested).length, 0, 'within five years');
   assert.ok(COURT_STORY_TYPES.includes('deathbed'));
 });
@@ -112,7 +112,7 @@ test('an unanswered deathbed lapses as rest, and one closes when its person dies
 test('an unanswered deathbed draws from no random stream and takes no id from state.sequence', () => {
   const state = aged();
   const before = [...streams(state), state.sequence];
-  deathbedStep(state, [], actionHooks(state));
+  deathbedStep(state, []);
   const [story] = open(state);
   state.date = story.dueAt;
   refreshCourtStories(state, [], actionHooks(state));

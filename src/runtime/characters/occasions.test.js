@@ -6,6 +6,7 @@ import { estimateAction } from './actionOdds.js';
 import { actionHooks, advanceCharacters, createCharacterSystem, getCharacterAge, estimateCharacterAction, executeCharacterCommand, getCatalogActions, getCharacterPresentation, getPersonalOpinion, normalizeCharacterSystem } from './index.js';
 import { actionRandom } from './extensions.js';
 import { activeOccasion } from './occasions.js';
+import { actionContext, npcActionContext } from './actionContext.js';
 
 const REP = 'person-0-0';
 const TARGET = 'person-1-0';
@@ -243,8 +244,8 @@ test('an actor whose family does not host the feast gains no feast row in an NPC
   const plain = base();
   const state = feast(base());
   const intent = { actionId: 'undermine', actorId: 'person-1-1', targetIds: [REP] };
-  const withFeast = estimateAction(state, intent, actionHooks(state).npcEstimateContext('person-1-1'));
-  const without = estimateAction(plain, intent, actionHooks(plain).npcEstimateContext('person-1-1'));
+  const withFeast = estimateAction(state, intent, npcActionContext(state, 'person-1-1'));
+  const without = estimateAction(plain, intent, npcActionContext(plain, 'person-1-1'));
   assert.equal(withFeast.ok, true, withFeast.reason);
   assert.equal(withFeast.occasionId, undefined);
   assert.equal(withFeast.success.value, without.success.value);
@@ -257,9 +258,9 @@ test('a stored occasion id counts only for an actor of the family that hosted it
   const later = copy(state);
   later.date = state.occasions[0].endsAt;
   const due = (actorId, context) => estimateAction(later, { actionId: 'undermine', actorId, targetIds: [actorId === REP ? TARGET : REP], means: { occasionId: id } }, { ...context, scheduled: true });
-  const host = due(REP, actionHooks(later).estimateContext());
+  const host = due(REP, actionContext(later));
   assert.equal(host.occasionId, id, "the host family's actor keeps the feast");
-  const stranger = due('person-1-1', actionHooks(later).npcEstimateContext('person-1-1'));
+  const stranger = due('person-1-1', npcActionContext(later, 'person-1-1'));
   assert.equal(stranger.ok, true, stranger.reason);
   assert.equal(stranger.occasionId, undefined);
 });

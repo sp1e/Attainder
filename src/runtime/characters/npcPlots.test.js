@@ -9,6 +9,7 @@ import { actionRandom, plotRandom } from './extensions.js';
 import { npcPlotStep, plotUncoveredChoices } from './npcPlots.js';
 import { imprisonPerson, isImprisoned, isLawfulSubject } from './prisoners.js';
 import { activeHooks, createSecret, exposeSecret, grantHook } from './secrets.js';
+import { activeRepresentative } from './representation.js';
 
 const REP = 'person-0-0';
 const SERA = 'person-0-2';
@@ -429,10 +430,12 @@ test('imprison is disabled and refused when the representative is not the ruler'
   const choices = getCharacterPresentation(found).stories.find((item) => item.id === story.id).choices;
   assert.equal(choices.find((choice) => choice.id === 'imprison').disabledReason, RULER_ONLY);
   assert.equal(run(found, 'resolve_story', { storyId: story.id, choiceId: 'imprison' }).ok, false);
-  // The same decision through the module, with a stand-in representative in a realm campaign.
+  // The same decision through the module in a realm campaign where Sera governs as regent for the ruler.
   const realm = uncovered({ actionId: 'undermine', actorId: NAMAR, targetId: REP });
-  const hooks = { ...actionHooks(realm), activeRepresentative: () => realm.people[SERA] };
-  assert.equal(plotUncoveredChoices(realm, storyOf(realm), hooks).find((choice) => choice.id === 'imprison').disabledReason, RULER_ONLY);
+  realm.offices.ruler.regentId = SERA;
+  realm.regencies['office:ruler'] = { id: 'office:ruler', principalId: REP, regentId: SERA, phase: 'incapacity', startedAt: realm.date, grants: [], requestAfter: {}, handoverDueAt: null };
+  assert.equal(activeRepresentative(realm)?.id, SERA);
+  assert.equal(plotUncoveredChoices(realm, storyOf(realm)).find((choice) => choice.id === 'imprison').disabledReason, RULER_ONLY);
 });
 
 test('expose names treason when the target is the ruler, and Arel turns against the plotter', () => {

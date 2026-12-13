@@ -9,6 +9,7 @@ import { actionHooks, advanceCharacters, createCharacterSystem, estimateCharacte
 import { npcPlotStep, plotScore } from './npcPlots.js';
 import { executePrisoner, imprisonPerson } from './prisoners.js';
 import { createSecret } from './secrets.js';
+import { npcActionContext } from './actionContext.js';
 
 const REP = 'person-0-0';
 const SERA = 'person-0-2';
@@ -75,7 +76,7 @@ test('an execution cows every noble and more of the victim\'s kin', () => {
   for (const id of adultsOf(0)) assert.equal(done.people[id].fear, 0, `${id} belongs to the ruler's family`);
   assert.equal(done.people[EREN].fear, 0, 'a child of the victim\'s family');
   assert.equal(done.people['person-2-4'].fear, 0, 'a child of another family');
-  assert.equal(dreadOf(done, actionHooks(done)), 24, '(3 × 35 + 8 × 20) / 11 rounds down');
+  assert.equal(dreadOf(done), 24, '(3 × 35 + 8 × 20) / 11 rounds down');
   assert.equal(done.families[NAMARS].grievance, state.families[NAMARS].grievance - 10);
   assert.equal(done.families[ESHMUNS].grievance, state.families[ESHMUNS].grievance);
   assert.equal(done.reign.deeds.executions, state.reign.deeds.executions + 1);
@@ -171,45 +172,47 @@ test('an execution counts as a deed only when the ruler orders it herself', () =
 
 test('the court learns of an execution after its memory and before the death', () => {
   const state = base(), record = seize(state, KELAN), hooks = actionHooks(state), seen = [];
-  const memory = (...args) => { seen.push(['memory', state.reign.deeds.executions]); return hooks.memory(...args); };
-  const kill = (...args) => { seen.push(['kill', state.reign.deeds.executions, state.people[KELAN].diedAt]); return hooks.kill(...args); };
-  executePrisoner(state, { prisonerId: record.id }, [], { ...hooks, memory, kill });
+  // remember (ledger.js) appends to state.memories, so the array notes when the execution's memory is written. The death writes its own memories, which are not watched.
+  const memories = state.memories;
+  memories.push = (...items) => { seen.push(['memory', state.reign.deeds.executions]); return Array.prototype.push.apply(memories, items); };
+  const kill = (...args) => { delete memories.push; seen.push(['kill', state.reign.deeds.executions, state.people[KELAN].diedAt]); return hooks.kill(...args); };
+  executePrisoner(state, { prisonerId: record.id }, [], { ...hooks, kill });
   assert.deepEqual(seen, [['memory', 0], ['kill', 1, null]]);
 });
 
 test('dread is the rounded mean fear of free adults outside the ruler\'s family', () => {
-  const state = base(), hooks = actionHooks(state);
-  assert.equal(dreadOf(state, hooks), 0);
+  const state = base();
+  assert.equal(dreadOf(state), 0);
   state.people[NAMAR].fear = 18;
-  assert.equal(dreadOf(state, hooks), 2, '18 / 12 rounds up');
+  assert.equal(dreadOf(state), 2, '18 / 12 rounds up');
   // None of these people counts.
   for (const id of [...adultsOf(0), EREN]) state.people[id].fear = 100;
-  assert.equal(dreadOf(state, hooks), 2);
+  assert.equal(dreadOf(state), 2);
   state.people[BAREK].fear = 100;
   seize(state, BAREK);
-  assert.equal(dreadOf(state, hooks), 2, 'a prisoner, out of eleven: 18 / 11');
+  assert.equal(dreadOf(state), 2, 'a prisoner, out of eleven: 18 / 11');
   state.people[NAMAR].diedAt = state.date;
-  assert.equal(dreadOf(state, hooks), 0, 'the dead: 0 / 10');
+  assert.equal(dreadOf(state), 0, 'the dead: 0 / 10');
 });
 
 test('dread follows the crown and is 0 with nobody to fear', () => {
-  const state = base(), hooks = actionHooks(state);
+  const state = base();
   frighten(state, 30, adultsOf(1));
   state.offices.ruler.holderId = NAMAR;
-  assert.equal(dreadOf(state, hooks), 0, 'the frightened family took the throne');
+  assert.equal(dreadOf(state), 0, 'the frightened family took the throne');
   frighten(state, 30, adultsOf(0));
-  assert.equal(dreadOf(state, hooks), 10, 'twelve others, four of them frightened');
+  assert.equal(dreadOf(state), 10, 'twelve others, four of them frightened');
   state.offices.ruler.holderId = null;
-  assert.equal(dreadOf(state, hooks), 15, 'with no ruler every family counts: eight of sixteen frightened');
+  assert.equal(dreadOf(state), 15, 'with no ruler every family counts: eight of sixteen frightened');
   for (const person of Object.values(state.people)) person.diedAt = state.date;
-  assert.equal(dreadOf(state, hooks), 0);
+  assert.equal(dreadOf(state), 0);
 });
 
 test('cowNobles raises the same people as dread counts, up to 100', () => {
-  const state = base(), hooks = actionHooks(state);
+  const state = base();
   state.people[NAMAR].fear = 95;
   seize(state, BAREK);
-  cowNobles(state, 10, hooks);
+  cowNobles(state, 10);
   assert.equal(state.people[NAMAR].fear, 100);
   assert.equal(state.people[DARA].fear, 10);
   assert.equal(state.people[BAREK].fear, 0, 'in prison');
@@ -274,7 +277,7 @@ test('the fear row grows a point per ten fear and stops at 10', () => {
 
 test('an NPC gains no fear row', () => {
   const state = frighten(base(), 57, [KELAN]);
-  const estimate = estimateAction(state, { actionId: 'sway', actorId: BAREK, targetIds: [KELAN], means: {} }, actionHooks(state).npcEstimateContext(BAREK));
+  const estimate = estimateAction(state, { actionId: 'sway', actorId: BAREK, targetIds: [KELAN], means: {} }, npcActionContext(state, BAREK));
   assert.equal(estimate.ok, true, estimate.reason);
   assert.deepEqual(fearRows(estimate), []);
 });
@@ -290,7 +293,7 @@ test('the fear row keeps the feast rows and the feast the odds carry', () => {
 });
 
 test('dread 40 costs legitimacy and goodwill each year', () => {
-  const after = (fear, edit = () => {}) => { const state = frighten(base(), fear); edit(state); dreadYearStep(state, actionHooks(state)); return state; };
+  const after = (fear, edit = () => {}) => { const state = frighten(base(), fear); edit(state); dreadYearStep(state); return state; };
   const untouched = frighten(base(), 39);
   assert.deepEqual(plain(after(39)), plain(untouched), 'dread 39 costs nothing');
 
@@ -322,7 +325,7 @@ test('a real year turn weighs the dread after the fear has faded', () => {
   // Fear fades by 2 before the court step: 42 stays at dread 40, 41 falls to 39.
   const year = (fear) => { const state = frighten(base(), fear); return ok(advanceCharacters(state, state.nextAnnualDate)); };
   const heavy = year(42), light = year(41);
-  assert.equal(dreadOf(heavy, actionHooks(heavy)), 40);
+  assert.equal(dreadOf(heavy), 40);
   assert.equal(heavy.realm.legitimacy, light.realm.legitimacy - 1);
   assert.equal(heavy.families[ESHMUNS].grievance, light.families[ESHMUNS].grievance - 1);
 });
@@ -331,7 +334,7 @@ test('the view names the dread in three words, and reading it changes nothing', 
   const labels = { 0: 'Ingen fruktar kronan', 14: 'Ingen fruktar kronan', 15: 'Adeln är på sin vakt', 39: 'Adeln är på sin vakt', 40: 'Adeln lever i skräck', 100: 'Adeln lever i skräck' };
   for (const [fear, label] of Object.entries(labels)) {
     const state = frighten(base(), Number(fear)), before = plain(state);
-    assert.deepEqual(presentDread(state, actionHooks(state)), { value: Number(fear), label });
+    assert.deepEqual(presentDread(state), { value: Number(fear), label });
     assert.deepEqual(getCharacterPresentation(state).court.dread, { value: Number(fear), label });
     assert.deepEqual(plain(state), before);
   }
@@ -354,8 +357,8 @@ test('no fear changes nothing', () => {
   }
   // The year: nothing moves, and the court step adds no event.
   const state = base(), before = plain(state);
-  dreadYearStep(state, actionHooks(state));
+  dreadYearStep(state);
   assert.deepEqual(plain(state), before);
   const later = ok(advanceCharacters(state, state.nextAnnualDate));
-  assert.equal(dreadOf(later, actionHooks(later)), 0);
+  assert.equal(dreadOf(later), 0);
 });

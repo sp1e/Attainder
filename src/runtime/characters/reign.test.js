@@ -5,6 +5,7 @@ import { actionHooks, advanceCharacters, applyRealmDissolution, createCharacterS
 import { DEED_KEYS, MAX_ACTIVE_GOALS, REIGN_GOALS, addPrestige, defaultReign, goalRefusal, goalStep, grantLegitimacy, legitimacySources, presentReign, prestigeStep, recordDeed, reignMonths, setReignGoal, validateReign } from './reign.js';
 import { serviceOf } from './council.js';
 import { dreadOf } from './dread.js';
+import { charge, isCommandAction } from './representation.js';
 
 const RULER = 'person-0-0';
 const HEIR = 'person-0-2';
@@ -235,7 +236,7 @@ test('dissolution closes the reign without moving legitimacy', () => {
 test('the former ruler of a dissolved realm records no deed as head of the family', () => {
   const after = dissolve(base({ mode: 'family' }));
   assert.equal(after.families['family-arel'].headId, RULER);
-  actionHooks(after).charge(0, { orders: 0, tag: 'generous' });
+  charge(after, 0, { orders: 0, tag: 'generous' });
   assert.deepEqual(after.reign.deeds, NO_DEEDS);
   const view = getCharacterPresentation(after);
   assert.equal(view.ruler, null);
@@ -260,12 +261,12 @@ test('charge records a deed only for the reigning ruler', () => {
   assert.equal(outsider.families[NAMARS].treasury, family.families[NAMARS].treasury - 30);
   assert.deepEqual(outsider.reign.deeds, NO_DEEDS);
   // Every tag a paid action carries, through the hook that actions use.
-  const tagged = base(), hooks = actionHooks(tagged);
-  for (const tag of ['cruel', 'betrayal', 'generous', 'risky', 'surrender', 'duty']) hooks.charge(0, { orders: 0, tag });
+  const tagged = base();
+  for (const tag of ['cruel', 'betrayal', 'generous', 'risky', 'surrender', 'duty']) charge(tagged, 0, { orders: 0, tag });
   assert.deepEqual(tagged.reign.deeds, { ...NO_DEEDS, cruel: 1, betrayal: 1, generous: 1, risky: 1, surrender: 1 });
   // A charge that fails records nothing.
   const broke = base(); broke.actionPoints = 0;
-  assert.throws(() => actionHooks(broke).charge(0, { orders: 1, tag: 'cruel' }));
+  assert.throws(() => charge(broke, 0, { orders: 1, tag: 'cruel' }));
   assert.deepEqual(broke.reign.deeds, NO_DEEDS);
 });
 
@@ -284,10 +285,9 @@ const fear = (value) => (state) => { for (const person of Object.values(state.pe
 const council = (service, last = service) => (state) => {
   state.offices.spymaster.holderId = SPYMASTER;
   const holders = [state.offices.chancellor, state.offices.general, state.offices.spymaster].map((office) => state.people[office.holderId]);
-  const hooks = actionHooks(state);
   for (const person of holders) { person.traits = []; person.loyalty = 50; }
   const seats = ['chancellor', 'general', 'spymaster'];
-  holders.forEach((person, index) => { person.loyalty += (index === 2 ? last : service) - serviceOf(state, seats[index], hooks); });
+  holders.forEach((person, index) => { person.loyalty += (index === 2 ? last : service) - serviceOf(state, seats[index]); });
 };
 
 // [goal, what the check turns on, arranged before setting, reached, not reached, legitimacy it pays, months it runs]
@@ -341,11 +341,11 @@ for (const [type, reason, before, reached, unreached, legitimacy, months] of GOA
 }
 
 test('the council and dread arrangements reach the numbers the goals read', () => {
-  const state = base(), hooks = actionHooks(state);
+  const state = base();
   council(50, 49)(state);
-  assert.deepEqual(['chancellor', 'general', 'spymaster'].map((id) => serviceOf(state, id, hooks)), [50, 50, 49]);
+  assert.deepEqual(['chancellor', 'general', 'spymaster'].map((id) => serviceOf(state, id)), [50, 50, 49]);
   fear(30)(state);
-  assert.equal(dreadOf(state, hooks), 30);
+  assert.equal(dreadOf(state), 30);
 });
 
 test('a met goal adds its legitimacy once and counts under Uppnådda mål', () => {
@@ -620,7 +620,7 @@ test('a regent from another house sets the goal for the realm', () => {
   const state = regency(REGENT);
   state.people[REGENT].traits = [];
   assert.equal(getAvailableCharacterActions(state).find((item) => item.type === 'set_reign_goal').actorId, REGENT);
-  assert.equal(actionHooks(state).isCommandAction('set_reign_goal'), true);
+  assert.equal(isCommandAction('set_reign_goal'), true);
   const after = setGoal(state, 'strong_army');
   assert.equal(after.people[REGENT].stress, state.people[REGENT].stress + 3, "the order is the regent's");
   assert.equal(after.people[RULER].stress, state.people[RULER].stress, "the head of the ruler's house spent nothing");

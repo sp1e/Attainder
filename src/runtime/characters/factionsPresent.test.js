@@ -48,7 +48,7 @@ test('an unknown faction is absent from the view', () => {
   const view = plain(getCharacterPresentation(state));
   assert.deepEqual(view.court.factions, []);
   assert.deepEqual(view, before);
-  assert.deepEqual(presentFactions(state, actionHooks(state)), []);
+  assert.deepEqual(presentFactions(state), []);
 });
 
 test('a discovered member appears at the reader\'s precision and the rest stay hidden', () => {
@@ -56,7 +56,7 @@ test('a discovered member appears at the reader\'s precision and the rest stay h
   const faction = withFaction(state, { memberIds: FOUR });
   stepOn(state, HIT);
   assert.deepEqual(faction.knownMemberIds, [NAMAR]);
-  const strength = factionStrength(state, faction, actionHooks(state));
+  const strength = factionStrength(state, faction);
   const view = plain(getCharacterPresentation(state)).court.factions;
   assert.deepEqual(view, [{ id: faction.id, stageLabel: 'I det fördolda', knownMembers: [{ id: NAMAR, name: 'Namar av Hadara' }], claimantName: null, strengthLabel: bandFor(strength, 'three'), memberCount: null, dueAt: null }]);
   const text = JSON.stringify(view);
@@ -70,7 +70,7 @@ test('the reader\'s precision sets the strength label and the head count', () =>
     const faction = withFaction(state, { memberIds: FOUR, knownMemberIds: [NAMAR] });
     state.offices.spymaster.holderId = SERA;
     state.people[SERA].skills.intrigue = intrigue;
-    return { shown: presentFactions(state, actionHooks(state))[0], strength: factionStrength(state, faction, actionHooks(state)) };
+    return { shown: presentFactions(state)[0], strength: factionStrength(state, faction) };
   };
   const five = read(7), exact = read(12);
   assert.equal(five.shown.strengthLabel, bandFor(five.strength, 'five'));
@@ -80,14 +80,14 @@ test('the reader\'s precision sets the strength label and the head count', () =>
 });
 
 test('the claimant stays unnamed until two members are known or the ultimatum is out', () => {
-  const claimant = (fields) => { const state = ready(); withFaction(state, fields); return presentFactions(state, actionHooks(state))[0].claimantName; };
+  const claimant = (fields) => { const state = ready(); withFaction(state, fields); return presentFactions(state)[0].claimantName; };
   assert.equal(claimant({ knownMemberIds: [NAMAR] }), null);
   assert.equal(claimant({ knownMemberIds: [NAMAR, DARA] }), 'Sera Arel');
   assert.equal(claimant({ status: 'ultimatum', ultimatumAt: base().date, dueAt: addGameMonths(base().date, 6) }), 'Sera Arel');
 });
 
 test('the stage labels follow the status, and a closed faction is not shown', () => {
-  const shown = (fields) => { const state = ready(); withFaction(state, fields); return presentFactions(state, actionHooks(state)); };
+  const shown = (fields) => { const state = ready(); withFaction(state, fields); return presentFactions(state); };
   const date = base().date, due = addGameMonths(date, 6);
   assert.equal(shown({ knownMemberIds: [NAMAR] })[0].stageLabel, 'I det fördolda');
   const ultimatum = shown({ status: 'ultimatum', ultimatumAt: date, dueAt: due });
@@ -102,7 +102,7 @@ test('the court shows what presentFactions shows, and showing draws nothing', ()
   const state = ready();
   withFaction(state, { knownMemberIds: [NAMAR] });
   const before = plain(state);
-  assert.deepEqual(getCharacterPresentation(state).court.factions, presentFactions(state, actionHooks(state)));
+  assert.deepEqual(getCharacterPresentation(state).court.factions, presentFactions(state));
   assert.deepEqual(plain(state), before);
 });
 
@@ -111,7 +111,7 @@ test('the pressure counts the factions the player can see, and no others', () =>
     const state = ready();
     state.people[AREL].stress = 10;
     withFaction(state, fields(state));
-    stressPressureStep(state, actionHooks(state));
+    stressPressureStep(state);
     return state.people[AREL].stress - 10;
   };
   assert.equal(pressure(() => ({})), 0, 'an unknown faction weighs nothing');

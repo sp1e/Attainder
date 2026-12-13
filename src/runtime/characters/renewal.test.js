@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHistoricalCharacterSystem } from './scenarioSeed.js';
-import { actionHooks, advanceCharacters, createCharacterSystem, getCharacterAge, normalizeCharacterSystem } from './index.js';
+import { advanceCharacters, createCharacterSystem, getCharacterAge, normalizeCharacterSystem } from './index.js';
 import { birthsClosed, COURT_BIRTH_CAP, courtAdults, courtRenewalStep, ensureLineageState, lineageRandom } from './renewal.js';
 import { SKILL_LABELS } from './content.js';
 import { addGameMonths } from '../gameDates.js';
+import { activeRepresentative } from './representation.js';
 
 const plain = value => JSON.parse(JSON.stringify(value));
 const ok = result => { assert.equal(result.ok, true, result.error); return result.state; };
@@ -72,7 +73,7 @@ test('ensure is idempotent and lineageRandom touches only its own stream', () =>
 const streamWith = accept => { for (let n = 1; ; n++) if (accept(lineageRandom({ lineageRngState: n }))) return n; };
 const LOW = streamWith(value => value < 0.25), HIGH = streamWith(value => value >= 0.25);
 const afterDraws = (n, count) => { const s = { lineageRngState: n }; for (let i = 0; i < count; i++) lineageRandom(s); return s.lineageRngState; };
-const step = (state, stream = HIGH) => { const events = []; state.lineageRngState = stream; courtRenewalStep(state, events, actionHooks(state)); return events; };
+const step = (state, stream = HIGH) => { const events = []; state.lineageRngState = stream; courtRenewalStep(state, events); return events; };
 const probe = (state, id, overrides = {}) => { state.people[id] = { ...plain(state.people['leo-iii']), id, name: `Prov ${id}`, bornAt: '0750-01-01', spouseId: null, ...overrides }; return state.people[id]; };
 const streams = s => [s.rngState, s.actionRngState, s.plotRngState, s.healthRngState, s.storyDirector.rngState, s.eventChains.rngState];
 const NEWCOMER_NOTE = 'Spelet skapade personen när hovet behövde fler vuxna.';
@@ -169,7 +170,7 @@ test('an ended campaign gains nobody', () => {
 });
 test('a Hadara state gains nobody', () => {
   const state = createCharacterSystem({ seed: 321 }), before = JSON.stringify(state), events = [];
-  courtRenewalStep(state, events, actionHooks(state));
+  courtRenewalStep(state, events);
   assert.equal(JSON.stringify(state), before);
   assert.equal(events.length, 0);
 });
@@ -227,7 +228,7 @@ test('rulers and priests gain no generated spouse and spend no draw', () => {
   for (const [officeId, personId] of [['ruler', 'generated-courtier-1'], ['priest', 'generated-courtier-3']]) {
     const state = papal({ mode: 'family', familyId: 'leo-household' }); crowd(state, 2);
     state.offices[officeId].holderId = personId; state.people[personId].bornAt = '0775-01-01';
-    assert.equal(actionHooks(state).activeRepresentative().id, 'leo-iii');
+    assert.equal(activeRepresentative(state).id, 'leo-iii');
     step(state, LOW);
     assert.equal(state.people[personId].spouseId, null, officeId);
     assert.equal(state.lineageRngState, LOW, officeId);
@@ -260,7 +261,7 @@ test('the ceiling of twelve court adults stops the walk', () => {
 test('the active representative of a family campaign gains no generated spouse', () => {
   const state = papal({ mode: 'family', familyId: 'generated-house-1' }); crowd(state, 2);
   state.people['generated-courtier-1'].bornAt = '0775-01-01';
-  assert.equal(actionHooks(state).activeRepresentative().id, 'generated-courtier-1');
+  assert.equal(activeRepresentative(state).id, 'generated-courtier-1');
   step(state, LOW);
   assert.equal(state.people['generated-courtier-1'].spouseId, null);
   assert.equal(state.lineageRngState, LOW);

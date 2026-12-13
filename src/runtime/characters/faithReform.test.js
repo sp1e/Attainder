@@ -3,11 +3,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHistoricalCharacterSystem } from './scenarioSeed.js';
-import { actionHooks, executeCharacterCommand, getAvailableCharacterActions, getCharacterPresentation, normalizeCharacterSystem } from './index.js';
+import { executeCharacterCommand, getAvailableCharacterActions, getCharacterPresentation, normalizeCharacterSystem } from './index.js';
 import { FAITH_MODES, FAITH_REFORM } from './faithReform.js';
 import { regencyVetoForRecord } from './governance.js';
 import { hashRoll } from './duels.js';
 import { addGameMonths } from '../gameDates.js';
+import { getPersonalOpinion, opinionCause } from './ledger.js';
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const DATA = JSON.parse(readFileSync(new URL('../../../server/seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
@@ -27,7 +28,7 @@ function court() {
   return state;
 }
 const chance = (state, family, mode) => {
-  const opinion = actionHooks(state).getPersonalOpinion(family.headId, 'karl');
+  const opinion = getPersonalOpinion(state, family.headId, 'karl');
   return Math.min(0.95, Math.max(0.05, FAITH_MODES[mode].follow + (opinion >= 20 ? 0.2 : opinion < 0 ? -0.2 : 0)));
 };
 
@@ -63,8 +64,8 @@ test('a reform costs 60 silver and an order, converts the ruler\'s house, and sp
 test('a new faith takes the ruler\'s given name, follows less often, and costs more legitimacy', () => {
   let state = court();
   const [liked, disliked] = others(state);
-  actionHooks(state).opinionCause(liked.headId, 'karl', 30, 'Test', 'test-liked', 10);
-  actionHooks(state).opinionCause(disliked.headId, 'karl', -10, 'Test', 'test-disliked', 10);
+  opinionCause(state, liked.headId, 'karl', 30, 'Test', 'test-liked', 10);
+  opinionCause(state, disliked.headId, 'karl', -10, 'Test', 'test-disliked', 10);
   assert.equal(chance(state, liked, 'found'), 0.45);
   assert.equal(chance(state, disliked, 'found'), 0.05);
   const heads = Object.fromEntries(others(state).map((family) => [family.id, chance(state, family, 'found')]));

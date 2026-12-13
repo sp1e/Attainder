@@ -42,19 +42,19 @@ test('a hidden, dead, young or commoner-sired child makes no claim', () => {
 });
 
 test('the yearly step gives the grudge once per ruler', () => {
-  const { state, secret, hooks } = court();
+  const { state, secret } = court();
   const rulerId = state.offices.ruler.holderId;
-  bastardClaimStep(state, hooks);
-  bastardClaimStep(state, hooks);
+  bastardClaimStep(state);
+  bastardClaimStep(state);
   const [cause, ...rest] = causesOf(state, CHILD, rulerId);
   assert.equal(rest.length, 0);
   assert.equal(cause.amount, BASTARD_CLAIM_GRUDGE);
   assert.equal(cause.causeId, `claim:${secret.id}:${rulerId}`);
   state.offices.ruler.holderId = SIRE;
-  bastardClaimStep(state, actionHooks(state));
+  bastardClaimStep(state);
   assert.equal(causesOf(state, CHILD, SIRE).length, 0, 'no grudge against the own father');
   state.offices.ruler.holderId = COMMONER;
-  bastardClaimStep(state, actionHooks(state));
+  bastardClaimStep(state);
   assert.equal(causesOf(state, CHILD, COMMONER).length, 1);
 });
 
@@ -62,7 +62,7 @@ test('the sitting ruler\'s own exposed child claims and bears the father no grud
   const { state, hooks } = court({ sire: RULER });
   assert.equal(state.offices.ruler.holderId, RULER);
   assert.equal(claimant(state, hooks), CHILD);
-  bastardClaimStep(state, hooks);
+  bastardClaimStep(state);
   assert.equal(causesOf(state, CHILD, RULER).length, 0);
 });
 

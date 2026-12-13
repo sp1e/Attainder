@@ -7,6 +7,7 @@ import { actionHooks, createCharacterSystem, estimateConversation, executeCharac
 import { actionRandom } from './extensions.js';
 import { imprisonPerson } from './prisoners.js';
 import { createSecret, exposeSecret, grantHook } from './secrets.js';
+import { opinionCause, remember } from './ledger.js';
 
 const REP = 'person-0-0';
 const SERA = 'person-0-2';
@@ -41,7 +42,7 @@ function plain(overrides = {}) {
   Object.assign(state.people[NAMAR], { traits: [], loyalty: 50, ...overrides });
   return state;
 }
-const setOpinion = (state, fromId, toId, amount) => actionHooks(state).opinionCause(fromId, toId, amount, 'Prov', `test-${++counter}`, 10);
+const setOpinion = (state, fromId, toId, amount) => opinionCause(state, fromId, toId, amount, 'Prov', `test-${++counter}`, 10);
 const estimate = (state, request) => { const result = estimateConversation(state, request); assert.equal(result.ok, true, result.reason); return result; };
 const row = (result, label) => result.modifiers.find((item) => item.label === label);
 const rowSum = (result) => result.modifiers.reduce((total, item) => total + item.value, 0);
@@ -146,11 +147,10 @@ test('an argument that refers to nothing earns nothing', () => {
 
 test('a memory counts only when both people took part and both know it', () => {
   const state = plain();
-  const hooks = actionHooks(state);
-  const shared = hooks.memory('marriage', 'Ett bröllop', [REP, NAMAR], { knownBy: [REP, NAMAR] });
-  const secret = hooks.memory('plot', 'En hemlig plan', [REP, NAMAR], { knownBy: [REP] });
-  const other = hooks.memory('marriage', 'Ett annat bröllop', [REP, BAREK], { knownBy: [REP, BAREK] });
-  const open = hooks.memory('feast', 'Ett gästabud', [REP, NAMAR]);
+  const shared = remember(state, 'marriage', 'Ett bröllop', [REP, NAMAR], { knownBy: [REP, NAMAR] });
+  const secret = remember(state, 'plot', 'En hemlig plan', [REP, NAMAR], { knownBy: [REP] });
+  const other = remember(state, 'marriage', 'Ett annat bröllop', [REP, BAREK], { knownBy: [REP, BAREK] });
+  const open = remember(state, 'feast', 'Ett gästabud', [REP, NAMAR]);
   const score = (refId) => estimate(state, ask({ arguments: [{ kind: 'shared_memory', refId }], argumentScore: 7 }));
   assert.equal(score(shared.id).value, 45 + 7);
   assert.deepEqual(score(shared.id).groundedArguments, [{ kind: 'shared_memory', refId: shared.id }]);
@@ -430,7 +430,7 @@ test('equal secrets are ordered by id, whatever the order of the list', () => {
 
 test('a revealed secret opens the memory it came from to the representative', () => {
   const state = withAction(plain(), ACCEPT);
-  const cause = actionHooks(state).memory('plot', 'En hemlig plan', [NAMAR, BAREK], { knownBy: [NAMAR] });
+  const cause = remember(state, 'plot', 'En hemlig plan', [NAMAR, BAREK], { knownBy: [NAMAR] });
   createSecret(state, { type: 'plot', subjectId: BAREK, holderIds: [NAMAR], evidence: 'weak', causeId: cause.id });
   const done = ok(converse(state, ask({ kind: 'reveal_secret' })));
   assert.deepEqual(done.memories.find((item) => item.id === cause.id).knownBy, [NAMAR, REP]);
@@ -615,12 +615,11 @@ test('the chronicle reads naturally and an empty reveal says so', () => {
 
 test('the brief holds the memories the representative can see and only the secrets both hold', () => {
   const state = base();
-  const hooks = actionHooks(state);
   // The yearly decision of an office holder outside the family: a private memory with the ruler as participant, and a plot secret only he holds.
-  const plot = hooks.memory('plot', 'Barek Eshmun bygger en hemlig opposition', [BAREK, REP], { knownBy: [BAREK] });
+  const plot = remember(state, 'plot', 'Barek Eshmun bygger en hemlig opposition', [BAREK, REP], { knownBy: [BAREK] });
   const plotSecret = createSecret(state, { type: 'plot', subjectId: BAREK, holderIds: [BAREK], causeId: plot.id });
-  const shared = hooks.memory('talk', 'Ett samtal i rådet', [BAREK, REP], { knownBy: [BAREK, REP] });
-  const seen = hooks.memory('talk', 'En offentlig strid', [BAREK, NAMAR], { knownBy: 'public' });
+  const shared = remember(state, 'talk', 'Ett samtal i rådet', [BAREK, REP], { knownBy: [BAREK, REP] });
+  const seen = remember(state, 'talk', 'En offentlig strid', [BAREK, NAMAR], { knownBy: 'public' });
   createSecret(state, { type: 'heresy', subjectId: SERA, holderIds: [BAREK, REP] });
   const brief = getConversationBrief(state, BAREK);
   const ids = brief.memories.map((memory) => memory.id);

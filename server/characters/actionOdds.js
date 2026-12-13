@@ -115,7 +115,7 @@ function targetRefusal(state, entry, actor, target, ctx) {
   if (entry.id === 'imprison' && isImprisoned(state, target.id)) return REASONS.imprisoned;
   // The engine never imprisons the ruler or the person the player acts through (imprisonRefusal), so the player is not asked to pay for an order that cannot land.
   if (entry.id === 'imprison') {
-    const refusal = imprisonRefusal(target.id, { ruler: () => personOf(state, state.offices?.ruler?.holderId), activeRepresentative: () => personOf(state, ctx.activeRepresentativeId), householdRepresentative: () => personOf(state, ctx.representativeId) });
+    const refusal = imprisonRefusal(state, target.id, { ruler: personOf(state, state.offices?.ruler?.holderId), active: personOf(state, ctx.activeRepresentativeId), household: personOf(state, ctx.representativeId) });
     if (refusal) return refusal;
   }
   return entry.targetFamily === 'other' && target.familyId === actor.familyId ? REASONS.targetFamily : '';

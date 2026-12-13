@@ -9,6 +9,7 @@ import { actionHooks, advanceCharacters, createCharacterSystem, estimateCharacte
 import { actionRandom, plotRandom } from './extensions.js';
 import { imprisonPerson } from './prisoners.js';
 import { RUMOR_TOPICS, createRumor, hearScheme, presentRumors, validateRumors } from './rumors.js';
+import { activeRepresentative } from './representation.js';
 
 const REP = 'person-0-0';
 const SERA = 'person-0-2';
@@ -66,7 +67,7 @@ function watched(intrigue = 18, overrides = {}) {
   const scheme = plant(state, overrides);
   return { state, scheme };
 }
-const hear = (state, scheme) => hearScheme(state, scheme, actionHooks(state));
+const hear = (state, scheme) => hearScheme(state, scheme);
 // Chance to hear and accuracy for a listener of this intrigue (Task 6 brief).
 const hearChance = (intrigue) => Math.max(5, Math.min(50, 5 + intrigue * 2));
 const accuracyOf = (intrigue) => Math.max(40, Math.min(95, 40 + intrigue * 3));
@@ -173,7 +174,8 @@ test('an imprisoned spymaster is replaced by the representative, and with no lis
   assert.ok(rumor);
   const rep = withPlot(state, seed);
   rep.people[REP].diedAt = rep.date;
-  assert.equal(hearScheme(rep, scheme, { ...actionHooks(rep), activeRepresentative: () => null }), null);
+  assert.equal(activeRepresentative(rep), null);
+  assert.equal(hearScheme(rep, scheme), null);
   assert.equal(rep.plotRngState, seed, 'no listener, no draw');
 });
 

@@ -7,6 +7,7 @@ import { actionHooks, normalizeCharacterSystem } from './index.js';
 import { PARTITION_GRUDGE, PARTITION_HEIRS, PARTITION_LABEL, PARTITION_YEARS, partitionInheritance } from './partition.js';
 import { ensurePortraitIdentity } from './portraitState.js';
 import { addGameMonths } from '../gameDates.js';
+import { householdRepresentative, rulerOf } from './representation.js';
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const DATA = JSON.parse(readFileSync(new URL('../../../server/seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
@@ -28,7 +29,7 @@ const grudge = (state, fromId, toId) => state.relations[`${fromId}:${toId}`]?.ca
 
 test('the eldest child takes the throne and the next three adult children found houses with an equal share', () => {
   const state = court(), before = Object.keys(state.families).length, events = killKarl(state);
-  assert.equal(actionHooks(state).ruler().id, HEIR);
+  assert.equal(rulerOf(state).id, HEIR);
   assert.equal(PARTITION_HEIRS, 3);
   assert.equal(Object.keys(state.families).length, before + 3);
   for (const id of [PIPPIN, LUDVIG, ROTRUD]) {
@@ -64,7 +65,7 @@ test('every pair among the heir and the founders resents each other for twenty y
 
 test('under primogeniture the house stays whole', () => {
   const state = court('primogeniture'), before = Object.keys(state.families).length, events = killKarl(state);
-  assert.equal(actionHooks(state).ruler().id, HEIR);
+  assert.equal(rulerOf(state).id, HEIR);
   assert.equal(Object.keys(state.families).length, before);
   assert.equal(events.filter((e) => e.type === 'partition').length, 0);
   assert.equal(state.people[PIPPIN].familyId, HOUSE);
@@ -73,7 +74,8 @@ test('under primogeniture the house stays whole', () => {
 test('a ruler who is not the dead ruler\'s child divides nothing', () => {
   const state = court(), karl = state.people.karl, before = Object.keys(state.families).length;
   karl.diedAt = state.date;
-  partitionInheritance(state, karl, [], { ...actionHooks(state), ruler: () => state.people['generated-courtier-1'] });
+  state.offices.ruler.holderId = 'generated-courtier-1';
+  partitionInheritance(state, karl, []);
   assert.equal(Object.keys(state.families).length, before);
   assert.equal(state.people[PIPPIN].familyId, HOUSE);
 });
@@ -106,9 +108,13 @@ test('a house with eight estates gives two to each founder and keeps two; two si
 test('a representative who is a founder\'s child stays in the house', () => {
   const state = court();
   add(state, 'bernhard', { name: 'Bernhard', bornAt: addGameMonths(state.people[PIPPIN].bornAt, 240), legalParentIds: [PIPPIN], biologicalParentIds: [PIPPIN], familyId: HOUSE });
-  const hooks = { ...actionHooks(state), householdRepresentative: () => state.people.bernhard };
+  // Twenty years on, Pippin's son Bernhard heads the house and acts for it when Karl dies and Karl the Younger takes the crown.
+  state.date = addGameMonths(state.people.bernhard.bornAt, 240);
+  state.families[HOUSE].headId = 'bernhard';
   state.people.karl.diedAt = state.date;
-  partitionInheritance(state, state.people.karl, [], { ...hooks, ruler: () => state.people[HEIR] });
+  state.offices.ruler.holderId = HEIR;
+  assert.equal(householdRepresentative(state)?.id, 'bernhard');
+  partitionInheritance(state, state.people.karl, []);
   assert.notEqual(state.people[PIPPIN].familyId, HOUSE);
   assert.equal(state.people.bernhard.familyId, HOUSE);
 });

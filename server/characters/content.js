@@ -96,5 +96,7 @@ export const SUCCESSION_LAW_RULES_SV = Object.freeze({ primogeniture: 'Äldsta e
 // Kinds of historical polity; a non-state polity can stand on the map but is never playable.
 export const POLITY_KINDS = Object.freeze(['state', 'city-state', 'confederation', 'chiefdom', 'non-state']);
 export const POLITY_KIND_LABELS_SV = Object.freeze({ state: 'stat', 'city-state': 'stadsstat', confederation: 'förbund', chiefdom: 'hövdingadöme', 'non-state': 'statslöst samhälle' });
+// The opinion rows a pair holds before any cause: toward oneself, and within one house (ledger.js opinionReasons).
+export const OPINION_BASE_LABELS_SV = Object.freeze({ self: 'Egen person', sharedFamily: 'Gemensam familj' });
 export const SKILL_LABELS = { command: 'Befäl', stewardship: 'Förvaltning', diplomacy: 'Diplomati', learning: 'Lärdom', intrigue: 'Intrig', prowess: 'Kampförmåga' };
 export const NAME_POOL = ['Adara', 'Belen', 'Ciran', 'Dema', 'Eris', 'Fara', 'Galen', 'Hessa', 'Ilan', 'Jara', 'Keris', 'Luma', 'Meran', 'Nara', 'Orin', 'Pella', 'Ramin', 'Sela', 'Tiran', 'Vera'];

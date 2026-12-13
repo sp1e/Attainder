@@ -16,7 +16,7 @@ const run = (state, type, payload = {}, origin) => executeCharacterCommand(state
 const ok = (result) => { assert.equal(result.ok, true, result.error); return result.state; };
 // A campaign `months` into the first reign. Only the date moves, so nothing but the step under test can write.
 const seasoned = (months, options) => { const state = base(options); state.date = addGameMonths(state.date, months); state.nextAnnualDate = addGameMonths(state.date, 12); return state; };
-const step = (state, events = []) => { nicknameStep(state, events, actionHooks(state)); return events; };
+const step = (state, events = []) => { nicknameStep(state, events); return events; };
 const earned = (state) => state.nicknames[0]?.nicknameId ?? null;
 const view = (state, id) => getCharacterPresentation(state).people.find((person) => person.id === id);
 

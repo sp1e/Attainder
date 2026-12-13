@@ -34,13 +34,13 @@ function court() {
 function echoed(fields = {}) {
   const state = court();
   decided(state, fields);
-  echoStep(state, [], actionHooks(state));
+  echoStep(state, []);
   return { state, story: echoes(state)[0] };
 }
 
 test('a kind decision from ten years ago comes back once, with the witness, and draws nothing', () => {
   const state = court(), memoryId = decided(state), before = streams(state), events = [];
-  echoStep(state, events, actionHooks(state));
+  echoStep(state, events);
   const [story, ...rest] = echoes(state);
   assert.equal(rest.length, 0);
   assert.deepEqual({ id: story.id, tone: story.tone, carrier: story.carrierId, actor: story.actorId, cause: story.causeId, due: story.dueAt },
@@ -48,14 +48,14 @@ test('a kind decision from ten years ago comes back once, with the witness, and 
   assert.equal(story.title, `${state.people[OUTSIDER].name} minns ett beslut från 790`);
   assert.match(story.description, /^För tio år sedan beslutade Karl \(Karl den store\): ”Templets bön: Skänk silver”\./);
   assert.equal(events.filter((event) => event.type === 'decision_echo').length, 1);
-  echoStep(state, [], actionHooks(state));
+  echoStep(state, []);
   assert.equal(echoes(state).length, 1, 'one open echo at a time');
   assert.deepEqual(streams(state), before);
   normalizeCharacterSystem(plain(state));
 });
 
 test('no echo in Hadara, outside the eleventh year, below the threshold, or for another house\'s decision', () => {
-  const none = (fields, edit = () => {}) => { const state = court(); edit(state); decided(state, fields); echoStep(state, [], actionHooks(state)); return echoes(state).length; };
+  const none = (fields, edit = () => {}) => { const state = court(); edit(state); decided(state, fields); echoStep(state, []); return echoes(state).length; };
   assert.equal(none({}, (state) => { delete state.historicalOrigin; }), 0);
   assert.equal(none({ months: 119 }), 0);
   assert.equal(none({ months: 132 }), 0);
@@ -66,7 +66,7 @@ test('no echo in Hadara, outside the eleventh year, below the threshold, or for 
   assert.equal(none({ decider: 'generated-courtier-2' }), 0);
   const crowned = court();
   decided(crowned, { witness: RULER, decider: HEIR });
-  echoStep(crowned, [], actionHooks(crowned));
+  echoStep(crowned, []);
   const carrier = crowned.people[echoes(crowned)[0].carrierId];
   assert.ok(carrier.legalParentIds.includes(RULER) && ![RULER, HEIR].includes(carrier.id), 'a child other than the decider carries what the ruler remembers');
 });
@@ -76,7 +76,7 @@ test('a dead witness passes the memory to the eldest free adult legal child', ()
   decided(state);
   actionHooks(state).kill([OUTSIDER], [], 'Prov');
   for (const id of ['generated-courtier-3', 'generated-courtier-2']) state.people[id].legalParentIds = [OUTSIDER];
-  echoStep(state, [], actionHooks(state));
+  echoStep(state, []);
   const [story] = echoes(state), witness = state.people[OUTSIDER].name, child = state.people['generated-courtier-2'].name;
   assert.equal(story.carrierId, 'generated-courtier-2');
   assert.ok(story.description.includes(`${witness} är död, men ${child} bär minnet vidare.`));
@@ -87,13 +87,13 @@ test('a stronger cause whose witness cannot carry it gives way to the next, and 
   const state = court(), memoryId = decided(state, { amount: 6 });
   state.relations['generated-courtier-3:karl'] = { fromId: 'generated-courtier-3', toId: RULER, bonds: [], causes: [{ id: 'opinion-fixture-dead', amount: 20, label: 'Prov', causeId: memoryId, startAt: state.date, expiresAt: null }] };
   actionHooks(state).kill(['generated-courtier-3'], [], 'Prov');
-  echoStep(state, [], actionHooks(state));
+  echoStep(state, []);
   assert.deepEqual(echoes(state).map((story) => story.carrierId), [OUTSIDER]);
   const shielded = court();
   decided(shielded);
   actionHooks(shielded).kill([OUTSIDER], [], 'Prov');
   for (const id of [RULER, 'generated-courtier-2']) shielded.people[id].legalParentIds = [OUTSIDER];
-  echoStep(shielded, [], actionHooks(shielded));
+  echoStep(shielded, []);
   assert.deepEqual(echoes(shielded).map((story) => story.carrierId), ['generated-courtier-2']);
 });
 
@@ -101,17 +101,17 @@ test('the strongest decision wins, and the court waits three years after an echo
   const state = court();
   decided(state, { amount: 6 });
   const strong = decided(state, { witness: HEIR, amount: -12, months: 125 });
-  echoStep(state, [], actionHooks(state));
+  echoStep(state, []);
   assert.deepEqual(echoes(state).map((story) => [story.causeId, story.tone]), [[strong, 'harsh']]);
   const after = resolve(state, echoes(state)[0].id, 'stand');
-  const later = (months) => { const copy = plain(after); copy.date = addGameMonths(after.date, months); decided(copy); echoStep(copy, [], actionHooks(copy)); return echoes(copy).length; };
+  const later = (months) => { const copy = plain(after); copy.date = addGameMonths(after.date, months); decided(copy); echoStep(copy, []); return echoes(copy).length; };
   assert.equal(later(35), 1);
   assert.equal(later(36), 2);
 });
 
 test('a kind echo is welcomed or cashed in, and an unanswered one is welcomed', () => {
   const { state, story } = echoed();
-  assert.deepEqual(echoChoices(state, story, actionHooks(state)).map((choice) => choice.id), ['embrace', 'ask']);
+  assert.deepEqual(echoChoices(state, story).map((choice) => choice.id), ['embrace', 'ask']);
   const influence = state.families[HOUSE].influence;
   const asked = resolve(state, story.id, 'ask');
   assert.equal(asked.families[HOUSE].influence, influence + 8);
@@ -124,9 +124,9 @@ test('a kind echo is welcomed or cashed in, and an unanswered one is welcomed', 
 
 test('a harsh echo can be paid off, apologised for or left standing, which is also its default', () => {
   const { state, story } = echoed({ amount: -10 });
-  assert.deepEqual(echoChoices(state, story, actionHooks(state)).map((choice) => choice.id), ['amends', 'apologize', 'stand']);
+  assert.deepEqual(echoChoices(state, story).map((choice) => choice.id), ['amends', 'apologize', 'stand']);
   state.families[HOUSE].treasury = ECHO_AMENDS_SILVER - 1;
-  assert.equal(echoChoices(state, story, actionHooks(state))[0].disabledReason, `Det behövs ${ECHO_AMENDS_SILVER} silver ur familjens kassa.`);
+  assert.equal(echoChoices(state, story)[0].disabledReason, `Det behövs ${ECHO_AMENDS_SILVER} silver ur familjens kassa.`);
   state.families[HOUSE].treasury = 100;
   const paid = resolve(state, story.id, 'amends');
   assert.equal(paid.families[HOUSE].treasury, 100 - ECHO_AMENDS_SILVER);

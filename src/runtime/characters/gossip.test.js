@@ -29,7 +29,7 @@ function calm(state) {
   for (const a of people) for (const b of people) if (a.id !== b.id && a.familyId !== b.familyId) opinionOf(state, a.id, b.id, 60);
   return state;
 }
-const gossip = (state) => courtGossip(state, actionHooks(state));
+const gossip = (state) => courtGossip(state);
 // The world's own secrets may be whispered on the same date; these tests look at slander only.
 const slanders = (state) => gossip(state).filter((rumor) => rumor.sourceKind === 'slander');
 // The first month from the start whose roll for `key(date)` passes (below) or fails (at or above) the chance.

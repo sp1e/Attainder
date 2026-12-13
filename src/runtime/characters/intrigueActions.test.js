@@ -8,6 +8,8 @@ import { crimeOfSecret } from './crimes.js';
 import { actionHooks, advanceCharacters, createCharacterSystem, estimateCharacterAction, executeCharacterCommand, getCatalogActions, getPersonalOpinion, normalizeCharacterSystem } from './index.js';
 import { actionRandom } from './extensions.js';
 import { HOOK_RESERVED, addSecretHolders, createSecret, grantHook, useHook } from './secrets.js';
+import { npcActionContext } from './actionContext.js';
+import { remember } from './ledger.js';
 
 const REP = 'person-0-0';
 const SERA = 'person-0-2';
@@ -224,7 +226,7 @@ test('a grip adds 20 to a poisoning, and the rows for evidence, rulers, bodyguar
   assert.equal(row(weakOdds.success.modifiers, 'Bevis: svagt').value, 10);
   assert.equal(strongOdds.success.value - weakOdds.success.value, 15);
 
-  const npc = (actorId, targetId) => estimateAction(state, intent('poison', actorId, targetId), actionHooks(state).npcEstimateContext(actorId));
+  const npc = (actorId, targetId) => estimateAction(state, intent('poison', actorId, targetId), npcActionContext(state, actorId));
   const ruler = npc(DARA, REP);
   assert.equal(ruler.ok, true, ruler.reason);
   assert.equal(row(ruler.success.modifiers, 'Målet är härskare').value, -15);
@@ -476,7 +478,7 @@ test('investigate reveals an existing affair and returns no secret when there is
 test('reveal takes the strongest unexposed secret the actor lacks and skips exposed ones and ones the actor knows', () => {
   const state = base();
   const hooks = actionHooks(state);
-  const anchor = hooks.memory('action', 'Provminne', [REP, BAREK], { knownBy: [REP] });
+  const anchor = remember(state, 'action', 'Provminne', [REP, BAREK], { knownBy: [REP] });
   const resolution = { actorId: REP, targetIds: [BAREK], memoryId: anchor.id, tier: 'clean_success' };
   const entry = { label: 'Prov', tiers: { clean_success: { effects: [reveal('actor')] } } };
   AFFAIR(state).evidence = 'weak';

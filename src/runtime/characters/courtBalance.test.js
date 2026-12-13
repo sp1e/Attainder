@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { addGameMonths, compareGameDates } from '../gameDates.js';
-import { actionHooks, advanceCharacters, createCharacterSystem, executeCharacterCommand, getCharacterPresentation, normalizeCharacterSystem } from './index.js';
+import { advanceCharacters, createCharacterSystem, executeCharacterCommand, getCharacterPresentation, normalizeCharacterSystem } from './index.js';
+import { isAdultCharacter } from './characterCapacity.js';
 import { chancellorYield, readerIntrigue, serviceOf } from './council.js';
 import { dreadOf } from './dread.js';
 import { spymasterOf } from './extensions.js';
@@ -10,6 +11,7 @@ import { isImprisoned } from './prisoners.js';
 import { MAX_ACTIVE_GOALS } from './reign.js';
 import { COURT_BIRTH_CAP, courtAdults } from './renewal.js';
 import { createHistoricalCharacterSystem } from './scenarioSeed.js';
+import { activeRepresentative, controlledFamily, rulerOf } from './representation.js';
 
 // One playthrough of ten years on Normal sees each court system at least once. playYear is a scripted player: it never looks at a seed and never adapts to a result.
 // A step the script cannot take, for want of a target or an order, is simply left out that year. A reign can end on the way, so each step reads the current ruler and family.
@@ -34,13 +36,13 @@ function order(turn, step, type, payload) {
   if (result.ok) turn.state = result.state;
 }
 
-const livingAdults = (state, hooks) => Object.values(state.people).filter((person) => !person.diedAt && hooks.adult(person));
+const livingAdults = (state) => Object.values(state.people).filter((person) => !person.diedAt && isAdultCharacter(person, state.date));
 
 function fillSpymaster(turn) {
-  const { state } = turn, hooks = actionHooks(state);
+  const { state } = turn;
   if (spymasterOf(state)) return;
-  const familyId = hooks.controlledFamily()?.id, rulerId = hooks.ruler()?.id;
-  const [person] = livingAdults(state, hooks).filter((item) => item.familyId === familyId && item.id !== rulerId).sort(byIntrigue);
+  const familyId = controlledFamily(state)?.id, rulerId = rulerOf(state)?.id;
+  const [person] = livingAdults(state).filter((item) => item.familyId === familyId && item.id !== rulerId).sort(byIntrigue);
   if (person) order(turn, 'spymaster', 'appoint', { officeId: 'spymaster', personId: person.id });
 }
 
@@ -57,9 +59,9 @@ function nextGoal(turn) {
 }
 
 function rumor(turn) {
-  const { state } = turn, hooks = actionHooks(state);
-  const actor = hooks.activeRepresentative(), familyId = hooks.controlledFamily()?.id;
-  const target = livingAdults(state, hooks).find((person) => person.familyId !== familyId);
+  const { state } = turn;
+  const actor = activeRepresentative(state), familyId = controlledFamily(state)?.id;
+  const target = livingAdults(state).find((person) => person.familyId !== familyId);
   if (actor && target && state.actionPoints > 0) order(turn, 'rumor', 'attempt_action', { actionId: 'spread_rumor', actorId: actor.id, targetIds: [target.id], means: { topic: 'plot' } });
 }
 
@@ -68,8 +70,8 @@ const namarPrisoners = (state, status) => state.prisoners.filter((prisoner) => p
 // An arrest can fail, so the script tries again each year until a Namar is held. It executes that one and leaves the family alone.
 function jailAndExecute(turn) {
   if (namarPrisoners(turn.state, 'executed').length) return;
-  const hooks = actionHooks(turn.state), actor = hooks.activeRepresentative();
-  const target = livingAdults(turn.state, hooks).find((person) => person.familyId === NAMARS && !isImprisoned(turn.state, person.id));
+  const actor = activeRepresentative(turn.state);
+  const target = livingAdults(turn.state).find((person) => person.familyId === NAMARS && !isImprisoned(turn.state, person.id));
   if (!namarPrisoners(turn.state, 'held').length && actor && target) order(turn, 'imprison', 'attempt_action', { actionId: 'imprison', actorId: actor.id, targetIds: [target.id], means: {} });
   const [prisoner] = namarPrisoners(turn.state, 'held');
   if (prisoner) order(turn, 'execute', 'execute_prisoner', { prisonerId: prisoner.id });
@@ -115,26 +117,25 @@ const SYSTEMS = Object.freeze({
   nickname: (state) => state.nicknames.length > 0,
   'reign goal': (state) => state.log.some((item) => item.title.startsWith('Regeringsmålet uppnått')),
   breakdown: (state) => state.stories.some((story) => story.type === 'stress_breakdown'),
-  dread: (state, hooks) => dreadOf(state, hooks) >= DREAD_SEEN,
+  dread: (state) => dreadOf(state) >= DREAD_SEEN,
   'granted demand': (state) => state.familyDemands.some((demand) => demand.status === 'granted'),
   faction: (state) => state.factions.some((faction) => faction.knownMemberIds.length > 0 || faction.ultimatumAt !== null),
-  spymaster: (state, hooks) => serviceOf(state, 'spymaster', hooks) !== null,
-  chancellor: (state, hooks) => chancellorYield(state, hooks) !== 0,
+  spymaster: (state) => serviceOf(state, 'spymaster') !== null,
+  chancellor: (state) => chancellorYield(state) !== 0,
 });
 
 function campaign(seed, { monthly = false, spymasterLoyalty = null } = {}) {
   let state = createCharacterSystem({ seed });
   const seen = new Set(), intrigue = [];
   const look = () => {
-    const hooks = actionHooks(state);
-    for (const [name, fires] of Object.entries(SYSTEMS)) if (fires(state, hooks)) seen.add(name);
+    for (const [name, fires] of Object.entries(SYSTEMS)) if (fires(state)) seen.add(name);
     if (state.stories.some((story) => story.type === 'faction_ultimatum')) seen.add('ultimatum');
   };
   for (let year = 1; year <= YEARS && !state.status.ended; year++) {
     state = playYear(state, year);
     if (spymasterLoyalty !== null && spymasterOf(state)) state.people[spymasterOf(state).id].loyalty = spymasterLoyalty;
     look();
-    intrigue.push(readerIntrigue(state, actionHooks(state)));
+    intrigue.push(readerIntrigue(state));
     state = advanceYear(state, year, monthly);
     look();
   }

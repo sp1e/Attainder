@@ -1,9 +1,10 @@
 // A disloyal councillor flatters the odds the player sees. Spec: docs/superpowers/specs/2026-11-08-flattering-advisor-design.md.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { actionHooks, createCharacterSystem, estimateCharacterAction, executeCharacterCommand, getCharacterPresentation } from './index.js';
+import { createCharacterSystem, estimateCharacterAction, executeCharacterCommand, getCharacterPresentation } from './index.js';
 import { bandFor, flatteredBand } from './actionOdds.js';
 import { advisorFor, flatteryRevealed } from './council.js';
+import { getPersonalOpinion, opinionCause } from './ledger.js';
 
 const REP = 'person-0-0';
 const TARGET = 'person-1-0';
@@ -15,8 +16,7 @@ let counter = 0;
 const sway = (extra = {}) => ({ actionId: 'sway', actorId: REP, targetIds: [TARGET], ...extra });
 const run = (state, payload) => executeCharacterCommand(state, { id: `advice-${++counter}`, expectedRevision: state.revision, type: 'attempt_action', payload });
 const setRulerOpinion = (state, id, target) => {
-  const hooks = actionHooks(state);
-  hooks.opinionCause(id, REP, target - hooks.getPersonalOpinion(id, REP), 'Prov', `advice-${++counter}`, 10);
+  opinionCause(state, id, REP, target - getPersonalOpinion(state, id, REP), 'Prov', `advice-${++counter}`, 10);
 };
 // Seats a person with no traits and opinion 0 of the ruler, so service equals loyalty.
 function seat(state, officeId, id, { loyalty, intrigue = null }) {
@@ -43,12 +43,11 @@ test('a band moves one step up and stops at the top band', () => {
 
 test('the advisor is the councillor of the action skill, and service below 30 flatters', () => {
   const state = scene();
-  const hooks = actionHooks(state);
-  assert.deepEqual(advisorFor(state, 'diplomacy', hooks), { personId: CHANCELLOR, name: state.people[CHANCELLOR].name, officeId: 'chancellor', officeName: 'Kansler', flatters: true });
-  assert.equal(advisorFor(state, 'stewardship', hooks), null);
-  assert.equal(advisorFor(state, 'intrigue', hooks), null, 'the spymaster seat is vacant');
+  assert.deepEqual(advisorFor(state, 'diplomacy'), { personId: CHANCELLOR, name: state.people[CHANCELLOR].name, officeId: 'chancellor', officeName: 'Kansler', flatters: true });
+  assert.equal(advisorFor(state, 'stewardship'), null);
+  assert.equal(advisorFor(state, 'intrigue'), null, 'the spymaster seat is vacant');
   seat(state, 'chancellor', CHANCELLOR, { loyalty: 30 });
-  assert.equal(advisorFor(state, 'diplomacy', actionHooks(state)).flatters, false);
+  assert.equal(advisorFor(state, 'diplomacy').flatters, false);
 });
 
 test('a flattering chancellor shows both bands one step up and keeps the true odds', () => {
@@ -114,7 +113,6 @@ test('without a skilled spymaster the card keeps the flattered bands', () => {
 
 test('a spymaster cannot reveal their own flattery', () => {
   const state = scene({ spymaster: { loyalty: 10, intrigue: 14 } });
-  const hooks = actionHooks(state);
-  assert.equal(flatteryRevealed(state, SERA, hooks), false);
-  assert.equal(flatteryRevealed(state, CHANCELLOR, hooks), true);
+  assert.equal(flatteryRevealed(state, SERA), false);
+  assert.equal(flatteryRevealed(state, CHANCELLOR), true);
 });

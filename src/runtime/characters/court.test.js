@@ -4,6 +4,7 @@ import { addGameMonths } from '../gameDates.js';
 import { actionHooks, advanceCharacters, createCharacterSystem, canCharacterDirectRealm, executeCharacterCommand, getCharacterPresentation, getCharacterWorldEffects, normalizeCharacterSystem } from './index.js';
 import { presentCouncil } from './council.js';
 import { courtAnnualStep, onAccession, presentCourt, validateCourt } from './court.js';
+import { canRule, royalDecisionReason } from './representation.js';
 
 const HEIR = 'person-0-2';
 const KELAN = 'person-1-2';
@@ -55,7 +56,7 @@ test('presentCourt draws nothing and spends nothing', () => {
     reign: { rulerId: 'person-0-0', rulerName: 'Arel av Hadara', startedAt: state.date, goals: [] },
     legitimacy: { value: 65, sources: [{ label: 'Tronföljd', value: 65 }] },
     prestige: 10,
-    council: presentCouncil(state, actionHooks(state)),
+    council: presentCouncil(state),
     dread: { value: 0, label: 'Ingen fruktar kronan' },
     demands: [],
     factions: [],
@@ -120,16 +121,16 @@ test('the calendar checks the goals, and a whole year and its months agree', () 
 
 test('the court hooks answer from the engine', () => {
   const state = base(), hooks = actionHooks(state), view = getCharacterPresentation(state);
-  assert.equal(hooks.canRule(), canCharacterDirectRealm(state));
-  assert.equal(hooks.canRule(), true);
+  assert.equal(canRule(state), canCharacterDirectRealm(state));
+  assert.equal(canRule(state), true);
   assert.equal(hooks.militaryReadiness(), getCharacterWorldEffects(state).militaryReadiness);
-  assert.equal(hooks.appointReason(), '');
+  assert.equal(royalDecisionReason(state, 'appoint'), '');
   assert.equal(hooks.rulerCandidates()[0].id, HEIR);
   assert.equal(Math.round(hooks.familySupport(state.families['family-namar'])), view.families.find((family) => family.id === 'family-namar').support);
-  assert.equal(actionHooks(base({ mode: 'family', familyId: 'family-namar' })).canRule(), false);
+  assert.equal(canRule(base({ mode: 'family', familyId: 'family-namar' })), false);
   // A realm with nobody who can act refuses the appointment with the engine's own sentence.
   const empty = base(); empty.realm.alive = false;
-  assert.match(actionHooks(empty).appointReason(), /^Riket saknar en behörig vuxen företrädare./);
+  assert.match(royalDecisionReason(empty, 'appoint'), /^Riket saknar en behörig vuxen företrädare./);
   hooks.assignOffice(state.offices.general, null, [], 'Ett prov');
   assert.equal(state.offices.general.holderId, null);
   assert.equal(state.offices.general.history.at(-1).reason, 'Ett prov');

@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHistoricalCharacterSystem } from './scenarioSeed.js';
-import { actionHooks, estimateEnvoyRequest, executeCharacterCommand, getEnvoyBrief, normalizeCharacterSystem } from './index.js';
+import { estimateEnvoyRequest, executeCharacterCommand, getEnvoyBrief, normalizeCharacterSystem } from './index.js';
 import { ENVOY, envoyTargets, memoryRef } from './envoys.js';
 import { foreignOpinion } from './foreignRealms.js';
 import { hashRoll } from './duels.js';
@@ -86,7 +86,7 @@ test('an accepted reconciliation pays the gift and leaves a memory of twenty yea
   const later = (months) => estimateEnvoyRequest({ ...after, date: addGameMonths(state.date, months) }, request);
   assert.match(later(11).reason, /nyss/);
   assert.equal(later(12).ok, true, 'a year later the realm receives envoys again');
-  assert.ok(!envoyTargets(after, actionHooks(after)).some((option) => option.value === CORDOBA));
+  assert.ok(!envoyTargets(after).some((option) => option.value === CORDOBA));
   normalizeCharacterSystem(plain(after));
 });
 

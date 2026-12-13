@@ -16,6 +16,7 @@ import { CALL_EXPIRY, allianceStep, callChoices, callClosedReason, resolveCall }
 import { claimStep } from './claims.js';
 import { tribeStep } from './tribes.js';
 import { HOLY_WAR_EXPIRY, holyWarChoices, holyWarClosedReason, holyWarStep, resolveHolyWar } from './holyWar.js';
+import { logEvent } from './ledger.js';
 
 // The court: one orchestrator for what happens around the throne. These entry points keep the systems of Phase 3 out of the long functions in index.js.
 // `hooks` are the engine's (actionHooks in index.js). actionResolution.js, npcPlots.js and schemes.js import each other in a cycle, so their exports are used only inside functions here.
@@ -41,25 +42,25 @@ export function courtAnnualStep(state, events, hooks) {
   // A breakdown's lost orders are the player's, so they fall due also after the realm has ended.
   lostOrdersStep(state);
   // The neighbors live on after the player's realm falls.
-  if (!state.realm.alive) { foreignRealmStep(state, events, hooks); return 0; }
-  loyaltyDriftStep(state, hooks);
-  const contribution = chancellorStep(state, hooks);
-  dreadYearStep(state, hooks);
+  if (!state.realm.alive) { foreignRealmStep(state, events); return 0; }
+  loyaltyDriftStep(state);
+  const contribution = chancellorStep(state);
+  dreadYearStep(state);
   goalStep(state, events, hooks);
   prestigeStep(state, wonderPrestigeFloor(state));
-  nicknameStep(state, events, hooks);
-  demandStep(state, events, hooks);
+  nicknameStep(state, events);
+  demandStep(state, events);
   factionStep(state, events, hooks);
-  stressPressureStep(state, hooks);
-  breakdownStep(state, events, hooks);
-  deathbedStep(state, events, hooks);
+  stressPressureStep(state);
+  breakdownStep(state, events);
+  deathbedStep(state, events);
   duelStep(state, events, hooks);
-  echoStep(state, events, hooks);
-  plagueStep(state, events, hooks);
-  foreignRealmStep(state, events, hooks);
-  allianceStep(state, events, hooks);
-  holyWarStep(state, events, hooks);
-  return contribution + claimStep(state, events, hooks) + tribeStep(state, events, hooks);
+  echoStep(state, events);
+  plagueStep(state, events);
+  foreignRealmStep(state, events);
+  allianceStep(state, events);
+  holyWarStep(state, events);
+  return contribution + claimStep(state, events, hooks) + tribeStep(state, events);
 }
 
 /** The choices of a court story, for rawStoryChoices. Reads only. */
@@ -68,8 +69,8 @@ export function courtStoryChoices(state, story, hooks) {
 }
 
 /** The caption of an open court story: the live one where the row has it, the story's own elsewhere. Reads only. */
-export function courtDeadlineText(story, hooks) {
-  return COURT_STORIES[story.type]?.deadlineText?.(hooks) ?? story.deadlineText;
+export function courtDeadlineText(state, story) {
+  return COURT_STORIES[story.type]?.deadlineText?.(state) ?? story.deadlineText;
 }
 
 /** Applies a choice resolveStory has already checked. resolveStory closes the story. */
@@ -82,19 +83,19 @@ function expireStory(state, story, row, events, hooks) {
   const { choiceId, text } = row.expiryFor?.(story) ?? row.expiry;
   row.resolve(state, story, choiceId, events, hooks);
   Object.assign(story, { status: 'resolved', choiceId, resolvedAt: state.date });
-  storyLog(state, story, row, 'expired', events, hooks, row.expiryText?.(hooks) ?? text);
+  storyLog(state, story, row, 'expired', events, row.expiryText?.(state) ?? text);
 }
 
 // A row with `log` keeps state.sequence, and with it every later person and event id, where it was.
-function storyLog(state, story, row, kind, events, hooks, text) {
+function storyLog(state, story, row, kind, events, text) {
   if (row.log) row.log(state, events, `${story.id}-${kind}`, `story_${kind}`, story.title, text, [story.actorId]);
-  else hooks.logEvent(events, `story_${kind}`, story.title, text, [story.actorId]);
+  else logEvent(state, events, `story_${kind}`, story.title, text, [story.actorId]);
 }
 
-function closeStory(state, story, row, resolution, events, hooks) {
+function closeStory(state, story, row, resolution, events) {
   Object.assign(story, { status: 'closed', resolvedAt: state.date, resolution });
   row.onClose?.(state, story);
-  storyLog(state, story, row, 'closed', events, hooks, resolution);
+  storyLog(state, story, row, 'closed', events, resolution);
 }
 
 /** Takes the gone out of the live faction, then closes a court story that fell away and expires one past its due date. Called last by refreshStories. */
@@ -104,7 +105,7 @@ export function refreshCourtStories(state, events, hooks) {
     // A forced abdication earlier in this loop has voided what the old reign left open.
     if (story.status !== 'open') continue;
     const row = COURT_STORIES[story.type], resolution = row.closedReason(state, story, hooks);
-    if (resolution) closeStory(state, story, row, resolution, events, hooks);
+    if (resolution) closeStory(state, story, row, resolution, events);
     else if (compareGameDates(story.dueAt, state.date) <= 0) expireStory(state, story, row, events, hooks);
   }
 }
@@ -118,7 +119,7 @@ export function onAccession(state, person, { lawful, legitimacy }) {
 
 /** The court as the player sees it. Reads only: draws nothing and spends nothing. */
 export function presentCourt(state, hooks) {
-  return { reign: presentReign(state, hooks), legitimacy: { value: Math.round(state.realm.legitimacy), sources: legitimacySources(state) }, prestige: state.realm.prestige, council: presentCouncil(state, hooks), dread: presentDread(state, hooks), demands: presentDemands(state), factions: presentFactions(state, hooks) };
+  return { reign: presentReign(state, hooks), legitimacy: { value: Math.round(state.realm.legitimacy), sources: legitimacySources(state) }, prestige: state.realm.prestige, council: presentCouncil(state), dread: presentDread(state), demands: presentDemands(state), factions: presentFactions(state) };
 }
 
 /** Refuses forged court records. Called beside validatePrisoners when a save loads. */

@@ -7,6 +7,8 @@ import { courtAnnualStep, refreshCourtStories, validateCourt } from './court.js'
 import { actionRandom, plotRandom } from './extensions.js';
 import { DISCONTENT_THRESHOLD, FORM_BASE, FOUNDERS, GRACE_MONTHS, JOIN_CHANCE, LEAVE_BELOW, MATURITY_PER_YEAR, ULTIMATUM_STRENGTH, claimantFor, discontentOf, factionStep, factionStrength, presentFactions, refreshFactions, validateFactions, voidFactions } from './factions.js';
 import { setRelationship } from './secrets.js';
+import { opinionCause } from './ledger.js';
+import { canRule, rulerOf } from './representation.js';
 
 const AREL = 'person-0-0';
 const ISET = 'person-0-1';
@@ -75,6 +77,13 @@ function record(state, fields = {}) {
 const withFaction = (state, fields) => { const faction = record(state, fields); state.factions.push(faction); return faction; };
 const everyoneKnown = { memberIds: FOUR, knownMemberIds: FOUR };
 
+// Family support reads the head's opinion of the ruler at 0.3 a point, so one opinion cause of the head sets it.
+function supportAt(state, family, value) {
+  const hooks = actionHooks(state);
+  opinionCause(state, family.headId, rulerOf(state).id, (value - hooks.familySupport(family)) / 0.3, 'Provvärde', 'support-fixture', 10);
+  assert.equal(hooks.familySupport(family), value);
+}
+
 // Nothing to hold against the crown: support 60 through the hook, legitimacy 60, no grievance, no trait, no fear and no seat. Every term then stands alone.
 function neutral() {
   const state = base(), person = state.people[TALIA], family = state.families[NAMARS];
@@ -126,10 +135,10 @@ test('discontentOf: wanting the throne adds 8 beside the ambitious trait', () =>
   const { state, person, family, hooks } = neutral();
   person.traits = ['ambitious'];
   family.influence = 50;
-  assert.equal(ambitionOf(state, person, hooks), 'throne');
+  assert.equal(ambitionOf(state, person), 'throne');
   near(discontentOf(state, person, hooks), 10 + 8);
   family.influence = 49;
-  assert.notEqual(ambitionOf(state, person, hooks), 'throne');
+  assert.notEqual(ambitionOf(state, person), 'throne');
   near(discontentOf(state, person, hooks), 10);
 });
 
@@ -369,9 +378,9 @@ test('a member at exactly the leaving line stays, and half a point under it leav
     state.families[NAMARS].grievance = 0;
     state.people[DARA].traits = [];
     opinionOf(state, DARA, opinion);
-    const hooks = { ...actionHooks(state), familySupport: () => 60 };
-    factionStep(state, [], hooks);
-    return { stays: faction.memberIds.includes(DARA), discontent: discontentOf(state, state.people[DARA], hooks) };
+    supportAt(state, state.families[NAMARS], 60);
+    factionStep(state, [], actionHooks(state));
+    return { stays: faction.memberIds.includes(DARA), discontent: discontentOf(state, state.people[DARA], actionHooks(state)) };
   };
   assert.deepEqual(atOpinion(-10), { stays: true, discontent: LEAVE_BELOW });
   assert.deepEqual(atOpinion(-9), { stays: false, discontent: LEAVE_BELOW - 0.5 });
@@ -473,7 +482,7 @@ const NPC_AND_MINOR = {
     delete state.mandateVersion; delete state.mandateActivatedAt; delete state.mandateSequence;
     const loaded = plain(normalizeCharacterSystem(state));
     loaded.reign.startedAt = addGameMonths(loaded.date, -GRACE_MONTHS);
-    assert.equal(actionHooks(loaded).canRule(), true);
+    assert.equal(canRule(loaded), true);
     return loaded;
   },
 };
@@ -540,7 +549,7 @@ test('factionStrength adds members, families, legitimacy, influence and age and 
     const state = ready();
     state.realm.legitimacy = 60;
     prepare(state);
-    return factionStrength(state, record(state, fields), actionHooks(state));
+    return factionStrength(state, record(state, fields));
   };
   const none = () => {};
   assert.equal(strength(none), 24, '8 × 3 members');
@@ -559,7 +568,7 @@ test('factionStrength matures by full years since forming and stays within 5 to 
     const state = ready();
     state.realm.legitimacy = 60;
     prepare(state);
-    return factionStrength(state, record(state, { formedAt: addGameMonths(state.date, -months) }), actionHooks(state));
+    return factionStrength(state, record(state, { formedAt: addGameMonths(state.date, -months) }));
   };
   assert.equal(at(11), 24);
   assert.equal(at(12), 24 + MATURITY_PER_YEAR);
@@ -657,7 +666,7 @@ test('a banished house that leaves too few members dissolves the faction', () =>
   assert.deepEqual([faction.status, faction.outcome, faction.closedAt], ['closed', 'dissolved', one.date]);
   assert.deepEqual(faction.memberIds, [BAREK]);
   assert.deepEqual(faction.knownMemberIds, [BAREK]);
-  assert.deepEqual(presentFactions(left, actionHooks(left)), []);
+  assert.deepEqual(presentFactions(left), []);
   validateFactions(left);
 
   const whole = ready();
@@ -681,7 +690,9 @@ test('a refresh dissolves a faction under two members or with no claimant, and d
   const orphan = ready();
   const hopeless = withFaction(orphan, { memberIds: FOUR });
   orphan.people[SERA].diedAt = orphan.date;
-  refreshFactions(orphan, [], { ...actionHooks(orphan), adult: () => false });
+  // Nobody is of age, so nobody can claim the throne for the faction.
+  for (const person of Object.values(orphan.people)) person.bornAt = orphan.date;
+  refreshFactions(orphan, [], actionHooks(orphan));
   assert.deepEqual([hopeless.status, hopeless.outcome, hopeless.claimantId], ['closed', 'dissolved', null]);
   validateFactions(orphan);
 });
@@ -704,7 +715,7 @@ test('any accession voids the faction', () => {
   actionHooks(state).kill([AREL], [], 'Ett prov');
   assert.notEqual(state.offices.ruler.holderId, AREL);
   assert.deepEqual([faction.status, faction.outcome, faction.closedAt], ['closed', 'void', state.date]);
-  assert.deepEqual(presentFactions(state, actionHooks(state)), []);
+  assert.deepEqual(presentFactions(state), []);
   validateFactions(state);
 });
 
