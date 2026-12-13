@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { charlemagneRelease110, charlemagneRelease120, charlemagneRelease130 } from './fixtures/releaseFixtures.js';
+import { charlemagneRelease110, charlemagneRelease120, charlemagneRelease130, charlemagneRelease140 } from './fixtures/releaseFixtures.js';
 
 const moduleUrl = file => JSON.stringify(new URL(file, import.meta.url).href);
 // Each run is one start of the desktop app on the same data folder. `keep` hands values to the next run.
@@ -108,4 +108,18 @@ test('a campaign started on the shipped Charlemagne 1.2.0 loads, restores from i
 
 test('a campaign started on the shipped Charlemagne 1.3.0 loads, restores from its companion and plays a year after the 1.5.0 upgrade', () => {
   oldSaveFlow({ version: '1.3.0', release: charlemagneRelease130(), campaigns: [['carolingian-realm', 'realm'], ['papal-states', 'family']] });
+});
+
+test('a campaign started on the shipped Charlemagne 1.4.0 loads, restores from its companion and plays a year after the 1.5.0 upgrade', () => {
+  oldSaveFlow({ version: '1.4.0', release: charlemagneRelease140(), campaigns: [['carolingian-realm', 'realm'], ['tang-empire', 'family']] });
+});
+
+test('a Tang campaign from 1.4.0 keeps its own foreign realms after the 1.5.0 upgrade', () => {
+  oldSaveFlow({ version: '1.4.0', release: charlemagneRelease140(), campaigns: [['tang-empire', 'realm'], ['tang-empire', 'family']], checks: `
+    const idsOf = world => world.characterSystem.foreignRealms.map(realm => realm.id);
+    const before = idsOf(saved.data.world), after = idsOf(loaded.data.world);
+    assert.ok(before.length > 0, saved.id + ': the Tang court has foreign realms');
+    assert.deepEqual(after, before, saved.id + ': the foreign realms are the ones the campaign started with');
+    assert.equal(after.includes('uyghur-khaganate'), false, saved.id + ': the 1.4.0 campaign draws no Uyghur Khaganate');
+  ` });
 });

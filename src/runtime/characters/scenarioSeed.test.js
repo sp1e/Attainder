@@ -158,6 +158,13 @@ test('the Copán court seeds a marker seat city, its staff name and elective suc
   assert.equal(state.realm.kind, 'city-state');
 });
 
+test('a new Tang court counts the Uyghur Khaganate among its eight foreign realms', () => {
+  const state = seedFrom(load('charlemagne-800').world.historicalScenario, 'tang-empire');
+  const ids = state.foreignRealms.map(realm => realm.id);
+  assert.equal(ids.length, 8);
+  assert.ok(ids.includes('uyghur-khaganate'), ids.join(', '));
+});
+
 // The five courts that elect their ruler, by package.
 const ELECTIVE_COURTS = [['charlemagne-800', 'papal-states'], ['charlemagne-800', 'kingdom-of-asturias'], ['john-1200', 'almohad'], ['world-1500', 'aztec-empire'], ['world-1500', 'inca-empire']];
 for (const mode of ['realm', 'family']) test(`${mode}: the five elective courts open with heir claims made by election`, () => {

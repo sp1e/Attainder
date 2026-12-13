@@ -20,6 +20,7 @@ import { zipBundle } from '../bundleZip.js';
 import { SHIPPED_START_FOLDERS } from '../testing/shippedHistoricalStarts.js';
 import { HISTORICAL_BOOKMARKS } from '../historicalStarts.js';
 import { contentFingerprint } from '../../../server/historicalStarts.js';
+import { charlemagneRelease140 } from '../../../server/fixtures/releaseFixtures.js';
 
 const db = new Map();
 globalThis.__ohWebStoreTestDb = db;
@@ -715,6 +716,40 @@ test('a web library read replaces an older shipped start in place and leaves del
   await store.ensureSeeded();
   assert.equal(record(),undefined); assert.equal(manifest().order.includes(id),false);
   assert.equal(db.get('kv').get('historical-bookmarks-charlemagne-800').value,true);
+});
+
+test('a web library read replaces an installed Charlemagne 1.4.0 with 1.5.0 and leaves its campaigns alone', async t => {
+  await reset();
+  const info = console.info, logged = [];
+  console.info = (...args) => { logged.push(args.join(' ')); };
+  t.after(() => { console.info = info; });
+  const id = 'charlemagne-800';
+  const record = () => db.get('scenarios').get(id);
+  const shipped = structuredClone(record());
+  const release = charlemagneRelease140();
+  // The 1.4.0 install: its world and game files, and the city file it shipped.
+  record().json.world = structuredClone(release.data.world);
+  if (release.data.game) record().json.game = structuredClone(release.data.game);
+  record().geojson.citiesGeojson = typeof shipped.geojson.citiesGeojson === 'string'
+    ? JSON.stringify(release.assets.citiesGeojson.data) : structuredClone(release.assets.citiesGeojson.data);
+  assert.equal(record().json.world.historicalScenario.contentVersion,'1.4.0');
+  record().meta.shippedContentFingerprint = contentFingerprint(record().json.world,record().json.game);
+  // A campaign started on that install keeps the 1.4.0 world.
+  const gameId = ok(await games('POST','',{name:'Tang',scenarioId:id,setActive:false,
+    historicalStart:{date:'0800-12-25',polityId:'tang-empire',mode:'realm',seed:7,difficulty:'normal'},
+    gamePatch:{country:'tang-empire',difficulty:'standard',language:'Swedish'}})).game.id;
+  assert.equal(db.get('games').get(gameId).json.world.historicalScenario.contentVersion,'1.4.0');
+  Object.assign(record().meta,{ playCount: 3, countryNameOverrides: { 'papal-states': 'Påvens land' } });
+  const before = { campaign: JSON.stringify(db.get('games').get(gameId)), campaignMeta: structuredClone(db.get('gameMeta').get(gameId)) };
+  await store.ensureSeeded();
+  assert.equal(record().json.world.historicalScenario.contentVersion,'1.5.0');
+  assert.ok(JSON.stringify(record().json) === JSON.stringify(shipped.json),'the installed copy is the shipped 1.5.0');
+  assert.equal(record().json.world.historicalScenario.playablePolityIds.length,13);
+  assert.deepEqual(logged,['[historical start] charlemagne-800 updated to 1.5.0']);
+  assert.equal(record().meta.playCount,3,'the play count stays');
+  assert.deepEqual(record().meta.countryNameOverrides,{ 'papal-states': 'Påvens land' },'the renamed country stays');
+  assert.ok(JSON.stringify(db.get('games').get(gameId)) === before.campaign,'the 1.4.0 campaign keeps its own scenario data');
+  assert.deepEqual(db.get('gameMeta').get(gameId),before.campaignMeta);
 });
 
 test('a web upgrade keeps an edited start as a copy with its campaigns, and replaces unedited and unstamped starts in place', async t => {
