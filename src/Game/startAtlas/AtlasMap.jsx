@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { seatCoordinates, seatName } from './seatPins.js';
 import {
   LAT_BOTTOM, WORLD_HEIGHT, WORLD_VIEW, WORLD_VIEW_LIMITS, WORLD_WIDTH, dotPath, dotsAround, fitCamera, projectX, projectY, worldDots,
@@ -33,6 +33,11 @@ function Graticule() {
   </g>;
 }
 
+// The graticule and the land never change, so they are drawn once and kept out of each pin update.
+const LandLayer = memo(function LandLayer() {
+  return <><Graticule /><path className="atlas-dots" d={landDots()} /></>;
+});
+
 // The stage's size and whether the window is narrow, kept current; zero until measured.
 function useStageBox(ref) {
   const [box, setBox] = useState({ width: 0, height: 0, narrow: false });
@@ -57,10 +62,11 @@ const frameOf = ({ width, height, narrow }) => (narrow
   : { l: 30, t: 98, w: width - 60, h: height - 150 });
 
 /**
- * pins: [{ key, pin: {ort, lat, lon}, label, sub, active, hidden }]; selectedKey and hoverKey name one of them.
+ * pins: [{ key, pin: {ort, lat, lon}, label, sub, active, hidden }]; selectedKey and hoverKey name one of them;
+ * `disabled` turns the pins off while a campaign is being made.
  * Labels are source text, so the page translator reads them; the seat and its coordinates are written per language.
  */
-export default function AtlasMap({ pins, selectedKey, hoverKey, onChoose, onHover, language }) {
+function AtlasMap({ pins, selectedKey, hoverKey, onChoose, onHover, language, disabled = false }) {
   const stageRef = useRef(null);
   const box = useStageBox(stageRef);
   const [placed, setPlaced] = useState(false);
@@ -80,8 +86,7 @@ export default function AtlasMap({ pins, selectedKey, hoverKey, onChoose, onHove
   return <div className={placed ? 'atlas-stage' : 'atlas-stage is-snap'} ref={stageRef} aria-hidden="true">
     <div className="atlas-world" style={{ width: WORLD_WIDTH, height: WORLD_HEIGHT, transform: `translate(${camera.tx.toFixed(1)}px, ${camera.ty.toFixed(1)}px) scale(${camera.k.toFixed(4)})` }}>
       <svg viewBox={`0 0 ${WORLD_WIDTH} ${WORLD_HEIGHT}`} focusable="false">
-        <Graticule />
-        <path className="atlas-dots" d={landDots()} />
+        <LandLayer />
         {pins.map(entry => {
           const glow = glowFor(entry.pin);
           const state = `${entry.active ? ' is-on' : ''}${entry.key === selectedKey ? ' is-sel' : ''}`;
@@ -95,7 +100,7 @@ export default function AtlasMap({ pins, selectedKey, hoverKey, onChoose, onHove
         const isSelected = entry.key === selectedKey;
         const classes = ['atlas-pin', entry.active ? '' : 'is-dim', entry.hidden ? 'is-hidden' : '', isSelected ? 'is-sel' : '',
           entry.key === hoverKey && !isSelected ? 'is-hover' : '', x > frame.l + frame.w - LABEL_ROOM ? 'is-flip' : ''].filter(Boolean).join(' ');
-        return <button key={entry.key} type="button" tabIndex={-1} className={classes} style={{ transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)` }}
+        return <button key={entry.key} type="button" tabIndex={-1} className={classes} disabled={disabled} style={{ transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)` }}
           onClick={() => onChoose(entry.key)} onPointerEnter={() => onHover(entry.key)} onPointerLeave={() => onHover(null)}>
           {isSelected && <i className="atlas-pin-ring" key={selectedKey} />}
           <span className="atlas-pin-dot" />
@@ -108,3 +113,5 @@ export default function AtlasMap({ pins, selectedKey, hoverKey, onChoose, onHove
     </div>}
   </div>;
 }
+
+export default memo(AtlasMap);
