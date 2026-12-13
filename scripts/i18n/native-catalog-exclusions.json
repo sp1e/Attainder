@@ -105,6 +105,16 @@
     "reason": "technical"
   },
   {
+    "file": "src/Game/DynastyStartCard.jsx",
+    "text": "atlas",
+    "reason": "technical"
+  },
+  {
+    "file": "src/Game/DynastyStartCard.jsx",
+    "text": "Community",
+    "reason": "not-swedish"
+  },
+  {
     "file": "src/Game/GameUI/cheats.jsx",
     "text": "Under construction",
     "reason": "not-swedish"
@@ -123,6 +133,16 @@
     "file": "src/Game/Selection/Features.jsx",
     "text": "Under construction",
     "reason": "not-swedish"
+  },
+  {
+    "file": "src/Game/startAtlas/savedGameDates.js",
+    "text": "en-GB",
+    "reason": "not-swedish"
+  },
+  {
+    "file": "src/Game/startAtlas/seatPins.js",
+    "text": "Ö",
+    "reason": "technical"
   },
   {
     "file": "src/runtime/characterLanguage.js",
