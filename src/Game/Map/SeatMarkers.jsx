@@ -2,11 +2,11 @@
 // The list is built in seatMarkers.js; a press is handled in Nations.jsx (handleRegionClick).
 // Spec: world-cultures phase 7, R18.
 import React, { useEffect, useMemo, useState } from "react";
-import { Layer, Source } from "react-map-gl/maplibre";
+import { Layer, Source, useMap } from "react-map-gl/maplibre";
 import { getNationColors } from "../../runtime/assets.js";
 import { useLibraryState } from "../../runtime/library.js";
-import { useCourtView } from "../../runtime/useCourtView.js";
 import { useSeatCities } from "./SeatRulers.jsx";
+import { beforeIdInOrder, enforceMapLayerOrder } from "./mapLayerOrder.js";
 import { seatMarkerCollection, seatMarkersOf } from "./seatMarkers.js";
 import { useWorldState } from "./useWorldState.js";
 
@@ -40,8 +40,9 @@ const LABEL_PAINT = {
 
 const SeatMarkers = () => {
   const { activeGameId } = useLibraryState();
-  const { hasCourt } = useCourtView(activeGameId);
-  const cities = useSeatCities(activeGameId, hasCourt);
+  // The markers do not depend on a court view: a campaign that has none (a family or realm start) still shows them.
+  const cities = useSeatCities(activeGameId, true);
+  const { current: map } = useMap();
   const { polityOverrides, lostSeatIds } = useWorldState();
   const [palette, setPalette] = useState({});
   const [epoch, setEpoch] = useState(0);
@@ -63,11 +64,19 @@ const SeatMarkers = () => {
     return seatMarkerCollection(seatMarkersOf({ cities, polityOverrides, lostSeatIds, colorOf }));
   }, [cities, palette, polityOverrides, lostSeatIds]);
 
-  if (!data.features.length) return null;
+  const shown = data.features.length > 0;
+  useEffect(() => {
+    // The layers mount on top of the style; the canonical order puts them under the map markers and the units.
+    const instance = map?.getMap?.();
+    if (shown && instance?.style && instance.getLayer("seat-markers-shapes")) enforceMapLayerOrder(instance);
+  }, [map, shown, data]);
+
+  if (!shown) return null;
+  const has = (id) => Boolean(map?.getMap?.()?.style && map.getLayer(id));
   return (
     <Source id="seat-markers-source" type="geojson" data={data}>
-      <Layer id="seat-markers-shapes" type="circle" layout={SHAPE_LAYOUT} paint={SHAPE_PAINT} />
-      <Layer id="seat-markers-labels" type="symbol" layout={LABEL_LAYOUT} paint={LABEL_PAINT} />
+      <Layer id="seat-markers-shapes" type="circle" beforeId={beforeIdInOrder("seat-markers-shapes", has)} layout={SHAPE_LAYOUT} paint={SHAPE_PAINT} />
+      <Layer id="seat-markers-labels" type="symbol" beforeId={beforeIdInOrder("seat-markers-labels", has)} layout={LABEL_LAYOUT} paint={LABEL_PAINT} />
     </Source>
   );
 };

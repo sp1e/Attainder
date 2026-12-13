@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { MAP_LAYER_ORDER, buildEffectiveMapLayerOrder, enforceMapLayerOrder } from "./mapLayerOrder.js";
+import { MAP_LAYER_ORDER, beforeIdInOrder, buildEffectiveMapLayerOrder, enforceMapLayerOrder } from "./mapLayerOrder.js";
 
 const index = (id) => MAP_LAYER_ORDER.indexOf(id);
 
@@ -140,4 +140,11 @@ test("seat markers sit above cities and below map markers", () => {
   assert.ok(index("seat-markers-shapes") > index("cities-labels"));
   assert.ok(index("seat-markers-labels") > index("seat-markers-shapes"));
   assert.ok(index("seat-markers-labels") < index("markers-shapes-strategic"));
+});
+
+test("a late layer goes under the first later layer the map has, and on top when none is there", () => {
+  assert.equal(beforeIdInOrder("seat-markers-shapes", () => true), "seat-markers-labels");
+  assert.equal(beforeIdInOrder("seat-markers-labels", (id) => id === "units-fill" || id === "markers-shapes-local"), "markers-shapes-local");
+  assert.equal(beforeIdInOrder("seat-markers-labels", () => false), undefined);
+  assert.equal(beforeIdInOrder("not-a-layer", () => true), undefined);
 });

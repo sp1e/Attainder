@@ -1280,7 +1280,9 @@ const WorldMap = ({ isGlobe = false }) => {
       const seatHit = map.queryRenderedFeatures(event.point, { layers: ["seat-markers-shapes"] })[0];
       if (seatHit) {
         const props = seatHit.properties ?? {};
-        const [longitude, latitude] = seatHit.geometry?.coordinates ?? [event.lngLat.lng, event.lngLat.lat];
+        // The feature's own point: a rendered geometry can be shifted by 360 degrees at the world wrap.
+        const longitude = Number.isFinite(props.longitude) ? props.longitude : event.lngLat.lng;
+        const latitude = Number.isFinite(props.latitude) ? props.latitude : event.lngLat.lat;
         const marker = {
           polityId: String(props.polityId ?? ""),
           cityName: String(props.cityName ?? ""),
