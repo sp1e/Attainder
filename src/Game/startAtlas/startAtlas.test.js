@@ -16,7 +16,7 @@ const shippedOptions = () => Object.entries(SHIPPED).map(([scenarioId, folder]) 
 
 test('every playable realm of the shipped starts has a pin', () => {
   const ids = shippedOptions().flatMap(option => option.polities.map(polity => polity.id));
-  assert.equal(ids.length, 17);
+  assert.equal(ids.length, 20);
   assert.deepEqual(ids.filter(id => !seatPinFor(id)), []);
 });
 
