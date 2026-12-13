@@ -25,8 +25,15 @@ for (const [options, initial, year, initialRng, yearRng] of baselines) test(`Had
   assert.equal(result.state.rngState, yearRng);
 });
 
+// src/runtime/characters/ re-exports only the engine modules that client code imports (characters/CONTRACT.md); its
+// portraitAssets.js is the client's own module. server/characters/ also holds the engine's tests, so the list starts
+// from the client's entries.
+const CLIENT_OWN_MODULES = new Set(['portraitAssets.js']);
+
 test('client compatibility entries preserve the entire shared export surface and identity', async () => {
-  const entries = ['gameDates.js', 'historicalStarts.js', 'historicalScenarios.js', ...fs.readdirSync(new URL('./characters/', import.meta.url)).filter(name => name.endsWith('.js')).map(name => `characters/${name}`)];
+  const characters = fs.readdirSync(new URL('../src/runtime/characters/', import.meta.url)).filter(name => name.endsWith('.js') && !name.endsWith('.test.js') && !CLIENT_OWN_MODULES.has(name));
+  assert.ok(characters.includes('index.js'), 'the client reaches the engine through characters/index.js');
+  const entries = ['gameDates.js', 'historicalStarts.js', 'historicalScenarios.js', ...characters.map(name => `characters/${name}`)];
   for (const entry of entries) {
     const canonical = await import(new URL(entry, import.meta.url));
     const wrapper = await import(new URL(`../src/runtime/${entry}`, import.meta.url));
