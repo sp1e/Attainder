@@ -279,7 +279,7 @@ export function resolveDirectedStory(state, story, choiceId, context, automatic 
   story.outcomeMemoryId = m.id;
 }
 
-/** Closes stories that no longer apply and lets overdue ones take their 'ignore' choice. `hooks.resolve` is index.js's resolveStory, the one transition this module calls back into the engine for. */
+/** Closes stories that no longer apply and lets overdue ones take their 'ignore' choice. `hooks.resolve` is resolveStory from storyTypeContext.js, the one transition this module calls back into the engine for. */
 export function refreshDirectedStories(state, events, context, hooks) {
   for (const story of state.stories.filter((s) => isEvent(s) && s.status === 'open')) {
     const reason = directedStoryInvalidReason(state, story, context);

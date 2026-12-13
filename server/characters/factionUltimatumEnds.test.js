@@ -46,7 +46,7 @@ function opened(fields = {}) {
   const faction = { id: `faction-${++state.sequence}`, targetRulerId: state.reign.rulerId, leaderId: NAMAR, claimantId: SERA, memberIds: FOUR, knownMemberIds: [], formedAt: addGameMonths(state.date, -48), status: 'active', outcome: null, quietUntil: null, ultimatumAt: null, dueAt: null, storyId: null, concessions: 0, closedAt: null, ...fields };
   state.factions.push(faction);
   state.plotRngState = MISS;
-  factionStep(state, [], actionHooks(state));
+  factionStep(state, []);
   const story = state.stories.find((item) => item.type === 'faction_ultimatum' && item.status === 'open');
   assert.ok(story, 'the ultimatum opened');
   return { state, faction, story };

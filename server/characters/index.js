@@ -16,7 +16,8 @@ import { buildCatalogActions } from './actionCatalog.js';
 import { estimateAction } from './actionOdds.js';
 import { STAFF_ROLES, staffOf } from './courtStaff.js';
 import { presentResolutions, presentSchemes, recordNarrative, resolveAttempt, validateActionLog } from './actionResolution.js';
-import { isPromiseStory, refreshStoryTypes, resolveStoryType, staleChoice, storyLapseDates, storyTypeChoices, storyTypeOf } from './storyTypes.js';
+import { isPromiseStory, refreshStoryTypes, staleChoice, storyLapseDates, storyTypeChoices, storyTypeOf } from './storyTypes.js';
+import { chainContext, resolveStory, storyContext, storyTypeContext } from './storyTypeContext.js';
 import { feastRefusal, holdFeast, presentOccasions, validateOccasions } from './occasions.js';
 import { WONDER, WONDER_KINDS, completeWonder, startWonder, wonderRefusal } from './wonders.js';
 import { ensureForeignRealms, presentForeignRealms, validateForeignRealms } from './foreignRealms.js';
@@ -188,7 +189,7 @@ function refreshMandates(state, events) {
 }
 function refreshStories(state, events) {
   const reigning = state.offices.ruler.holderId;
-  refreshStoryTypes(state, events, storyTypeContext(state, events));
+  refreshStoryTypes(state, events, storyTypeContext(state, actionHooks(state), events));
   // A forced abdication in the court pass crowns here, after the passes before it read the old ruler. They run again on the same date, as they do after a crown from a command, or a story would fall on the next refresh, and a split advance has more of those than a whole one.
   if (state.offices.ruler.holderId !== reigning) { refreshMandates(state, events); refreshStories(state, events); }
 }
@@ -364,17 +365,6 @@ export function getCharacterWorldEffects(state) {
 // a governor's office carries its city's name ("blir guvernör: Ineb-Hedj (Memfis)").
 const officeInSentence = (office) => office.name.charAt(0).toLowerCase() + office.name.slice(1);
 function assignOffice(state, office, candidate, events, reason = 'Utnämning') { const previous = state.people[office.holderId]; if (office.id === 'ruler') { crown(state, candidate, events, reason); return; } office.holderId = candidate?.id || null; office.history.push({ personId: candidate?.id || null, date: state.date, reason }); const event = logEvent(state, events, 'appointment', candidate ? `${candidate.name} blir ${officeInSentence(office)}` : `${office.name} blir vakant`, reason, [previous?.id, candidate?.id]); if (previous && previous.id !== candidate?.id) { const m = remember(state, 'dismissal', `Avsatt från ${office.name}`, [previous.id, rulerOf(state)?.id], { causeId: event.id }); opinionCause(state, previous.id, rulerOf(state)?.id, -20, 'Förlorat ämbete', m.id); state.families[previous.familyId].grievance = clamp(state.families[previous.familyId].grievance - 8, -40, 40); } if (candidate && candidate.id !== previous?.id) { const m = remember(state, 'appointment', `Utnämnd till ${office.name}`, [candidate.id, rulerOf(state)?.id], { causeId: event.id }); opinionCause(state, candidate.id, rulerOf(state)?.id, 15, 'Utnämning', m.id); state.families[candidate.familyId].grievance = clamp(state.families[candidate.familyId].grievance + 5, -40, 40); if (office.cityId) state.cities[office.cityId].familyId = candidate.familyId; } }
-function storyContext(state, eventType = null) {
-  const actor = eventType == null ? activeRepresentative(state) : ['governor_audit', 'veteran_petition'].includes(eventType) ? realmExecutive(state) : householdRepresentative(state);
-  return { actor, family: controlledFamily(state), canRule: canRule(state), age: (person) => getCharacterAge(person, state.date), stress: (tag) => stressFor(actor, tag),
-    ...(eventType == null ? { forEvent: (type) => storyContext(state, type) } : {}) };
-}
-function chainContext(state) {
-  return { opinion: (from, to) => getPersonalOpinion(state, from, to),
-    related: (a, b) => [state.relations[`${a}:${b}`], state.relations[`${b}:${a}`]].some((r) => r && (r.bonds.length || r.causes.length)),
-    forScope: (scope) => { const actor = scope === 'public' ? realmExecutive(state) : householdRepresentative(state);
-      return { actor, family: controlledFamily(state), canRule: canRule(state), stress: (tag) => stressFor(actor, tag) }; } };
-}
 export function estimateCharacterAction(state, intent) { return estimateAction(state, intent, actionContext(state)); }
 /** Odds for one conversation request through the engine's own hooks, or a Swedish refusal. Pure: no randomness, no spending. Like estimateCharacterAction, the result carries the true values for rolling and `display` for the player. */
 export function estimateConversation(state, request) { return estimateConversationRequest(state, request); }
@@ -385,25 +375,14 @@ export function estimateEnvoyRequest(state, request) { return estimateEnvoy(stat
 /** What the model may know to speak as a foreign ruler (envoys.js). Engine-side only. */
 export function getEnvoyBrief(state, realmId) { return envoyBrief(state, realmId); }
 /** The transitions a feature module calls back into the engine for (deaths, crownings and appointments), and the queries a module may not import.
- * militaryReadiness is a rule of this file. familySupport lives in support.js and stays here for now: factions.test.js and reign.test.js set it per case.
+ * militaryReadiness is a rule of this file.
  * reign.js reads councilService here: when reign.js imports council.js, most engine modules fail to load first (moduleLoad.test.js shows it) with `ReferenceError: Cannot access 'IMPRISONED' before initialization` (actionOdds.js reads IMPRISONED at module top level).
- * Everything else a feature module imports: from representation.js, ledger.js, kinship.js, actionContext.js and succession.js (rulerCandidates). */
+ * Everything else a feature module imports: from representation.js, ledger.js, kinship.js, actionContext.js, succession.js (rulerCandidates) and support.js (familySupport). */
 export function actionHooks(state) {
   return { kill: (ids, events, reason) => killPeople(state, ids, events, reason),
     crown: (person, events, reason, legitimacy, lawful) => crown(state, person, events, reason, legitimacy, lawful), assignOffice: (office, candidate, events, reason) => assignOffice(state, office, candidate, events, reason),
-    familySupport: (family) => familySupport(state, family), militaryReadiness: () => getCharacterWorldEffects(state).militaryReadiness,
+    militaryReadiness: () => getCharacterWorldEffects(state).militaryReadiness,
     councilService: () => COUNCIL_SEATS.map((seat) => serviceOf(state, seat)) };
-}
-// What the story registry (storyTypes.js) reads from the engine: the transition bag, the contexts of directed stories and chains, and resolveStory for a directed story past its due date. `automatic` marks a choice the engine makes for the player.
-// Exported for the registry's tests, which call each row with the context the engine gives it.
-export function storyTypeContext(state, events = [], automatic = false) {
-  return { hooks: actionHooks(state), automatic, storyContext: (eventType) => storyContext(state, eventType), chainContext: () => chainContext(state),
-    resolve: (story, choiceId) => resolveStory(state, story, choiceId, events, true) };
-}
-
-function resolveStory(state, story, choiceId, events, automatic = false) {
-  if (story.status !== 'open') throw new Error('Frågan är redan avgjord.');
-  resolveStoryType(state, story, choiceId, events, storyTypeContext(state, events, automatic));
 }
 
 function handleGovernanceCommand(state, command, events) {
@@ -526,7 +505,7 @@ function handleCommand(state, command, events) {
   }
   const p = command.payload || {}; const type = command.type; const veto = regencyVeto(state, type); if (veto) throw new Error(veto); const actor = commandActor(state, type); const ownFamily = controlledFamily(state);
   if (handleGovernanceCommand(state, command, events)) { refreshMandates(state, events); refreshStories(state, events); updateStatus(state); return; }
-  if (type === 'resolve_story') { const story = state.stories.find((s) => s.id === p.storyId && visibleTo(state, s)); if (!story || (story.status !== 'open')) throw new Error('Berättelsen är inte tillgänglig.'); resolveStory(state, story, p.choiceId, events); refreshMandates(state, events); refreshStories(state, events); updateStatus(state); return; }
+  if (type === 'resolve_story') { const story = state.stories.find((s) => s.id === p.storyId && visibleTo(state, s)); if (!story || (story.status !== 'open')) throw new Error('Berättelsen är inte tillgänglig.'); resolveStory(state, actionHooks(state), story, p.choiceId, events); refreshMandates(state, events); refreshStories(state, events); updateStatus(state); return; }
   // A narrative records an outcome the engine already decided, so it needs no mandate of its own.
   if (type === 'record_action_narrative') { if (command.origin !== 'narrate') throw new Error(NARRATE_ONLY); recordNarrative(state, p, events); refreshMandates(state, events); refreshStories(state, events); updateStatus(state); return; }
   // A conversation is held by the active representative, who is checked by the conversation rules themselves.
@@ -654,7 +633,7 @@ function annualStep(state, events) {
   const representativeId = activeRepresentative(state)?.id; const singles = living(state).filter((p) => adult(state, p) && getCharacterAge(p, state.date) < 40 && !hasLivingSpouse(state, p) && p.id !== representativeId).sort((a, b) => a.id.localeCompare(b.id));
   for (const person of singles) { if (hasLivingSpouse(state, person)) continue; const partner = singles.find((p) => p.id !== person.id && p.sex !== person.sex && !hasLivingSpouse(state, p) && !closeKin(state, person, p)); if (partner && random(state) < 0.2) { person.spouseId = partner.id; partner.spouseId = person.id; addBond(state, person.id, partner.id, 'partner'); logEvent(state, events, 'marriage', 'En ny familjeförbindelse', `${person.name} och ${partner.name} gifter sig.`, [person.id, partner.id]); remember(state, 'marriage', 'Äktenskap mellan familjer', [person.id, partner.id]); } }
   refreshMandates(state, events); aiAnnual(state, events);
-  for (const story of [...state.stories]) { if (story.status === 'open' && diffGameDays(story.reopenedAt || story.createdAt, state.date) > 730) { const fallback = staleChoice(state, story, storyTypeContext(state, events, true)); if (fallback) { try { resolveStory(state, story, fallback, events, true); } catch { story.status = 'closed'; } } } }
+  for (const story of [...state.stories]) { if (story.status === 'open' && diffGameDays(story.reopenedAt || story.createdAt, state.date) > 730) { const fallback = staleChoice(state, story, storyTypeContext(state, actionHooks(state), events, true)); if (fallback) { try { resolveStory(state, actionHooks(state), story, fallback, events, true); } catch { story.status = 'closed'; } } } }
   refreshStories(state, events);
   scheduleDirectedStory(state, events, storyContext(state), logEvent);
   scheduleEventChain(state, events, chainContext(state));
@@ -787,7 +766,7 @@ const catalogFrom = (state, actions) => buildCatalogActions(state, actions, { re
 const FALLBACK_COST = "Kostnad: 0 silver.";
 
 function presentStory(state, story) {
-  const choices = story.status === 'open' ? storyTypeChoices(state, story, storyTypeContext(state)) : [];
+  const choices = story.status === 'open' ? storyTypeChoices(state, story, storyTypeContext(state, actionHooks(state))) : [];
   const fallback = story.type === 'character_event' ? choices.find((choice) => choice.id === 'ignore') : null;
   const cause = state.memories.find((item) => item.id === story.causeId && visibleTo(state, item));
   const caption = story.status === 'open' && COURT_STORY_TYPES.includes(story.type) ? { deadlineText: courtDeadlineText(state, story) } : {};

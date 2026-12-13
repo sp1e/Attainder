@@ -30,9 +30,10 @@ import { directedStoryChoices, directedStoryInvalidReason, refreshDirectedStorie
 // The rows of the cases pass also hold `closedLog(story)`, the participants of the closing entry (null closes without one),
 // and may hold `keep(state, story, events)`, which runs on a story that stays. The cases pass gives their `closedReason` a `ctx`
 // with two more keys: `empowered`, the ids of the ruler and of the people the player acts through, and `ownFamilyId`.
-// `ctx` comes from storyTypeContext in index.js: `hooks` is actionHooks(state), `automatic` marks a choice the engine makes,
-// `storyContext(eventType)` and `chainContext()` build the contexts of directed stories and chains, and `resolve(story, choiceId)`
-// is resolveStory for a directed story past its due date. No module this file imports imports it back.
+// `ctx` comes from storyTypeContext.js: the engine's transitions as its own keys (`crown`, `assignOffice`, `militaryReadiness` and the rest
+// of actionHooks), `automatic`, which marks a choice the engine makes, `storyContext(eventType)` and `chainContext()`, the contexts of
+// directed stories and chains, and `resolve(story, choiceId)`, which settles a directed story past its due date. The court, crime and
+// plot rows pass `ctx` where court.js, crimes.js and npcPlots.js take the engine's hooks. No module this file imports imports it back.
 
 const clamp = (value, min = 0, max = 100) => Math.max(min, Math.min(max, Number(value) || 0));
 const alive = (person) => Boolean(person && !person.diedAt);
@@ -69,7 +70,7 @@ function settled(apply, actorOf = (state) => activeRepresentative(state)) {
 // Directed stories (storyDirector.js) and chains (eventChains.js).
 const refreshChains = (state, events, ctx) => refreshEventChains(state, events, ctx.chainContext());
 const refreshDirected = (state, events, ctx) => refreshDirectedStories(state, events, ctx.storyContext(), { resolve: ctx.resolve });
-const refreshCourt = (state, events, ctx) => refreshCourtStories(state, events, ctx.hooks);
+const refreshCourt = (state, events, ctx) => refreshCourtStories(state, events, ctx);
 
 // The cases: a row closes its story by `closedReason`, chronicled through `closedLog`, or else keeps it with `keep`.
 function refreshCases(state, events, ctx) {
@@ -174,11 +175,11 @@ function applyOfficePromise(state, story, choiceId, events, { spend }) {
   if (choiceId === 'observe' || choiceId === 'support') { const promise = npcPromiseDecision(state, story).decision === 'promise'; if (promise) { const m = remember(state, 'promise', 'Rikets företrädare lovade ett ämbete', [leader.id, story.actorId], { familyIds: [fam.id], officeId: story.officeId }); state.stories.push({ ...promiseSource, id: nextId(state, 'story'), type: 'promise_due', title: 'Löftet ska infrias', createdAt: state.date, dueAt: addGameMonths(state.date, 36), status: 'waiting', causeId: m.id }); } else fam.grievance -= 8; }
 }
 
-function applyPromiseDue(state, story, choiceId, events, { spend, hooks }) {
+function applyPromiseDue(state, story, choiceId, events, { spend, assignOffice }) {
   const leader = realmExecutive(state); const fam = state.families[story.familyId];
   let decision = choiceId;
   if (choiceId === 'observe' || choiceId === 'advocate') { decision = npcPromiseDecision(state, story).decision; if (choiceId === 'advocate') { spend(10, false); controlledFamily(state).influence += 8; } }
-  if (decision === 'honor') { const { office, candidate, reason } = promisedAppointment(state, story); if (reason) throw new Error(reason); if (choiceId === decision) spend(10, true); else state.realm.treasury -= 10; hooks.assignOffice(office, candidate, events, 'Ett tidigare löfte uppfylls'); consumeRoyalConsent(state, 'appoint'); fam.grievance = clamp(fam.grievance + 15, -40, 40); remember(state, 'promise_kept', 'Familjens löfte uppfylldes', [leader?.id, candidate?.id], { causeId: story.causeId, familyIds: [fam.id] }); }
+  if (decision === 'honor') { const { office, candidate, reason } = promisedAppointment(state, story); if (reason) throw new Error(reason); if (choiceId === decision) spend(10, true); else state.realm.treasury -= 10; assignOffice(office, candidate, events, 'Ett tidigare löfte uppfylls'); consumeRoyalConsent(state, 'appoint'); fam.grievance = clamp(fam.grievance + 15, -40, 40); remember(state, 'promise_kept', 'Familjens löfte uppfylldes', [leader?.id, candidate?.id], { causeId: story.causeId, familyIds: [fam.id] }); }
   if (decision === 'settle') { if (choiceId === decision) spend(35, true, 'generous'); else state.realm.treasury -= 35; fam.treasury += 35; fam.grievance = clamp(fam.grievance + 7, -40, 40); remember(state, 'settlement', 'Löftet omförhandlades', [leader?.id, fam.headId], { causeId: story.causeId, familyIds: [fam.id] }); }
   if (decision === 'break') { if (choiceId === decision) spend(0, true, 'betrayal'); fam.grievance = clamp(fam.grievance - 22, -40, 40); const m = remember(state, 'betrayal', 'Ett bindande löfte bröts', [leader?.id, story.actorId], { causeId: story.causeId, familyIds: [fam.id] }); for (const p of familyMembers(state, fam.id).filter((p) => adult(state, p))) opinionCause(state, p.id, leader?.id, -30, 'Brutet familjelöfte', m.id, 12); if (story.type !== 'legacy_claim') state.stories.push({ id: nextId(state, 'story'), type: 'legacy_claim', title: 'Nästa generation kräver upprättelse', description: 'Familjen återkommer till det brutna löftet. Rätten och minnet överlevde de ursprungliga deltagarna.', familyId: fam.id, actorId: fam.headId, targetId: leader?.id, officeId: story.officeId, createdAt: state.date, dueAt: addGameMonths(state.date, 144), status: 'waiting', causeId: m.id, knownBy: 'public' }); }
 }
@@ -209,9 +210,9 @@ function coupChoices(state) {
   return controller ? [{ id: 'negotiate', label: 'Förhandla om makten', description: 'En eftergift kostar 45 silver men kan förhindra en kupp.', cost: '45 silver', stress: String(stressFor(actor, 'surrender')), disabledReason: cost(45, true) }, { id: 'resist', label: 'Försvara ämbetet', description: 'Utgången beror på faktisk militär beredskap, familjestöd och legitimitet.', cost: '0 silver', stress: String(stressFor(actor, 'risky')), disabledReason: '' }, { id: 'yield', label: 'Överlåt tronen', description: 'Riksläget följer den nya ledaren. Familjeläget behåller familjen och dess egendom.', cost: '0 silver', stress: String(stressFor(actor, 'surrender')), disabledReason: '' }] : [{ id: 'back', label: 'Stöd utmanaren', description: 'Kosta på en allierad och stärk familjens nätverk.', cost: '20 silver', stress: '0', disabledReason: cost(20, false) }, { id: 'observe', label: 'Avvakta utgången', description: 'De inblandades makt avgör striden.', cost: '0 silver', stress: '0', disabledReason: '' }];
 }
 
-function applyCoup(state, story, choiceId, events, { spend, hooks }) {
+function applyCoup(state, story, choiceId, events, { spend, crown, militaryReadiness }) {
   const leader = rulerOf(state); const fam = state.families[story.familyId];
-  const challenger = alive(state.people[story.actorId]) ? state.people[story.actorId] : state.people[fam?.headId]; if (alive(challenger)) { if (choiceId === 'negotiate') { spend(45, true, 'surrender'); state.families[challenger.familyId].treasury += 45; state.families[challenger.familyId].grievance += 18; } else { if (choiceId === 'back') { spend(20, false); controlledFamily(state).influence += 10; } if (choiceId === 'yield') spend(0, true, 'surrender'); if (choiceId === 'resist') spend(0, true, 'risky'); const defense = hooks.militaryReadiness() + state.realm.legitimacy * 0.4; const attack = state.families[challenger.familyId].influence + challenger.skills.command * 3 + (choiceId === 'back' ? 15 : 0); if (choiceId === 'yield' || attack > defense) hooks.crown(challenger, events, 'En maktkamp förändrar rikets ledning', 35, false); else { state.families[challenger.familyId].influence = Math.max(10, state.families[challenger.familyId].influence - 20); challenger.stress = clamp(challenger.stress + 20, 0, 200); logEvent(state, events, 'coup_defeated', 'Maktövertagandet avvärjs', `${challenger.name} saknade tillräckligt stöd och militär styrka.`, [challenger.id, leader?.id]); } } }
+  const challenger = alive(state.people[story.actorId]) ? state.people[story.actorId] : state.people[fam?.headId]; if (alive(challenger)) { if (choiceId === 'negotiate') { spend(45, true, 'surrender'); state.families[challenger.familyId].treasury += 45; state.families[challenger.familyId].grievance += 18; } else { if (choiceId === 'back') { spend(20, false); controlledFamily(state).influence += 10; } if (choiceId === 'yield') spend(0, true, 'surrender'); if (choiceId === 'resist') spend(0, true, 'risky'); const defense = militaryReadiness() + state.realm.legitimacy * 0.4; const attack = state.families[challenger.familyId].influence + challenger.skills.command * 3 + (choiceId === 'back' ? 15 : 0); if (choiceId === 'yield' || attack > defense) crown(challenger, events, 'En maktkamp förändrar rikets ledning', 35, false); else { state.families[challenger.familyId].influence = Math.max(10, state.families[challenger.familyId].influence - 20); challenger.stress = clamp(challenger.stress + 20, 0, 200); logEvent(state, events, 'coup_defeated', 'Maktövertagandet avvärjs', `${challenger.name} saknade tillräckligt stöd och militär styrka.`, [challenger.id, leader?.id]); } } }
 }
 
 const coupClosedReason = (state, story) => (!alive(state.people[story.actorId]) ? 'Utmanaren har avlidit; familjens maktbas består.' : story.actorId === state.offices.ruler.holderId ? 'Utmanaren innehar redan härskarämbetet.' : '');
@@ -228,9 +229,9 @@ function applyDiscovery(state, story, choiceId) {
 const actorLog = (story) => [story.actorId];
 const PROMISE_ROW = Object.freeze({ refresh: refreshCases, closedReason: promiseClosedReason, closedLog: () => [], keep: keepPromise,
   lapsesAtDue: 'waiting', stopsAdvance: null, closesWithRealm: true, promise: true, staleChoices: DEFAULT_STALE });
-const COURT_ROW = Object.freeze({ choices: (state, story, ctx) => courtStoryChoices(state, story, ctx.hooks),
-  resolve: settled((state, story, choiceId, events, ctx) => resolveCourtStory(state, story, choiceId, events, ctx.hooks)),
-  refresh: refreshCourt, closedReason: (state, story, ctx) => courtClosedReason(state, story, ctx.hooks),
+const COURT_ROW = Object.freeze({ choices: (state, story, ctx) => courtStoryChoices(state, story, ctx),
+  resolve: settled((state, story, choiceId, events, ctx) => resolveCourtStory(state, story, choiceId, events, ctx)),
+  refresh: refreshCourt, closedReason: (state, story, ctx) => courtClosedReason(state, story, ctx),
   lapsesAtDue: 'open', stopsAdvance: 'character-story', closesWithRealm: true, promise: false, staleChoices: DEFAULT_STALE });
 
 // One row per story type. Row order carries no meaning: REFRESH_PASSES fixes the order of the passes.
@@ -259,7 +260,7 @@ export const STORY_TYPES = Object.freeze({
     refresh: refreshCases, closedReason: () => '', closedLog: null,
     lapsesAtDue: null, stopsAdvance: null, closesWithRealm: false, promise: false, staleChoices: DEFAULT_STALE }),
   punish_crime: Object.freeze({ choices: (state, story) => punishCrimeChoices(state, story, { controller: canRule(state) }),
-    resolve: settled((state, story, choiceId, events, ctx) => resolvePunishment(state, story, choiceId, ctx.hooks, events)),
+    resolve: settled((state, story, choiceId, events, ctx) => resolvePunishment(state, story, choiceId, ctx, events)),
     refresh: refreshCases, closedReason: punishCrimeClosedReason, closedLog: actorLog,
     lapsesAtDue: 'open', stopsAdvance: null, closesWithRealm: false, promise: false, staleChoices: DEFAULT_STALE }),
   ransom_offer: Object.freeze({ choices: (state, story) => ransomChoices(state, story, { controller: canRule(state) }),
@@ -267,7 +268,7 @@ export const STORY_TYPES = Object.freeze({
     refresh: refreshCases, closedReason: ransomClosedReason, closedLog: actorLog,
     lapsesAtDue: 'open', stopsAdvance: null, closesWithRealm: false, promise: false, staleChoices: DEFAULT_STALE }),
   plot_uncovered: Object.freeze({ choices: plotUncoveredChoices,
-    resolve: settled((state, story, choiceId, events, ctx) => resolvePlotUncovered(state, story, choiceId, ctx.hooks, events)),
+    resolve: settled((state, story, choiceId, events, ctx) => resolvePlotUncovered(state, story, choiceId, ctx, events)),
     refresh: refreshCases, closedReason: plotUncoveredClosedReason, closedLog: actorLog,
     lapsesAtDue: 'open', stopsAdvance: null, closesWithRealm: false, promise: false, staleChoices: DEFAULT_STALE }),
   ...Object.fromEntries(COURT_STORY_TYPES.map((type) => [type, COURT_ROW])),
@@ -305,7 +306,7 @@ export function storyTypeChoices(state, story, ctx) {
   return storyTypeOf(story).choices(state, story, ctx);
 }
 
-/** Applies a choice to an open story; resolveStory in index.js has checked that it is open. */
+/** Applies a choice to an open story; resolveStory in storyTypeContext.js has checked that it is open. */
 export function resolveStoryType(state, story, choiceId, events, ctx) {
   storyTypeOf(story).resolve(state, story, choiceId, events, ctx);
 }

@@ -7,9 +7,9 @@ import { courtAnnualStep, refreshCourtStories, validateCourt } from './court.js'
 import { actionRandom, plotRandom } from './extensions.js';
 import { DISCONTENT_THRESHOLD, FORM_BASE, FOUNDERS, GRACE_MONTHS, JOIN_CHANCE, LEAVE_BELOW, MATURITY_PER_YEAR, ULTIMATUM_STRENGTH, claimantFor, discontentOf, factionStep, factionStrength, presentFactions, refreshFactions, validateFactions, voidFactions } from './factions.js';
 import { setRelationship } from './secrets.js';
-import { opinionCause } from './ledger.js';
 import { canRule, rulerOf } from './representation.js';
 import { rulerCandidates } from './succession.js';
+import { familySupport } from './support.js';
 
 const AREL = 'person-0-0';
 const ISET = 'person-0-1';
@@ -60,7 +60,7 @@ function certainAction() {
 
 // A reign old enough for a faction. The four adult Namars stand at about 25 from the first day, every other house below the threshold.
 const ready = (options = {}, months = GRACE_MONTHS) => { const state = base(options); state.reign.startedAt = addGameMonths(state.date, -months); return state; };
-const step = (state, events = []) => { factionStep(state, events, actionHooks(state)); return events; };
+const step = (state, events = []) => { factionStep(state, events); return events; };
 const stepOn = (state, stream) => { state.plotRngState = stream; return step(state); };
 function opinionOf(state, fromId, amount, toId = AREL) {
   const key = `${fromId}:${toId}`;
@@ -78,20 +78,21 @@ function record(state, fields = {}) {
 const withFaction = (state, fields) => { const faction = record(state, fields); state.factions.push(faction); return faction; };
 const everyoneKnown = { memberIds: FOUR, knownMemberIds: FOUR };
 
-// Family support reads the head's opinion of the ruler at 0.3 a point, so one opinion cause of the head sets it.
+// Family support reads the head's opinion of the ruler at 0.3 a point, so one more opinion cause of the head sets it.
 function supportAt(state, family, value) {
-  const hooks = actionHooks(state);
-  opinionCause(state, family.headId, rulerOf(state).id, (value - hooks.familySupport(family)) / 0.3, 'Provvärde', 'support-fixture', 10);
-  assert.equal(hooks.familySupport(family), value);
+  opinionOf(state, family.headId, (value - familySupport(state, family)) / 0.3, rulerOf(state).id);
+  assert.equal(familySupport(state, family), value);
 }
 
-// Nothing to hold against the crown: support 60 through the hook, legitimacy 60, no grievance, no trait, no fear and no seat. Every term then stands alone.
+// Nothing to hold against the crown: support 60, legitimacy 60, no grievance, no trait, no fear and no seat. Every term then stands alone.
+// The head of the house is Namar, so Talia's own opinion of the ruler leaves the support where it is.
 function neutral() {
   const state = base(), person = state.people[TALIA], family = state.families[NAMARS];
   state.realm.legitimacy = 60;
   Object.assign(family, { grievance: 0, influence: 45 });
   Object.assign(person, { traits: [], fear: 0 });
-  return { state, person, family, hooks: { ...actionHooks(state), familySupport: () => 60 } };
+  supportAt(state, family, 60);
+  return { state, person, family, support: 60 };
 }
 
 test('the constants are the brief\'s', () => {
@@ -99,15 +100,15 @@ test('the constants are the brief\'s', () => {
 });
 
 test('a neutral person holds no discontent', () => {
-  const { state, person, hooks } = neutral();
-  near(discontentOf(state, person, hooks), 0);
+  const { state, person } = neutral();
+  near(discontentOf(state, person), 0);
 });
 
 const TERMS = {
   'the opinion of the ruler counts half, against': [({ state }) => opinionOf(state, TALIA, -20), 10],
   'the opinion of the ruler counts half, for': [({ state }) => opinionOf(state, TALIA, 20), -10],
-  'family support under 60 counts 0.6': [({ hooks }) => { hooks.familySupport = () => 50; }, 6],
-  'family support over 60 counts 0.6': [({ hooks }) => { hooks.familySupport = () => 70; }, -6],
+  'family support under 60 counts 0.6': [(fixture) => { fixture.support = 50; }, 6],
+  'family support over 60 counts 0.6': [(fixture) => { fixture.support = 70; }, -6],
   'grievance counts half against the crown': [({ family }) => { family.grievance = -10; }, 5],
   'grievance in the crown\'s favour counts half': [({ family }) => { family.grievance = 10; }, -5],
   'legitimacy under 60 counts 0.3': [({ state }) => { state.realm.legitimacy = 50; }, 3],
@@ -126,50 +127,52 @@ const TERMS = {
   'a brave person at fear 14 does not': [({ person }) => { person.traits = ['brave']; person.fear = 14; }, -4.2],
   'a vengeful coward keeps half the loss': [({ person }) => { person.traits = ['vengeful', 'cautious']; person.fear = 20; }, 8 - 12 + 6],
 };
+// Grievance and a seat move the family's support as well, so each case pins it again after arranging: at 60, or at the case's own value.
 for (const [name, [arrange, expected]] of Object.entries(TERMS)) test(`discontentOf: ${name}`, () => {
   const fixture = neutral();
   arrange(fixture);
-  near(discontentOf(fixture.state, fixture.person, fixture.hooks), expected);
+  supportAt(fixture.state, fixture.family, fixture.support);
+  near(discontentOf(fixture.state, fixture.person), expected);
 });
 
 test('discontentOf: wanting the throne adds 8 beside the ambitious trait', () => {
-  const { state, person, family, hooks } = neutral();
+  const { state, person, family } = neutral();
   person.traits = ['ambitious'];
   family.influence = 50;
   assert.equal(ambitionOf(state, person), 'throne');
-  near(discontentOf(state, person, hooks), 10 + 8);
+  near(discontentOf(state, person), 10 + 8);
   family.influence = 49;
   assert.notEqual(ambitionOf(state, person), 'throne');
-  near(discontentOf(state, person, hooks), 10);
+  near(discontentOf(state, person), 10);
 });
 
 test('discontentOf: a nemesis of the ruler adds 10, in either id order', () => {
   const held = neutral();
   setRelationship(held.state, { kind: 'nemesis', aId: TALIA, bId: AREL });
-  near(discontentOf(held.state, held.person, held.hooks), 10);
+  near(discontentOf(held.state, held.person), 10);
   const reversed = neutral();
   setRelationship(reversed.state, { kind: 'nemesis', aId: AREL, bId: TALIA });
-  near(discontentOf(reversed.state, reversed.person, reversed.hooks), 10);
+  near(discontentOf(reversed.state, reversed.person), 10);
 });
 
 test('discontentOf: a nemesis of someone else and a rival of the ruler add nothing', () => {
-  const { state, person, hooks } = neutral();
+  const { state, person } = neutral();
   setRelationship(state, { kind: 'nemesis', aId: TALIA, bId: SERA });
   setRelationship(state, { kind: 'rival', aId: TALIA, bId: AREL });
   setRelationship(state, { kind: 'nemesis', aId: DARA, bId: AREL });
-  near(discontentOf(state, person, hooks), 0);
+  near(discontentOf(state, person), 0);
 });
 
 test('fear holds cautious nobles back and drives vengeful ones', () => {
-  const at = (traits, fear) => { const { state, person, hooks } = neutral(); Object.assign(person, { traits, fear }); return discontentOf(state, person, hooks); };
+  const at = (traits, fear) => { const { state, person } = neutral(); Object.assign(person, { traits, fear }); return discontentOf(state, person); };
   near(at(['cautious'], 40) - at(['cautious'], 0), -24);
   near(at(['vengeful'], 40) - at(['vengeful'], 0), 0);
   // A cautious noble stops at the threshold his vengeful neighbour keeps crossing.
-  const state = ready(), hooks = actionHooks(state);
+  const state = ready();
   for (const id of [DARA, KELAN]) state.people[id].traits = ['ambitious', 'cautious'];
   for (const id of FOUR) state.people[id].fear = 30;
-  assert.ok(discontentOf(state, state.people[DARA], hooks) < DISCONTENT_THRESHOLD);
-  assert.ok(discontentOf(state, state.people[TALIA], hooks) >= DISCONTENT_THRESHOLD);
+  assert.ok(discontentOf(state, state.people[DARA]) < DISCONTENT_THRESHOLD);
+  assert.ok(discontentOf(state, state.people[TALIA]) >= DISCONTENT_THRESHOLD);
   // Two free of fear are too few, so the frightened house founds nothing.
   stepOn(state, HIT);
   assert.deepEqual(state.factions, []);
@@ -219,8 +222,8 @@ test('the three most discontented found the faction, and the leader is the highe
 test('the formation chance is 40 plus the top discontent, by difficulty, at most 90', () => {
   for (const [difficulty, scale] of [['easy', 0.5], ['normal', 1], ['hard', 1.5]]) {
     const fresh = () => { const state = ready(); state.difficulty = difficulty; return state; };
-    const probe = fresh(), hooks = actionHooks(probe);
-    const top = Math.max(...FOUR.map((id) => discontentOf(probe, probe.people[id], hooks)));
+    const probe = fresh();
+    const top = Math.max(...FOUR.map((id) => discontentOf(probe, probe.people[id])));
     const chance = Math.min(90, (FORM_BASE + top) * scale);
     if (difficulty === 'hard') assert.equal(chance, 90, 'the hard chance meets the cap');
     const below = fresh(), above = fresh();
@@ -249,7 +252,7 @@ test('the ruler\'s own family cannot found a faction', () => {
   const state = ready();
   state.families[NAMARS].exiled = true;
   for (const id of [ISET, SERA, TAREK]) { state.people[id].traits = ['ambitious', 'vengeful']; opinionOf(state, id, -80); }
-  assert.ok(discontentOf(state, state.people[SERA], actionHooks(state)) >= DISCONTENT_THRESHOLD);
+  assert.ok(discontentOf(state, state.people[SERA]) >= DISCONTENT_THRESHOLD);
   stepOn(state, HIT);
   assert.deepEqual(state.factions, []);
   assert.equal(state.plotRngState, HIT);
@@ -361,7 +364,7 @@ test('members who calm down leave with no draw', () => {
   const faction = withFaction(state, { memberIds: [NAMAR, DARA, KELAN], knownMemberIds: [NAMAR, DARA, KELAN] });
   lukewarm(state, TALIA);
   calm(state, DARA);
-  assert.ok(discontentOf(state, state.people[DARA], actionHooks(state)) < LEAVE_BELOW);
+  assert.ok(discontentOf(state, state.people[DARA]) < LEAVE_BELOW);
   stepOn(state, HIT);
   assert.deepEqual(faction.memberIds, [NAMAR, KELAN]);
   assert.deepEqual(faction.knownMemberIds, [NAMAR, KELAN], 'a known member who left is no known member');
@@ -380,8 +383,8 @@ test('a member at exactly the leaving line stays, and half a point under it leav
     state.people[DARA].traits = [];
     opinionOf(state, DARA, opinion);
     supportAt(state, state.families[NAMARS], 60);
-    factionStep(state, [], actionHooks(state));
-    return { stays: faction.memberIds.includes(DARA), discontent: discontentOf(state, state.people[DARA], actionHooks(state)) };
+    factionStep(state, []);
+    return { stays: faction.memberIds.includes(DARA), discontent: discontentOf(state, state.people[DARA]) };
   };
   assert.deepEqual(atOpinion(-10), { stays: true, discontent: LEAVE_BELOW });
   assert.deepEqual(atOpinion(-9), { stays: false, discontent: LEAVE_BELOW - 0.5 });
@@ -634,7 +637,7 @@ test('a dead or imprisoned claimant is replaced through the chain', () => {
   const held = ready();
   const second = withFaction(held, { memberIds: FOUR });
   jail(held, SERA);
-  refreshFactions(held, [], actionHooks(held));
+  refreshFactions(held, []);
   assert.equal(second.claimantId, NAMAR);
 });
 
@@ -706,7 +709,7 @@ test('a refresh dissolves a faction under two members or with no claimant, and d
   orphan.people[SERA].diedAt = orphan.date;
   // Nobody is of age, so nobody can claim the throne for the faction.
   for (const person of Object.values(orphan.people)) person.bornAt = orphan.date;
-  refreshFactions(orphan, [], actionHooks(orphan));
+  refreshFactions(orphan, []);
   assert.deepEqual([hopeless.status, hopeless.outcome, hopeless.claimantId], ['closed', 'dissolved', null]);
   validateFactions(orphan);
 });
@@ -719,7 +722,7 @@ test('a refresh leaves a closed faction and the year\'s calm members alone', () 
   calm(state, TALIA);
   state.people[DARA].diedAt = state.date;
   const before = plain(state.factions);
-  refreshFactions(state, [], actionHooks(state));
+  refreshFactions(state, []);
   assert.deepEqual(plain(state.factions), before, `${faction.id} keeps its dead, and leaving is the year step's`);
 });
 

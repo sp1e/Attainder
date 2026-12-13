@@ -101,7 +101,8 @@
       "public/lang/**",
       "fmg/dist/**",
       "package.json",
-      "!**/*.map"
+      "!**/*.map",
+      "!**/*.test.js"
     ],
     "asarUnpack": [
       "scripts/**"

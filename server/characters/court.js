@@ -50,7 +50,7 @@ export function courtAnnualStep(state, events, hooks) {
   prestigeStep(state, wonderPrestigeFloor(state));
   nicknameStep(state, events);
   demandStep(state, events);
-  factionStep(state, events, hooks);
+  factionStep(state, events);
   stressPressureStep(state);
   breakdownStep(state, events);
   deathbedStep(state, events);
@@ -105,7 +105,7 @@ function closeStory(state, story, row, resolution, events) {
 
 /** Takes the gone out of the live faction, then closes a court story that fell away and expires one past its due date. Called last by refreshStories. */
 export function refreshCourtStories(state, events, hooks) {
-  refreshFactions(state, events, hooks);
+  refreshFactions(state, events);
   for (const story of state.stories.filter((item) => item.status === 'open' && Object.hasOwn(COURT_STORIES, item.type))) {
     // A forced abdication earlier in this loop has voided what the old reign left open.
     if (story.status !== 'open') continue;
