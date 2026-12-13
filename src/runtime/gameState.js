@@ -4436,6 +4436,14 @@ const applyPolityAndTerritoryImpacts = ({
   // an occupied region striped in its sovereign's colour until a settlement.
   for (const op of regionControlOps) {
     const regionId = op.regionId;
+    // Unowned historical land is unknown control, as for a transfer above: no
+    // capture or contest gives it a controller, whatever fromCode the op names.
+    if ((op.op === "control" || op.op === "contest") && historical
+      && !normalizeOptionalString(world.regionOwnershipOverrides[regionId])
+      && !normalizeOptionalString(world.regionSovereigntyOverrides[regionId])) {
+      console.warn(`[region control] refusing ${op.op} of "${regionId}": unowned historical land stays unowned.`);
+      continue;
+    }
     const currentController =
       normalizeOptionalString(world.regionOwnershipOverrides[regionId]) ||
       resolveOwner(op.fromCode) ||

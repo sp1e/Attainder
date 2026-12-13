@@ -235,3 +235,22 @@ test("a seatChanges entry that names the seat's name or the realm's id takes tha
   const once = applyHistorical(TAKE_COPAN_SEAT, named());
   assert.deepEqual(applyHistorical({ seatChanges: [{ settlementId: "Copán", status: "lost" }] }, once).lostSeatIds, ["copan-site"]);
 });
+
+// R8 for de-facto control: unowned historical land is unknown control, and no capture or contest changes that.
+test("a historical control op on unowned land is refused, whatever fromCode it names", () => {
+  const next = applyHistorical({ regionControlOps: [{ op: "control", regionId: "physical-1199", fromCode: "x", toCode: "copan" }] });
+  assert.equal(next.regionOwnershipOverrides["physical-1199"] || "", "", "the land stays unowned");
+  assert.equal(next.regionSovereigntyOverrides?.["physical-1199"], undefined);
+  assert.equal(next.regionClaimants?.["physical-1199"], undefined);
+  assert.equal(Object.hasOwn(next.polityOverrides, "x"), false, "no polity is founded for the refused op");
+  const held = applyHistorical({ regionControlOps: [{ op: "control", regionId: "r1", fromCode: "frankia", toCode: "copan" }] });
+  assert.equal(held.regionOwnershipOverrides.r1, "copan", "owned historical land can still be captured");
+});
+
+test("a historical contest of unowned land is refused", () => {
+  const next = applyHistorical({ regionControlOps: [{ op: "contest", regionId: "physical-1199", fromCode: "x", actorCode: "copan" }] });
+  assert.equal(next.regionOwnershipOverrides["physical-1199"] || "", "", "the land stays unowned");
+  assert.equal(next.regionClaimants?.["physical-1199"], undefined);
+  const owned = applyHistorical({ regionControlOps: [{ op: "contest", regionId: "r1", fromCode: "frankia", actorCode: "copan" }] });
+  assert.deepEqual(owned.regionClaimants.r1, ["copan"], "owned historical land can still be contested");
+});
