@@ -4,7 +4,7 @@ import { canExerciseMandate, getCharacterAge, getIncapacityCauseIds, isAdultChar
 import { attachMandateGrant, ensureMandateEpisodes, reconcileMandateEpisode, validateMandateEpisodes } from './mandateEpisodes.js';
 export { getCharacterAge } from './characterCapacity.js';
 
-import { ensureGovernance, refreshLegalClaims, registerAccession, familyRoyalClaim, claimSupportPenalty, relevantRegencies, royalRegency, regencyVeto, regencyVetoForRecord, consumeRegencyConsent, cleanHostCandidates, describeGovernance, validateGovernance } from './governance.js';
+import { ensureGovernance, refreshLegalClaims, registerAccession, familyRoyalClaim, relevantRegencies, royalRegency, regencyVeto, regencyVetoForRecord, consumeRegencyConsent, cleanHostCandidates, describeGovernance, validateGovernance } from './governance.js';
 import { ensurePortraitIdentity, freezeDeathAppearance, resolvePortraitState } from './portraitState.js';
 import { ensureHealthState, validateHealthState, runAnnualHealth, advanceHealthTransitions, getNextHealthTransitionDate, getTreatableConditions, treatCondition, recordBereavement, getConditionBurden, publicHealthConditions, ageDeathRisk, HEALTH_CONDITION_LABELS } from './health.js';
 import { fadeAll } from './memoryFade.js';
@@ -39,13 +39,11 @@ import { seatReaction } from './familyDemands.js';
 import { goalClosedReason, openGoals, setReignGoal } from './reign.js';
 import { nicknameOf, nicknameProgress } from './nicknames.js';
 import { reignHandover } from './handover.js';
-import { ELECTION_REASON_SV, electOutsider, electiveTiers, nextSuccessionLaw } from './election.js';
-import { electionOrder, presentElection, tallyElection } from './electors.js';
-import { primogenitureCandidates } from './succession.js';
+import { ELECTION_REASON_SV, deathSuccession, electOutsider, electionForecast, nextSuccessionLaw, partitionInheritance, reconcileLegalPosition, rulerCandidates } from './succession.js';
+import { familySupport, familySupportReasons, religiousSupport } from './support.js';
 import { biologicalFather, paternityStep, recordIllegitimacy } from './paternity.js';
 import { bastardClaimStep } from './bastardClaims.js';
 import { cadetBranchStep } from './cadetBranches.js';
-import { partitionInheritance } from './partition.js';
 import { correctionNote, traitsAtAdulthood, tutorProspect } from './tutoring.js';
 import { ensureRealmKind, presentRealm, validateRealmKind } from './realmKind.js';
 import { bondStep } from './bonds.js';
@@ -96,27 +94,9 @@ function addTribeActions(state, add) {
 // the view shows them as a new save does, and the save keeps its text.
 function presentLogEntry(entry) { const item = copy(entry); if (Array.isArray(item.participants)) item.participants = [...new Set(item.participants)]; if (typeof item.description === 'string') item.description = currentRefusalText(item.description); return item; }
 function visibleTo(state, item) { return item.knownBy === 'public' || item.public === true || (Array.isArray(item.knownBy) && item.knownBy.includes(activeRepresentative(state)?.id)); }
-function religiousSupport(state, id, excludedIds = []) { const exercisingId = realmExecutive(state)?.id; const treaty = state.projects.some((p) => p.kind === 'sanctuary' && p.status === 'active' && !excludedIds.includes(p.ownerId) && p.ownerId === exercisingId && compareGameDates(p.dueAt, state.date) > 0); return clamp((state.religions[id]?.support || 50) + (treaty ? 15 : 0)); }
-function familySupport(state, family, excludedIds = []) { const leader = rulerOf(state); if (!leader) return 30; const head = state.people[family.headId]; const seats = values(state.offices).filter((o) => !excludedIds.includes(o.holderId) && state.people[o.holderId]?.familyId === family.id && o.id !== 'ruler').length; const religious = religiousSupport(state, family.religionId, excludedIds); return clamp(40 + family.grievance + getPersonalOpinion(state, head?.id, leader.id) * 0.3 + seats * 6 + (religious - 50) * 0.2 + (family.id === leader.familyId ? 10 : 0) + claimSupportPenalty(state, family.id, excludedIds)); }
-function familySupportReasons(state, family) {
-  const leader = rulerOf(state); if (!leader) return [{ label: 'Interregnum', value: 30 }];
-  const seats = values(state.offices).filter((o) => o.id !== 'ruler' && state.people[o.holderId]?.familyId === family.id).length;
-  return [{ label: 'Grundläggande samarbete', value: 40 }, { label: 'Familjens intressen och oförrätter', value: rounded(family.grievance) }, { label: 'Familjeledningens personliga åsikt', value: rounded(getPersonalOpinion(state, family.headId, leader.id) * 0.3) }, { label: 'Ämbetsrepresentation', value: seats * 6 }, { label: 'Religiöst stöd', value: rounded((religiousSupport(state, family.religionId) - 50) * 0.2) }, { label: 'Familjen innehar tronen', value: family.id === leader.familyId ? 10 : 0 }, { label: 'Ett rättsligt tronanspråk förbigås', value: claimSupportPenalty(state, family.id) }];
-}
 function requirePerson(state, id, { grown = false } = {}) { const person = state.people[id]; if (!alive(person) || (grown && !adult(state, person))) throw new Error(grown ? 'Välj en levande myndig person.' : 'Personen lever inte eller saknas.'); return person; }
 function requireRule(state) { if (!canRule(state)) throw new Error('Beslutet kräver härskarens eller regentens mandat.'); }
 function requireOwn(state, person) { if (person.familyId !== controlledFamily(state)?.id) throw new Error('Familjebandet ger inte kontroll över denna persons beslut.'); }
-const meritScore = (state, p, excludedIds) => p.skills.diplomacy + p.skills.stewardship + familySupport(state, state.families[p.familyId], excludedIds) / 10;
-// The elective order and the electors' vote on it. Reads only and draws nothing.
-function electiveTally(state, oldRuler, people, excludedIds) { const score = (p) => meritScore(state, p, excludedIds); const tiers = electiveTiers(state, oldRuler, people, score); return { ordered: [...tiers.adults, ...tiers.minors, ...tiers.others], tally: tallyElection(state, oldRuler, tiers, score, (fromId, toId) => getPersonalOpinion(state, fromId, toId)) }; }
-function rulerCandidates(state, oldRuler = rulerOf(state), excludedIds = []) { const people = living(state).filter((p) => p.id !== oldRuler?.id && !excludedIds.includes(p.id)); if (state.realm.successionLaw === 'merit') return people.filter((p) => adult(state, p)).sort((a, b) => meritScore(state, b, excludedIds) - meritScore(state, a, excludedIds) || a.id.localeCompare(b.id)); if (state.realm.successionLaw === 'elective') { const { ordered, tally } = electiveTally(state, oldRuler, people, excludedIds); return electionOrder(ordered, tally); } return primogenitureCandidates(state, oldRuler, people, (p) => adult(state, p)); }
-// Both the actual death transition and its read-only forecast use this branch.
-// Exclusions omit a departing person's secondary offices and personal support
-// from candidate scoring without changing their saved record.
-function selectDeathSuccessor(state, previous, lawfulBeforeId, lawfulAfter, excludedIds = []) {
-  const candidate = previous.id === lawfulBeforeId ? lawfulAfter : rulerCandidates(state, previous, excludedIds)[0];
-  return alive(candidate) && !excludedIds.includes(candidate.id) ? candidate : null;
-}
 
 function successionPerson(state, person) {
   if (!alive(person)) return null;
@@ -133,8 +113,9 @@ export function getSuccessionForecast(state) {
   const available = state.realm.alive && alive(previous);
   const excludedIds = available ? [previous.id] : [];
   const lawful = state.people[state.realm.lawfulRulerId];
-  const lawfulAfter = previous?.id === lawful?.id ? rulerCandidates(state, previous, excludedIds)[0] : lawful;
-  const incoming = available ? selectDeathSuccessor(state, previous, state.realm.lawfulRulerId, lawfulAfter, excludedIds) : null;
+  // The death asks the Succession module the same question, so the forecast names whom the death will crown.
+  // An empty elective court elects a generated outsider at the death itself; the forecast names the election and creates nobody.
+  const { successor: incoming, fromOutside: electionFromOutside } = available ? deathSuccession(state, previous, { excludedIds }) : { successor: null, fromOutside: false };
   const regent = state.people[state.offices.ruler.regentId];
   const exercising = available ? royalRegency(state)?.phase === 'contested' && canExerciseMandate(regent, state.date) ? regent : realmExecutive(state) : null;
   const regency = state.regencies?.['office:ruler'];
@@ -143,8 +124,6 @@ export function getSuccessionForecast(state) {
   const current = successionPerson(state, exercising);
   const expected = successionPerson(state, incoming);
   const status = !state.realm.alive ? 'dissolved' : !alive(previous) ? 'vacant' : expected ? 'conditional' : 'no-successor';
-  // An empty elective court elects a generated outsider at the death itself; the forecast names the election and creates nobody.
-  const electionFromOutside = Boolean(available && !incoming && state.realm.successionLaw === 'elective');
   const personal = state.projects.filter((project) => project.status === 'active' && project.personal);
   const projectView = (project) => ({ id: project.id, title: project.title, kind: project.kind,
     ownerId: project.ownerId, ownerName: state.people[project.ownerId]?.name || 'Okänd uppdragsgivare',
@@ -155,7 +134,7 @@ export function getSuccessionForecast(state) {
     expectedRuler: expected, currentExercising: current,
     contestedCrown: Boolean(available && alive(lawful) && previous.id !== lawful.id),
     contestedRegency: Boolean(contestedRegency), currentUsesRegent: Boolean(exercising && exercising.id === regent?.id),
-    requiresRegency, electionFromOutside, election: available && state.realm.successionLaw === 'elective' ? presentElection(state, electiveTally(state, previous, living(state).filter((p) => p.id !== previous.id), excludedIds).tally, loyaltyPrecision(state)) : null, abilityChanges: current && expected ? current.ability?.action !== expected.ability?.action : null,
+    requiresRegency, electionFromOutside, election: available ? electionForecast(state, previous, excludedIds, loyaltyPrecision(state)) : null, abilityChanges: current && expected ? current.ability?.action !== expected.ability?.action : null,
     basis: 'Om bara den nuvarande härskaren avlider vid dagens datum och övriga förhållanden består. Senare dödsfall, nya lagar och maktkamper kan ändra utfallet.',
     authority: !available ? 'Inget aktivt härskarmandat att föra vidare.' : electionFromOutside ? 'Ingen vuxen vid hovet är behörig. Valet faller på en genererad person utanför hovet.' : !expected ? 'Ingen levande kandidat finns i dagens successionsordning.' : requiresRegency
       ? adult(state, incoming) ? 'Efterträdaren är svårt sjuk och behöver en behörig regent tills förmågan återkommer. Ämbetet och arvsrätten följer fortfarande efterträdaren.' : 'Efterträdaren är omyndig. En regent behöver utöva mandatet; barnets egen förmåga kan inte användas direkt. Regentens identitet och samtycke fastställs vid övergången.'
@@ -178,15 +157,6 @@ export function getSuccessionForecast(state) {
 }
 
 function chooseGuardian(state, familyId, childId) { const adults = byAge(state, familyMembers(state, familyId).filter((p) => adult(state, p) && p.id !== childId)); return adults[0]?.id || byAge(state, living(state).filter((p) => adult(state, p)))[0]?.id || null; }
-function reconcileLegalPosition(state, events) {
-  const previousId = state.realm.lawfulRulerId;
-  refreshLegalClaims(state, rulerCandidates);
-  if (previousId && state.realm.lawfulRulerId && previousId !== state.realm.lawfulRulerId) {
-    const person = state.people[state.realm.lawfulRulerId];
-    const event = logEvent(state, events, 'legal_succession', 'Det rättsliga tronanspråket förs vidare', person.name + ' ärver den erkända rätten. Faktisk kontroll över tronen prövas separat.', [previousId, person.id]);
-    remember(state, 'inherited_claim', event.title, event.participants, { causeId: event.id });
-  }
-}
 function refreshRepresentation(state, events = [], { silent = false } = {}) {
   ensureGovernance(state); ensureMandateEpisodes(state);
   const context = { emit: logEvent, events, silent, excluded: (person) => isImprisoned(state, person.id) };
@@ -290,8 +260,8 @@ function killPeople(state, ids, events, reason = 'Ålder och hälsa') {
   }
   reconcileLegalPosition(state, events);
   if (oldRuler && !alive(oldRuler)) {
-    const successor = selectDeathSuccessor(state, oldRuler, oldLawfulId, state.people[state.realm.lawfulRulerId]);
-    if (!successor && state.realm.successionLaw === 'elective') crown(state, electOutsider(state, oldRuler), events, ELECTION_REASON_SV, 55, oldRuler.id === oldLawfulId);
+    const { successor, fromOutside } = deathSuccession(state, oldRuler, { lawfulBeforeId: oldLawfulId });
+    if (fromOutside) crown(state, electOutsider(state, oldRuler), events, ELECTION_REASON_SV, 55, oldRuler.id === oldLawfulId);
     else crown(state, successor, events, 'Successionsordningen har tillämpats', 55, oldRuler.id === oldLawfulId);
     partitionInheritance(state, oldRuler, events);
   }
@@ -306,7 +276,7 @@ export function createCharacterState(options, { familyId, religions }) {
 }
 
 export function completeCharacterState(state, difficulty) {
-  ensureGovernance(state); ensureHealthState(state); ensureMandateEpisodes(state); ensureStoryDirector(state); ensureEventChains(state); ensureLineageState(state); state.difficulty = normalizeDifficulty(difficulty); ensureCharacterExtensions(state); refreshLegalClaims(state, rulerCandidates);
+  ensureGovernance(state); ensureHealthState(state); ensureMandateEpisodes(state); ensureStoryDirector(state); ensureEventChains(state); ensureLineageState(state); state.difficulty = normalizeDifficulty(difficulty); ensureCharacterExtensions(state); refreshLegalClaims(state);
   return state;
 }
 
@@ -455,13 +425,13 @@ export function estimateEnvoyRequest(state, request) { return estimateEnvoy(stat
 /** What the model may know to speak as a foreign ruler (envoys.js). Engine-side only. */
 export function getEnvoyBrief(state, realmId) { return envoyBrief(state, realmId); }
 /** The transitions a feature module calls back into the engine for (deaths, crownings and appointments), and the queries a module may not import.
- * rulerCandidates, familySupport and militaryReadiness are rules of this file (rulerCandidates moves to the Succession module in Task A3).
+ * militaryReadiness is a rule of this file. familySupport lives in support.js and stays here for now: factions.test.js and reign.test.js set it per case.
  * reign.js reads councilService here: when reign.js imports council.js, 34 of the 68 engine modules fail to load first with `ReferenceError: Cannot access 'IMPRISONED' before initialization` (actionOdds.js reads IMPRISONED at module top level).
- * Everything else a feature module imports from representation.js, ledger.js, kinship.js and actionContext.js. */
+ * Everything else a feature module imports: from representation.js, ledger.js, kinship.js, actionContext.js and succession.js (rulerCandidates). */
 export function actionHooks(state) {
   return { kill: (ids, events, reason) => killPeople(state, ids, events, reason),
     crown: (person, events, reason, legitimacy, lawful) => crown(state, person, events, reason, legitimacy, lawful), assignOffice: (office, candidate, events, reason) => assignOffice(state, office, candidate, events, reason),
-    familySupport: (family) => familySupport(state, family), rulerCandidates: () => rulerCandidates(state), militaryReadiness: () => getCharacterWorldEffects(state).militaryReadiness,
+    familySupport: (family) => familySupport(state, family), militaryReadiness: () => getCharacterWorldEffects(state).militaryReadiness,
     councilService: () => COUNCIL_SEATS.map((seat) => serviceOf(state, seat)) };
 }
 function rawStoryChoices(state, story) { const controller = canRule(state); const actor = activeRepresentative(state); const family = controlledFamily(state); const cost = (n, pub) => (pub ? !controller ? 'Kräver härskarmandat.' : state.realm.treasury < n ? 'Otillräcklig statskassa.' : '' : !householdRepresentative(state) ? 'Familjen saknar en handlingsförmögen företrädare.' : (family?.treasury || 0) < n ? 'Otillräcklig familjekassa.' : '');

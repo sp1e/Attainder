@@ -9,6 +9,7 @@ import { DISCONTENT_THRESHOLD, FORM_BASE, FOUNDERS, GRACE_MONTHS, JOIN_CHANCE, L
 import { setRelationship } from './secrets.js';
 import { opinionCause } from './ledger.js';
 import { canRule, rulerOf } from './representation.js';
+import { rulerCandidates } from './succession.js';
 
 const AREL = 'person-0-0';
 const ISET = 'person-0-1';
@@ -505,8 +506,8 @@ test('factions stop under an NPC ruler and under a minor', () => {
 
 test('the claimant is the oldest free sibling, then the first free adult in line, then the leader', () => {
   const state = ready();
-  const faction = withFaction(state), hooks = actionHooks(state);
-  const claimant = (useHooks = hooks) => claimantFor(state, faction, useHooks)?.id ?? null;
+  const faction = withFaction(state);
+  const claimant = () => claimantFor(state, faction)?.id ?? null;
   assert.equal(claimant(), SERA, 'Arel has no sibling, so the heir claims');
   jail(state, SERA, 1);
   // Iset married into Arel's house, so she stands with the outsiders by age and Namar, older, comes first.
@@ -520,28 +521,41 @@ test('the claimant is the oldest free sibling, then the first free adult in line
   assert.equal(claimant(), BAREK, 'a sibling in prison gives way');
   state.people[BAREK].bornAt = addGameMonths(state.date, -120);
   assert.equal(claimant(), NAMAR, 'a minor sibling gives way');
-  assert.equal(claimant({ ...hooks, rulerCandidates: () => [] }), NAMAR, 'nobody in line leaves the leader');
+  // Everyone but the ruler and the leader dies: a free leader is always in the line, so the line names him.
+  for (const person of Object.values(state.people)) if (![AREL, NAMAR].includes(person.id)) person.diedAt = state.date;
+  assert.equal(claimant(), NAMAR, 'the leader is the last free adult in line');
   state.people[NAMAR].diedAt = state.date;
-  assert.equal(claimant({ ...hooks, rulerCandidates: () => [] }), null, 'nobody at all');
+  assert.equal(claimant(), null, 'nobody at all');
 });
 
 test('the first free adult in line skips a minor', () => {
   const state = ready();
-  const faction = withFaction(state), hooks = actionHooks(state);
-  assert.equal(claimantFor(state, faction, { ...hooks, rulerCandidates: () => [state.people[MIRA], state.people[TAREK]] }).id, TAREK);
+  const faction = withFaction(state);
+  // With the heir dead the line runs through her minor children, Mira first, and then the adults by age, Tarek the eldest.
+  state.people[SERA].diedAt = state.date;
+  state.people[TAREK].bornAt = addGameMonths(state.people[AREL].bornAt, -12);
+  assert.deepEqual(rulerCandidates(state).slice(0, 3).map((person) => person.id), [MIRA, 'person-0-5', TAREK]);
+  assert.equal(claimantFor(state, faction).id, TAREK);
 });
 
 test('the chain passes over a person whose house is in exile', () => {
   const state = ready();
-  const faction = withFaction(state), hooks = actionHooks(state);
+  const faction = withFaction(state);
   for (const id of [AREL, BAREK, TALIA]) state.people[id].legalParentIds = [CHILDLESS];
-  assert.equal(claimantFor(state, faction, hooks).id, BAREK, 'the older sibling');
+  assert.equal(claimantFor(state, faction).id, BAREK, 'the older sibling');
   state.families[ESHMUNS].exiled = true;
-  assert.equal(claimantFor(state, faction, hooks).id, TALIA, 'the older sibling is in exile');
+  assert.equal(claimantFor(state, faction).id, TALIA, 'the older sibling is in exile');
   state.families[NAMARS].exiled = true;
-  assert.equal(claimantFor(state, faction, hooks).id, SERA, 'no sibling is left, so the line decides');
-  assert.equal(claimantFor(state, faction, { ...hooks, rulerCandidates: () => [state.people[BAREK], state.people[TAREK]] }).id, TAREK, 'the first in line is in exile');
-  assert.equal(claimantFor(state, faction, { ...hooks, rulerCandidates: () => [] }), null, 'the leader is in exile too');
+  assert.equal(claimantFor(state, faction).id, SERA, 'no sibling is left, so the line decides');
+  // Sera, first in line, joins an exiled house; her children are minors, and Tarek is made the eldest adult after them.
+  state.people[SERA].familyId = ESHMUNS;
+  state.people[TAREK].bornAt = addGameMonths(state.people[AREL].bornAt, -12);
+  assert.equal(rulerCandidates(state)[0].id, SERA);
+  assert.equal(claimantFor(state, faction).id, TAREK, 'the first in line is in exile');
+  state.families[SAFRAS].exiled = true;
+  jail(state, TAREK, 1);
+  jail(state, ISET, 2);
+  assert.equal(claimantFor(state, faction), null, 'the leader is in exile too');
 });
 
 test('factionStrength adds members, families, legitimacy, influence and age and subtracts dread', () => {

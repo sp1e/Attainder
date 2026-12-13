@@ -3,6 +3,7 @@ import { canExerciseMandate } from './characterCapacity.js';
 import { grantMatchesMandate, reconcileMandateEpisode } from './mandateEpisodes.js';
 import { SUCCESSION_LAW_LABELS_SV } from './content.js';
 import { controlledFamily } from './representation.js';
+import { rulerCandidates } from './succession.js';
 
 const values = (map) => Object.values(map || {});
 const alive = (person) => Boolean(person && !person.diedAt);
@@ -34,7 +35,8 @@ function claimRecord(state, personId, kind, origin) {
   return record;
 }
 
-export function refreshLegalClaims(state, candidates) {
+// The lawful claim passes to the first candidate of the Succession module, which imports this module back: rulerCandidates is read inside the function only.
+export function refreshLegalClaims(state) {
   ensureGovernance(state);
   if (!state.realm.alive) {
     for (const family of values(state.families)) for (const claim of family.claims) if (claim.status === 'active') {
@@ -45,11 +47,11 @@ export function refreshLegalClaims(state, candidates) {
   let lawful = state.people[state.realm.lawfulRulerId];
   if (!alive(lawful)) {
     const previous = lawful;
-    lawful = candidates(state, previous)[0] || state.people[state.offices.ruler.holderId] || null;
+    lawful = rulerCandidates(state, previous)[0] || state.people[state.offices.ruler.holderId] || null;
     state.realm.lawfulRulerId = lawful?.id || null;
     if (lawful && lawful.id !== previous?.id) state.realm.claimHistory.push({ date: state.date, type: 'legal_succession', fromId: previous?.id || null, toId: lawful.id, reason: 'Den rättsliga successionsordningen förs vidare separat från faktisk kontroll.' });
   }
-  const heir = lawful ? candidates(state, lawful)[0] : null;
+  const heir = lawful ? rulerCandidates(state, lawful)[0] : null;
   state.realm.legalHeirId = heir?.id || null;
   for (const family of values(state.families)) for (const claim of family.claims) if (claim.status === 'active') {
     const person = state.people[claim.personId];

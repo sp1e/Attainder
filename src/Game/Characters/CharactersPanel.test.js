@@ -2646,7 +2646,7 @@ function duelCourt(wanted) {
   const [heir, rival] = ["karl-den-yngre", "generated-courtier-1"];
   state.relations[`${heir}:${rival}`] ??= { fromId: heir, toId: rival, bonds: [], causes: [] };
   state.relations[`${heir}:${rival}`].causes.push({ id: "fixture", amount: -60, label: "Prov", causeId: "fixture", startAt: state.date, expiresAt: null });
-  duelStep(state, [], actionHooks(state));
+  duelStep(state, []);
   const story = state.stories.find((item) => item.type === "duel_challenge");
   for (let n = 0; wanted; n += 1) {
     const id = `${story.id}-${n}`;

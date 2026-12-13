@@ -6,6 +6,7 @@ import { bondBetween } from './bonds.js';
 import { isAdultCharacter } from './characterCapacity.js';
 import { getPersonalOpinion, logEvent, opinionCause, remember } from './ledger.js';
 import { activeRepresentative, controlledFamily, rulerOf } from './representation.js';
+import { rulerCandidates } from './succession.js';
 
 // The heir challenges a rival to a duel (spec docs/superpowers/specs/2026-11-10-duel-design.md). Historical campaigns only. Nothing here draws from a random stream: the fight is settled by a hash of the story id.
 export const DUEL_HATRED = -25, DUEL_CHAMPION_SILVER = 15, DUEL_DEATH = 0.25;
@@ -29,8 +30,8 @@ export function hashRoll(text) {
 }
 
 /** The first candidate for the throne when an adult of the player's family, free and not the ruler; else null. */
-export function duelHeir(state, hooks) {
-  const heir = hooks.rulerCandidates()[0], family = controlledFamily(state);
+export function duelHeir(state) {
+  const heir = rulerCandidates(state)[0], family = controlledFamily(state);
   return isFree(state, heir) && isAdultCharacter(heir, state.date) && heir.familyId === family?.id && heir.id !== rulerOf(state)?.id ? heir : null;
 }
 
@@ -45,9 +46,9 @@ export function duelRival(state, heir) {
 }
 
 /** In courtAnnualStep: on a historical campaign the heir challenges the most hated rival, at most one challenge in five years. */
-export function duelStep(state, events, hooks) {
+export function duelStep(state, events) {
   if (!state.historicalOrigin) return;
-  const heir = duelHeir(state, hooks), actor = activeRepresentative(state);
+  const heir = duelHeir(state), actor = activeRepresentative(state);
   // An heir who decides for the family needs no one's leave to fight.
   if (!heir || !actor || heir.id === actor.id) return;
   const recent = (story) => story.type === 'duel_challenge' && (story.status === 'open' || compareGameDates(addGameMonths(story.createdAt, QUIET_MONTHS), state.date) > 0);

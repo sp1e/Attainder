@@ -54,7 +54,7 @@ export function courtAnnualStep(state, events, hooks) {
   stressPressureStep(state);
   breakdownStep(state, events);
   deathbedStep(state, events);
-  duelStep(state, events, hooks);
+  duelStep(state, events);
   echoStep(state, events);
   plagueStep(state, events);
   foreignRealmStep(state, events);

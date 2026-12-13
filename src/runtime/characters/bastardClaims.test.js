@@ -1,7 +1,7 @@
 // A ruler's illegitimate child claims the throne. Spec: docs/superpowers/specs/2026-11-10-bastard-claimant-design.md.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { actionHooks, createCharacterSystem, executeCharacterCommand } from './index.js';
+import { createCharacterSystem, executeCharacterCommand } from './index.js';
 import { BASTARD_CLAIM_GRUDGE, BASTARD_CLAIM_LABEL, bastardClaimStep, claimLabel, royalBastards } from './bastardClaims.js';
 import { claimantFor } from './factions.js';
 import { createSecret, exposeSecret } from './secrets.js';
@@ -14,18 +14,18 @@ function court({ sire = SIRE, exposed = true } = {}) {
   const { state } = executeCharacterCommand(start, { id: 'abdicate', expectedRevision: start.revision, type: 'abdicate', payload: {} });
   const secret = createSecret(state, { type: 'illegitimate_child', subjectId: CHILD, holderIds: [MOTHER, sire], evidence: 'weak' });
   if (exposed) exposeSecret(state, secret.id);
-  return { state, secret, hooks: actionHooks(state) };
+  return { state, secret };
 }
 
-const claimant = (state, hooks) => claimantFor(state, { leaderId: COMMONER }, hooks).id;
+const claimant = (state) => claimantFor(state, { leaderId: COMMONER }).id;
 const causesOf = (state, fromId, toId) => state.relations[`${fromId}:${toId}`]?.causes.filter((cause) => cause.label === BASTARD_CLAIM_LABEL) ?? [];
 
 test('an exposed adult child of a former ruler claims before anyone else', () => {
-  const { state, hooks } = court();
+  const { state } = court();
   assert.deepEqual(royalBastards(state).map((row) => [row.child.id, row.sire.id]), [[CHILD, SIRE]]);
-  assert.equal(claimant(state, hooks), CHILD);
+  assert.equal(claimant(state), CHILD);
   const hidden = court({ exposed: false });
-  assert.notEqual(claimant(hidden.state, hidden.hooks), CHILD);
+  assert.notEqual(claimant(hidden.state), CHILD);
 });
 
 test('a hidden, dead, young or commoner-sired child makes no claim', () => {
@@ -35,7 +35,7 @@ test('a hidden, dead, young or commoner-sired child makes no claim', () => {
   assert.deepEqual(royalBastards(commoner.state), []);
   const young = court();
   young.state.people[CHILD].bornAt = young.state.date;
-  assert.notEqual(claimant(young.state, young.hooks), CHILD);
+  assert.notEqual(claimant(young.state), CHILD);
   const dead = court();
   dead.state.people[CHILD].diedAt = dead.state.date;
   assert.deepEqual(royalBastards(dead.state), []);
@@ -59,9 +59,9 @@ test('the yearly step gives the grudge once per ruler', () => {
 });
 
 test('the sitting ruler\'s own exposed child claims and bears the father no grudge', () => {
-  const { state, hooks } = court({ sire: RULER });
+  const { state } = court({ sire: RULER });
   assert.equal(state.offices.ruler.holderId, RULER);
-  assert.equal(claimant(state, hooks), CHILD);
+  assert.equal(claimant(state), CHILD);
   bastardClaimStep(state);
   assert.equal(causesOf(state, CHILD, RULER).length, 0);
 });

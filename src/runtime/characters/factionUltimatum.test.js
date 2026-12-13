@@ -612,7 +612,7 @@ test('the claimant falls through sibling, heir and leader and is replaced before
   const { state, faction, story } = opened();
   state.people[AREL].legalParentIds = [CHILDLESS];
   state.people[YARA].legalParentIds = [CHILDLESS];
-  assert.equal(claimantFor(state, faction, actionHooks(state)).id, YARA);
+  assert.equal(claimantFor(state, faction).id, YARA);
   faction.claimantId = YARA;
   jail(state, YARA);
   refreshCourtStories(state, [], actionHooks(state));
@@ -621,14 +621,15 @@ test('the claimant falls through sibling, heir and leader and is replaced before
   assert.ok(!story.description.includes(state.people[YARA].name));
 
   const crowned = [], engine = actionHooks(state);
-  const noHeirs = { ...engine, rulerCandidates: () => [], crown: (person, ...rest) => { crowned.push(person); return engine.crown(person, ...rest); } };
+  // The heir dies and her children are minors, so the next free adult in line is Namar, who leads the faction.
+  const spied = { ...engine, crown: (person, ...rest) => { crowned.push(person); return engine.crown(person, ...rest); } };
   state.people[SERA].diedAt = state.date;
-  refreshFactions(state, [], noHeirs);
-  assert.equal(faction.claimantId, NAMAR, 'no heir is left, so the leader stands');
-  assert.ok(ultimatumChoices(state, story, noHeirs).some((choice) => choice.label === `Abdikera till förmån för ${state.people[NAMAR].name}`));
+  refreshFactions(state, [], spied);
+  assert.equal(faction.claimantId, NAMAR, 'no adult heir is left, so the next in line stands');
+  assert.ok(ultimatumChoices(state, story, spied).some((choice) => choice.label === `Abdikera till förmån för ${state.people[NAMAR].name}`));
 
   state.date = story.dueAt;
-  refreshCourtStories(state, [], noHeirs);
+  refreshCourtStories(state, [], spied);
   assert.deepEqual(crowned.map((person) => person.id), [NAMAR]);
   validateFactions(state);
 });

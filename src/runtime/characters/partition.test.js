@@ -4,10 +4,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHistoricalCharacterSystem } from './scenarioSeed.js';
 import { actionHooks, normalizeCharacterSystem } from './index.js';
-import { PARTITION_GRUDGE, PARTITION_HEIRS, PARTITION_LABEL, PARTITION_YEARS, partitionInheritance } from './partition.js';
+import { PARTITION_GRUDGE, PARTITION_HEIRS, PARTITION_LABEL, PARTITION_YEARS } from './partition.js';
 import { ensurePortraitIdentity } from './portraitState.js';
 import { addGameMonths } from '../gameDates.js';
 import { householdRepresentative, rulerOf } from './representation.js';
+import { deathSuccession, partitionInheritance, reconcileLegalPosition } from './succession.js';
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const DATA = JSON.parse(readFileSync(new URL('../../../server/seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
@@ -23,7 +24,17 @@ function court(law = 'partition') {
 const add = (state, id, fields) => {
   state.people[id] = ensurePortraitIdentity({ ...plain(state.people[PIPPIN]), id, name: id, spouseId: null, mentorId: null, diedAt: null, biologicalParentIds: [], legalParentIds: [], portraitIdentityId: null, healthConditions: [], ...fields }, state.people);
 };
-const killKarl = (state) => { const events = []; actionHooks(state).kill(['karl'], events, 'Ett prov'); return events; };
+// Karl dies and the crown passes in the order the death takes (killPeople in index.js): the legal refresh, the Succession module's
+// successor, the engine's crowning, then the partition step. The rest of the death (bereavement, offices, stories) is left out.
+function killKarl(state) {
+  const events = [], karl = state.people.karl, lawfulBeforeId = state.realm.lawfulRulerId;
+  karl.diedAt = state.date;
+  reconcileLegalPosition(state, events);
+  const { successor } = deathSuccession(state, karl, { lawfulBeforeId });
+  actionHooks(state).crown(successor, events, 'Successionsordningen har tillämpats', 55, true);
+  partitionInheritance(state, karl, events);
+  return events;
+}
 const houseOf = (state, id) => state.families[state.people[id].familyId];
 const grudge = (state, fromId, toId) => state.relations[`${fromId}:${toId}`]?.causes.filter((cause) => cause.label === PARTITION_LABEL) ?? [];
 

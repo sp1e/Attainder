@@ -10,6 +10,7 @@ import { addPrestige, reignMonths } from './reign.js';
 import { isAdultCharacter } from './characterCapacity.js';
 import { getPersonalOpinion, logEvent, openStory, opinionCause } from './ledger.js';
 import { activeRepresentative, canRule, charge, rulerOf, stressFor } from './representation.js';
+import { rulerCandidates } from './succession.js';
 
 // Factions: discontented nobles gather against the ruler in secret, and the spymaster uncovers them a person at a time. A record is { id: 'faction-<n>', targetRulerId, leaderId, claimantId, memberIds, knownMemberIds, formedAt, status, outcome, quietUntil, ultimatumAt, dueAt, storyId, concessions, closedAt } and lives in state.factions. memberIds and knownMemberIds stay sorted, every known member is a member, and one faction lives at a time.
 // Silence is a hard rule. A forecast passes event text to the model, so forming, joining, leaving and dissolving write no event, no memory and no log line. A discovery logs and its text names nobody. While a faction lives, presentFactions is the only reader that reveals names, and only known ones.
@@ -117,11 +118,11 @@ export function discontentOf(state, person, hooks) {
 }
 
 /** The eldest free adult royal bastard whose birth is exposed, else the ruler's oldest free adult sibling, else the first free adult in line, else the leader, else null. */
-export function claimantFor(state, faction, hooks) {
+export function claimantFor(state, faction) {
   const ruler = rulerOf(state), free = (person) => isFree(state, person), leader = state.people[faction.leaderId];
   const sharesParent = (person) => person.id !== ruler?.id && person.legalParentIds.some((id) => ruler?.legalParentIds.includes(id));
   const [sibling] = Object.values(state.people).filter((person) => free(person) && sharesParent(person)).sort(byBirth);
-  return bastardClaimant(state, free) ?? sibling ?? hooks.rulerCandidates().find(free) ?? (free(leader) ? leader : null);
+  return bastardClaimant(state, free) ?? sibling ?? rulerCandidates(state).find(free) ?? (free(leader) ? leader : null);
 }
 
 function fullYears(from, to) {
@@ -159,7 +160,7 @@ function formFaction(state, hooks) {
   if (plotRandom(state) * 100 >= chance) return;
   const faction = { id: `faction-${++state.sequence}`, targetRulerId: rulerOf(state).id, leaderId: leader.id, claimantId: null, memberIds: sortedIds(founders.map((person) => person.id)), knownMemberIds: [], formedAt: state.date, status: 'active', outcome: null, quietUntil: null, ultimatumAt: null, dueAt: null, storyId: null, concessions: 0, closedAt: null };
   // The leader is a free adult, so the chain always ends in somebody.
-  faction.claimantId = claimantFor(state, faction, hooks).id;
+  faction.claimantId = claimantFor(state, faction).id;
   state.factions.push(faction);
 }
 
@@ -189,7 +190,7 @@ function settleFaction(state, faction, hooks) {
   if (faction.memberIds.length < MIN_MEMBERS) { closeFaction(state, faction, 'dissolved'); return; }
   if (!faction.memberIds.includes(faction.leaderId)) faction.leaderId = mostDiscontented(state, faction.memberIds.map((id) => state.people[id]), hooks)[0].id;
   const claimant = state.people[faction.claimantId];
-  if (!claimant || !isFree(state, claimant)) faction.claimantId = claimantFor(state, faction, hooks)?.id ?? null;
+  if (!claimant || !isFree(state, claimant)) faction.claimantId = claimantFor(state, faction)?.id ?? null;
   if (faction.claimantId === null) closeFaction(state, faction, 'dissolved');
   else if (faction.status === 'ultimatum') retellUltimatum(state, faction);
 }

@@ -15,22 +15,27 @@ Pure ESM exports from `index.js`; no I/O, browser globals or external dependenci
 
 ## Engine modules and the transition bag
 
-Feature modules import the campaign's shared rules from the module that owns them. Only `reign.js` still reads one of them, `councilService`, through `hooks`, for the reason given below.
+Feature modules import the campaign's shared rules from the module that owns them. Two still travel through `hooks`, for the reasons given below: `reign.js` reads `councilService` there, and `factions.js` and `reign.js` read `familySupport`.
 
 - `representation.js` owns Kampanjidentitet, Företrädare and Mandat: `rulerOf`, `controlledFamily`, `householdRepresentative`, `realmExecutive`, `activeRepresentative`, `canRule`, `royalDecisionReason(state, type)` and `consumeRoyalConsent`, the command sets (`isCommandAction`, `commandActor`), the payer rule (`payer(state, publicFunds)`, which `charge` and `payStory` both use), `charge`, `payStory(state, amount, publicFunds, tag, automatic)` for a story choice (through `charge` with no order, or straight from the payer's account when the engine chooses on its own), and the nature and stress costs (`fitsNature`, `natureStress`, `stressFor`). `canAct(state, person)` is the one capacity query that includes imprisonment: adult, alive, not incapacitated (`canExerciseMandate` in `characterCapacity.js`) and not in prison.
 - `ledger.js` owns the writes to the event log, Minne and opinion: `logEvent`, `remember`, `relation`, `opinionCause`, `getPersonalOpinion`, `opinionReasons`, `addBond` and `openStory`.
 - `kinship.js` owns `related` and `closeKin`.
 - `actionContext.js` owns the estimate contexts: `actionContext(state)` for the player and `npcActionContext(state, actorId)` for an NPC.
+- `succession.js` is the Succession module. It owns the candidate order under all four laws, `rulerCandidates(state, oldRuler = rulerOf(state), excludedIds = [])`, merit included; the successor at a death, `deathSuccession(state, oldRuler, { lawfulBeforeId = state.realm.lawfulRulerId, excludedIds = [] })`, which returns `{ successor, fromOutside }`; the election forecast, `electionForecast(state, oldRuler, excludedIds, precision)`; and the legal-claim refresh, `reconcileLegalPosition(state, events)`. The death (`killPeople` in `index.js`) and `getSuccessionForecast` both call `deathSuccession`, so the forecast names whom the death will crown. `fromOutside` is the one place that decides an election from outside the court: true under `elective` when nobody is left to crown. `election.js`, `electors.js` and `partition.js` are the Succession module's own files; other engine modules import their rules from `succession.js`, which re-exports `ELECTION_REASON_SV`, `electOutsider`, `nextSuccessionLaw`, `partitionInheritance` and the generated-person helpers `generatedAdultRecord` and `markGeneratedOrigin` (used by `alliances.js` and `renewal.js`). Nothing in the module draws randomness.
+- `support.js` owns family and religious support: `familySupport(state, family, excludedIds = [])`, `familySupportReasons` and `religiousSupport`. Merit reads `familySupport` with `excludedIds` to leave a departing person's offices, sanctuary and claim out.
+- `governance.js`: `refreshLegalClaims(state)` imports `rulerCandidates` from the Succession module; it no longer takes the candidates as an argument.
+- `content.js` holds `COUNCIL_SEATS`. `council.js` re-exports it; `electors.js` reads it from `content.js`, because importing `council.js` would bring `actionOdds.js` into the import group below.
 - `prisoners.js`: `imprisonRefusal(state, personId, people)` refuses the ruler and both representatives. `people` defaults to the live `{ ruler, active, household }`; `estimateAction` passes the people of its estimate context.
 
 `actionHooks(state)` in `index.js` is the transition bag. It holds the transitions a feature module calls back into the engine for, `kill`, `crown` and `assignOffice`, and the queries that cannot move without an import cycle:
 
-- `familySupport`, `rulerCandidates` and `militaryReadiness` are rules of `index.js` itself. A feature module that imported them would import `index.js`, which imports every feature module.
+- `militaryReadiness` is a rule of `index.js` itself. A feature module that imported it would import `index.js`, which imports every feature module.
+- `familySupport` lives in `support.js` and any module may import it. The bag still offers it because `factions.js` and `reign.js` read it through `hooks`, and `factions.test.js` and `reign.test.js` set it per case. `rulerCandidates` left the bag in Task A3: `duels.js`, `factions.js` and `governance.js` import it from `succession.js`.
 - `councilService` is read by `reign.js`. `reign.js` imports `representation.js` and `dread.js` directly, but not `council.js`: with that import, 34 of the 68 engine modules fail to load first in a fresh process with `ReferenceError: Cannot access 'IMPRISONED' before initialization`, because `actionOdds.js` reads `IMPRISONED` at module top level.
 
 `eventChains.js` imports `logEvent`, `remember` and `opinionCause` from `ledger.js` and `charge` from `representation.js`; its functions take no `hooks`. `storyDirector.js` imports the same ledger functions and `payStory`. `refreshDirectedStories` still receives `{ resolve }`, the callback into `index.js`'s `resolveStory` that lets an overdue story take its `ignore` choice. `resolveStory` is a rule of `index.js`, so the director cannot import it.
 
-`crimes.js`, `dread.js`, `extensions.js`, `governance.js`, `prisoners.js`, `reign.js` and `representation.js` import each other. None of them may read another's export at module top level: they read imports inside functions only. `actionOdds.js` reads `IMPRISONED` at top level and must stay outside that group; no module in the group may import it, directly or through another module.
+`cadetBranches.js`, `crimes.js`, `dread.js`, `election.js`, `electors.js`, `extensions.js`, `governance.js`, `partition.js`, `prisoners.js`, `reign.js`, `representation.js`, `succession.js` and `support.js` import each other. The Succession module and its files joined the group in Task A3: `governance.js` imports `succession.js`, which imports `governance.js`, `representation.js` and `support.js` back. None of them may read another's export at module top level: they read imports inside functions only. `actionOdds.js` reads `IMPRISONED` at top level and must stay outside that group; no module in the group may import it, directly or through another module.
 
 Action descriptor: `{ type, label, description, cost, stress, disabledReason, fields: [{ key, label, type: 'select', options: [{value,label}] }] }`. Payload keys are declared in each action's fields. Actions may be rendered generically. Selection-specific checks occur again when submitted. `cost` and `stress` are display strings; `disabledReason` is empty when broadly available. All selectable entities have stable IDs.
 
@@ -115,7 +120,7 @@ authority limits, campaign identity implications and project continuity by
 owner. No forecast fields are persisted.
 
 The forecast is conditional on only the current ruler dying at today's date.
-It shares the death-successor branch and candidate ranking with the runtime.
+It calls the Succession module's `deathSuccession` and `electionForecast`, the same functions the death uses.
 Optional candidate exclusions remove the departing person's office seats,
 personal sanctuary support and claim penalty from merit scores. Viewing does
 not simulate a transition, change state or consume RNG. Minor successors

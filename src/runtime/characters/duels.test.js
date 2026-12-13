@@ -32,7 +32,7 @@ function court({ hatred = -60 } = {}) {
 }
 function challenged(fields = {}) {
   const state = court(fields);
-  duelStep(state, [], actionHooks(state));
+  duelStep(state, []);
   return { state, story: duels(state)[0] };
 }
 // A copy of the story under an id whose hash rolls meet `wanted`, so a test can pick the outcome.
@@ -45,13 +45,13 @@ function withRolls(state, story, wanted) {
 
 test('the heir challenges the most hated rival outside the house, once, and draws nothing', () => {
   const state = court(), before = streams(state), events = [];
-  duelStep(state, events, actionHooks(state));
+  duelStep(state, events);
   const [story, ...rest] = duels(state);
   assert.equal(rest.length, 0);
   assert.deepEqual({ heir: story.heirId, rival: story.rivalId, actor: story.actorId, status: story.status, due: story.dueAt }, { heir: HEIR, rival: RIVAL, actor: 'karl', status: 'open', due: addGameMonths(state.date, 3) });
   assert.equal(story.title, `Karl den yngre utmanar ${state.people[RIVAL].name} på duell`);
   assert.equal(events.filter((event) => event.type === 'duel_challenge').length, 1);
-  duelStep(state, [], actionHooks(state));
+  duelStep(state, []);
   assert.equal(duels(state).length, 1, 'one open duel at a time');
   assert.deepEqual(streams(state), before);
   normalizeCharacterSystem(plain(state));
@@ -66,26 +66,26 @@ function heirGoverns(state) {
 test('no challenge in Hadara, above the hatred threshold, or against a rival of the heir\'s own house', () => {
   const hadara = court();
   delete hadara.historicalOrigin;
-  duelStep(hadara, [], actionHooks(hadara));
+  duelStep(hadara, []);
   assert.equal(duels(hadara).length, 0);
   const mild = court({ hatred: DUEL_HATRED + 1 });
-  duelStep(mild, [], actionHooks(mild));
+  duelStep(mild, []);
   assert.equal(duels(mild).length, 0);
   const kin = court({ hatred: 0 });
   grudge(kin, HEIR, BROTHER, -80);
-  duelStep(kin, [], actionHooks(kin));
+  duelStep(kin, []);
   assert.equal(duels(kin).length, 0);
   const own = court();
   heirGoverns(own);
-  assert.equal(duelHeir(own, actionHooks(own))?.id, HEIR);
+  assert.equal(duelHeir(own)?.id, HEIR);
   assert.equal(activeRepresentative(own)?.id, HEIR);
-  duelStep(own, [], actionHooks(own));
+  duelStep(own, []);
   assert.equal(duels(own).length, 0, 'an heir who decides for the family is never asked');
 });
 
 test('the court waits five years after a challenge before the next', () => {
   const { state: start, story } = challenged(), state = resolve(start, story.id, 'forbid');
-  const later = (months) => { const copy = plain(state); copy.date = addGameMonths(state.date, months); duelStep(copy, [], actionHooks(copy)); return duels(copy).length; };
+  const later = (months) => { const copy = plain(state); copy.date = addGameMonths(state.date, months); duelStep(copy, []); return duels(copy).length; };
   assert.equal(later(59), 1);
   assert.equal(later(60), 2);
 });
