@@ -70,6 +70,7 @@ import { useWorldState } from "./useWorldState.js";
 
 import { buildProvinceOutlinePaint, PROVINCE_OUTLINE_MIN_ZOOM } from "./provinceOutlineStyle.js";
 import { enforceMapLayerOrder } from "./mapLayerOrder.js";
+import { seatMarkerClick } from "./seatMarkers.js";
 import GroupAreaLayers from "./GroupAreaLayers.jsx";
 import { EMPTY_GROUP_AREA_DATA } from "./vnext/groupAreas.js";
 import { V_NEXT_MARKER_SHAPE_LAYER_IDS } from "./vnext/presentationPolicy.js";
@@ -1273,6 +1274,27 @@ const WorldMap = ({ isGlobe = false }) => {
     }
 
     dismissUnitPopup();
+
+    // A seat marker: its realm is selected, and the player's own court opens.
+    if (map.getLayer("seat-markers-shapes")) {
+      const seatHit = map.queryRenderedFeatures(event.point, { layers: ["seat-markers-shapes"] })[0];
+      if (seatHit) {
+        const props = seatHit.properties ?? {};
+        const [longitude, latitude] = seatHit.geometry?.coordinates ?? [event.lngLat.lng, event.lngLat.lat];
+        const marker = {
+          polityId: String(props.polityId ?? ""),
+          cityName: String(props.cityName ?? ""),
+          court: props.court === true || props.court === "true",
+          longitude,
+          latitude,
+        };
+        const { feature, openCourt } = seatMarkerClick(marker, { playerPolity: getPlayerCode() });
+        dismissRegionPopup();
+        onFeatureSelected(feature);
+        if (openCourt) window.dispatchEvent(new CustomEvent("oh:open-characters"));
+        return;
+      }
+    }
 
     const featureHit = featureAt();
     if (featureHit) {

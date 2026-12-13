@@ -8,6 +8,7 @@ import CameraCompass from "./CameraCompass.jsx";
 import HistoricalWater from "./HistoricalWater.jsx";
 import SeasonalSnow from "./SeasonalSnow.jsx";
 import SeatRulers from "./SeatRulers.jsx";
+import SeatMarkers from "./SeatMarkers.jsx";
 import { loadNatGeoDarkStyle } from "./natGeoDarkStyle.js";
 
 import { recordMapFreeze, recordMapTrace } from "../../runtime/mapPerfTrace.js";
@@ -1183,6 +1184,7 @@ function World({ mapRef, projection: requestedProjection, terrainEnabled, onInit
         {historicalDefaultInUse && <SeasonalSnow />}
         {historicalDefaultInUse && <HistoricalWater />}
         {historical && <SeatRulers />}
+        {historical && <SeatMarkers />}
       </Map>
       )}
       {isGlobe && (

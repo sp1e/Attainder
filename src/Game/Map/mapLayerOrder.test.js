@@ -135,3 +135,9 @@ test("a realm's outline sits over the relief and under the borders, and the play
   assert.ok(index("polity-boundaries") < index("polity-own-edge"));
   assert.ok(index("polity-own-edge") < index("group-areas-outline-casing"));
 });
+
+test("seat markers sit above cities and below map markers", () => {
+  assert.ok(index("seat-markers-shapes") > index("cities-labels"));
+  assert.ok(index("seat-markers-labels") > index("seat-markers-shapes"));
+  assert.ok(index("seat-markers-labels") < index("markers-shapes-strategic"));
+});
