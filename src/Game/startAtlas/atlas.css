@@ -43,8 +43,8 @@
 .atlas *,.atlas *::before,.atlas *::after{box-sizing:border-box}
 .atlas :where(h1,h2,h3,h4,p,dl,dd,ul){margin:0}
 .atlas :where(ul){list-style:none;padding:0}
-.atlas button,.atlas input,.atlas select{font:inherit;color:inherit}
-.atlas button{cursor:pointer;background:none;border:0;padding:0}
+:where(.atlas) button,:where(.atlas) input,:where(.atlas) select{font:inherit;color:inherit}
+:where(.atlas) button{cursor:pointer;background:none;border:0;padding:0}
 .atlas button:disabled{cursor:not-allowed}
 .atlas ::selection{background:var(--gold);color:var(--gold-ink)}
 .atlas input{caret-color:var(--gold);accent-color:var(--gold)}
@@ -357,6 +357,13 @@
   .atlas-peek span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
   .atlas-peek.is-away{transform:translateY(90px);opacity:0;pointer-events:none}
   .atlas-rail .atlas-list{padding-bottom:28px}
+}
+/* Phones: the brand keeps its whole name beside the four top buttons. */
+@media (max-width:420px){
+  .atlas-brand{gap:8px;padding-left:12px}
+  .atlas-brand h1{font-size:13px;letter-spacing:.12em}
+  .atlas-brand .atlas-i{width:22px;height:22px}
+  .atlas-topbar{gap:6px;padding:0 10px 0 4px}
 }
 @media (max-width:999px) and (prefers-reduced-motion:no-preference){
   .atlas{scroll-behavior:smooth}
