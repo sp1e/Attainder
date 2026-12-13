@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { buildPromptRegionCatalog } from './promptRegionCatalog.js';
-import { buildWorldSummary, filterToRenderedRegions, playerPolityLabel } from './promptContext.js';
+import { buildPlayerPolityRegionsText, buildWorldSummary, filterToRenderedRegions, playerPolityLabel } from './promptContext.js';
 import { normalizeWorldState } from '../../runtime/gameState.js';
 import { buildLookupContext, executeLookup } from './lookupTools.js';
 
@@ -74,4 +74,27 @@ test('same actual assembly retains stock rows for a legacy map', async () => {
   assert.match(result.worldSummary, /Ghana/);
   const ashanti = await assembleLookups(b).execute('find_region', { name: 'Ashanti' });
   assert.equal(ashanti.bestMatch.name, 'Ashanti');
+});
+
+// A seat-marker realm owns no mapped region; the model reads its seat, not an exile or a province list.
+const copanWorld = (lost = false) => normalizeWorldState({
+  regionOwnershipOverrides: {},
+  polityOverrides: { copan: { code: 'copan', name: 'Copán', aliases: [] } },
+  historicalScenario: { kind: 'historical',
+    polities: [{ id: 'copan', nameSv: 'Copán', kind: 'city-state', boundary: 'uncertain', territory: { mode: 'seat-marker' } }],
+    settlements: [{ id: 'copan-site', nameSv: 'Copán', polityId: 'copan', regionId: 'physical-1199', placement: 'marker', coordinates: [-89.1667, 14.8667] }] },
+  ...(lost ? { lostSeatIds: ['copan-site'] } : {}),
+});
+
+test('a seat-marker player reads its seat and no exile text', async () => {
+  const text = await buildPlayerPolityRegionsText({ world: copanWorld(), game: { country: 'copan' }, events: [], chats: [] });
+  assert.match(text, /SEAT-MARKER realm/);
+  assert.match(text, /seat at Copán/);
+  assert.doesNotMatch(text, /LANDLESS/);
+});
+
+test('a seat-marker player who lost the seat reads that', async () => {
+  const text = await buildPlayerPolityRegionsText({ world: copanWorld(true), game: { country: 'copan' }, events: [], chats: [] });
+  assert.match(text, /has lost its seat at Copán/);
+  assert.doesNotMatch(text, /LANDLESS/);
 });

@@ -1,4 +1,5 @@
 import { buildPromptRegionCatalog } from "./promptRegionCatalog.js";
+import { holdsSeat, seatMarkerSeat } from "../../../server/historicalTerritory.js";
 import dayjs from "dayjs";
 import { ASSETS_BASE } from "../../runtime/assetsBase.js";
 import { JSON_URLS, getNationTags, readJson } from "../../runtime/assets.js";
@@ -1428,6 +1429,13 @@ const LANDLESS_PLAYER_TEXT =
   + "and its story is about influence, alliances, insurgency, and the fight to gain "
   + "or retake territory — not about administering provinces it does not have.";
 
+// A seat-marker realm has no mapped land: its only presence is its seat. The model must not invent borders for it.
+export const seatMarkerPlayerText = (seat, { lost = false } = {}) => lost
+  ? `This polity is a SEAT-MARKER realm that has lost its seat at ${seat}. It remains a legal state with no land. Do not invent borders or provinces for it. It gains land only by taking a region that another realm owns.`
+  : `This polity is a SEAT-MARKER realm. It rules from its seat at ${seat}, and no source maps its land, so the map shows the seat as a point and draws no border. `
+    + "Do not invent borders, provinces or a territorial extent for it. It gains land only by taking a region that another realm owns. "
+    + "An event that takes the seat lists it in seatChanges, and an event that ends the realm must take its seat in the same event.";
+
 export const buildPlayerPolityRegionsText = async (bundle, regionCatalog = null) => {
   const playerCode = normalizeString(bundle.game.country);
   if (!playerCode) return "No player polity is currently set.";
@@ -1439,6 +1447,8 @@ export const buildPlayerPolityRegionsText = async (bundle, regionCatalog = null)
   // the player owns their country through the base tiles, not an override).
   // isPolityLandless is the shared source of truth for that line (see gameState).
   if (!owns) {
+    const seat = seatMarkerSeat(world, playerCode);
+    if (seat) return seatMarkerPlayerText(seat.nameSv || seat.id, { lost: !holdsSeat(world, playerCode) });
     return isPolityLandless(world, playerCode)
       ? LANDLESS_PLAYER_TEXT
       : "No explicit player region override list is currently recorded.";

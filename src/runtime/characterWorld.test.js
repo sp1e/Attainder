@@ -535,3 +535,12 @@ test('a saved city keeps placement marker and lost true, and any other value is 
     assert.throws(() => normalizeCharacterSystem(withCity(fields)), /Staden har ett ogiltigt kartläge/, JSON.stringify(fields));
   }
 });
+
+test('the character prompt names the seat as a seat-marker realm\'s territory', () => {
+  const copan = buildCharacterPromptContext(seatMarkerCampaign('copan').characterSystem);
+  assert.match(copan, /its seat is its territory/);
+  assert.doesNotMatch(copan, /it held a region before the event and holds none after it/);
+  const frankish = buildCharacterPromptContext(seatMarkerCampaign('carolingian-realm').characterSystem);
+  assert.match(frankish, /it held a region before the event and holds none after it/);
+  assert.doesNotMatch(frankish, /its seat is its territory/);
+});

@@ -11,6 +11,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  buildTargetDossierKernel,
   buildTargetStatsTerritorialBasisKernel,
   geometryCentroid,
   projectCountryStatsScenarioCatalog,
@@ -130,4 +131,22 @@ test("with no points anywhere, many components are not split into buckets by lis
   const overrides = Object.fromEntries(catalog.map((entry) => [entry.id, "Ruritania"]));
   const { macroPlan } = await basis(catalog, overrides);
   assert.equal(macroPlan.length, 1);
+});
+
+test("a seat-marker realm's territory line names its seat", async () => {
+  const copanWorld = {
+    regionOwnershipOverrides: {},
+    polityOverrides: { copan: { code: "copan", name: "Copán", aliases: [] } },
+    historicalScenario: { kind: "historical",
+      polities: [{ id: "copan", nameSv: "Copán", territory: { mode: "seat-marker" } }],
+      settlements: [{ id: "copan-site", nameSv: "Copán", polityId: "copan", placement: "marker" }] },
+  };
+  // The territory line sits in the dossier kernel, not in the territorial-basis kernel.
+  const context = buildTargetDossierKernel({
+    bundle: { world: copanWorld, events: [], game: {} },
+    code: "copan",
+    scenarioCatalog: regionsOf("Borduria", 3, "b"),
+  });
+  assert.match(context, /Territory: SEAT-MARKER realm\. It holds no mapped region and rules from its seat at Copán\./);
+  assert.doesNotMatch(context, /no regions on the current map are recorded/);
 });
