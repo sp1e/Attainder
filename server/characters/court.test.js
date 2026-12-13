@@ -6,6 +6,7 @@ import { presentCouncil } from './council.js';
 import { courtAnnualStep, onAccession, presentCourt, validateCourt } from './court.js';
 import { canRule, royalDecisionReason } from './representation.js';
 import { rulerCandidates } from './succession.js';
+import { familySupport } from './support.js';
 
 const HEIR = 'person-0-2';
 const KELAN = 'person-1-2';
@@ -127,7 +128,7 @@ test('the court hooks answer from the engine', () => {
   assert.equal(hooks.militaryReadiness(), getCharacterWorldEffects(state).militaryReadiness);
   assert.equal(royalDecisionReason(state, 'appoint'), '');
   assert.equal(rulerCandidates(state)[0].id, HEIR);
-  assert.equal(Math.round(hooks.familySupport(state.families['family-namar'])), view.families.find((family) => family.id === 'family-namar').support);
+  assert.equal(Math.round(familySupport(state, state.families['family-namar'])), view.families.find((family) => family.id === 'family-namar').support);
   assert.equal(canRule(base({ mode: 'family', familyId: 'family-namar' })), false);
   // A realm with nobody who can act refuses the appointment with the engine's own sentence.
   const empty = base(); empty.realm.alive = false;
