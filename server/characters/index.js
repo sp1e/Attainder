@@ -16,7 +16,7 @@ import { buildCatalogActions } from './actionCatalog.js';
 import { estimateAction } from './actionOdds.js';
 import { STAFF_ROLES, staffOf } from './courtStaff.js';
 import { presentResolutions, presentSchemes, recordNarrative, resolveAttempt, validateActionLog } from './actionResolution.js';
-import { refreshStoryTypes, resolveStoryType, staleChoice, storyLapseDates, storyTypeChoices, storyTypeOf } from './storyTypes.js';
+import { isPromiseStory, refreshStoryTypes, resolveStoryType, staleChoice, storyLapseDates, storyTypeChoices, storyTypeOf } from './storyTypes.js';
 import { feastRefusal, holdFeast, presentOccasions, validateOccasions } from './occasions.js';
 import { WONDER, WONDER_KINDS, completeWonder, startWonder, wonderRefusal } from './wonders.js';
 import { ensureForeignRealms, presentForeignRealms, validateForeignRealms } from './foreignRealms.js';
@@ -288,8 +288,8 @@ function validateReferences(state) {
   }
   for (const family of values(state.families)) if (!Number.isFinite(family.treasury) || family.treasury < 0 || !Number.isInteger(family.estates) || family.estates < 0 || (family.headId && !alive(state.people[family.headId])) || (family.guardianId && !alive(state.people[family.guardianId]))) throw new Error('Familjens tillgångar eller ledning är ogiltiga.');
   for (const city of values(state.cities)) if (!state.families[city.familyId] || !state.offices[city.governorOfficeId]) throw new Error('Staden saknar en giltig politisk koppling.');
-  // A promise reopens on its due date (its row lapses while waiting) and records the date it reopened.
-  for (const story of state.stories) if (storyTypeOf(story).lapsesAtDue === 'waiting' && Object.hasOwn(story, 'reopenedAt')) {
+  // A promise reopens on its due date and records the date it reopened.
+  for (const story of state.stories) if (isPromiseStory(story) && Object.hasOwn(story, 'reopenedAt')) {
     const canonical = (date) => typeof date === 'string' && Boolean(date) && normalizeGameDate(date) === date;
     const validDates = [story.reopenedAt, story.createdAt, story.dueAt].every(canonical);
     if (!validDates || compareGameDates(story.reopenedAt, state.date) > 0 || compareGameDates(story.reopenedAt, story.createdAt) < 0 || compareGameDates(story.dueAt, story.createdAt) < 0 ||
@@ -395,7 +395,8 @@ export function actionHooks(state) {
     councilService: () => COUNCIL_SEATS.map((seat) => serviceOf(state, seat)) };
 }
 // What the story registry (storyTypes.js) reads from the engine: the transition bag, the contexts of directed stories and chains, and resolveStory for a directed story past its due date. `automatic` marks a choice the engine makes for the player.
-function storyTypeContext(state, events = [], automatic = false) {
+// Exported for the registry's tests, which call each row with the context the engine gives it.
+export function storyTypeContext(state, events = [], automatic = false) {
   return { hooks: actionHooks(state), automatic, storyContext: (eventType) => storyContext(state, eventType), chainContext: () => chainContext(state),
     resolve: (story, choiceId) => resolveStory(state, story, choiceId, events, true) };
 }

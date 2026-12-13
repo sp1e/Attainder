@@ -18,15 +18,18 @@ import { directedStoryChoices, directedStoryInvalidReason, refreshDirectedStorie
 // - `choices(state, story, ctx)`: the choices the player sees. Reads only.
 // - `resolve(state, story, choiceId, events, ctx)`: applies a choice to an open story and settles it.
 // - `refresh(state, events, ctx)`: the pass that closes, expires or reopens stories of the type. Rows share passes, and
-//   refreshStoryTypes runs each pass once, in the order its first row appears in STORY_TYPES.
+//   refreshStoryTypes runs each pass of REFRESH_PASSES once, in that order.
 // - `closedReason(state, story, ctx)`: why the story falls now, or ''. The row's pass applies it.
 // - `lapsesAtDue`: the status in which the story's due date is a calendar step of its own ('open', 'waiting' or null).
 // - `stopsAdvance`: the interruption a newly opened story gives a longer advance ('character-story', 'health-care' or null).
 //   A ransom offer stops one only through the ransom watch the player turns on (src/runtime/characterWatches.js).
 // - `closesWithRealm`: whether the realm's dissolution closes the story while it is open or waiting.
 // - `staleChoices`: what an open story may fall back to after two years, after `defer` and before its first open choice. null keeps it open.
+// - `promise`: the story is an office promise. It can be deferred, waits, reopens on its due date and records `reopenedAt`,
+//   which normalization checks (isPromiseStory).
 // The rows of the cases pass also hold `closedLog(story)`, the participants of the closing entry (null closes without one),
-// and may hold `keep(state, story, events)`, which runs on a story that stays.
+// and may hold `keep(state, story, events)`, which runs on a story that stays. The cases pass gives their `closedReason` a `ctx`
+// with two more keys: `empowered`, the ids of the ruler and of the people the player acts through, and `ownFamilyId`.
 // `ctx` comes from storyTypeContext in index.js: `hooks` is actionHooks(state), `automatic` marks a choice the engine makes,
 // `storyContext(eventType)` and `chainContext()` build the contexts of directed stories and chains, and `resolve(story, choiceId)`
 // is resolveStory for a directed story past its due date. No module this file imports imports it back.
@@ -224,60 +227,67 @@ function applyDiscovery(state, story, choiceId) {
 
 const actorLog = (story) => [story.actorId];
 const PROMISE_ROW = Object.freeze({ refresh: refreshCases, closedReason: promiseClosedReason, closedLog: () => [], keep: keepPromise,
-  lapsesAtDue: 'waiting', stopsAdvance: null, closesWithRealm: true, staleChoices: DEFAULT_STALE });
+  lapsesAtDue: 'waiting', stopsAdvance: null, closesWithRealm: true, promise: true, staleChoices: DEFAULT_STALE });
 const COURT_ROW = Object.freeze({ choices: (state, story, ctx) => courtStoryChoices(state, story, ctx.hooks),
   resolve: settled((state, story, choiceId, events, ctx) => resolveCourtStory(state, story, choiceId, events, ctx.hooks)),
   refresh: refreshCourt, closedReason: (state, story, ctx) => courtClosedReason(state, story, ctx.hooks),
-  lapsesAtDue: 'open', stopsAdvance: 'character-story', closesWithRealm: true, staleChoices: DEFAULT_STALE });
+  lapsesAtDue: 'open', stopsAdvance: 'character-story', closesWithRealm: true, promise: false, staleChoices: DEFAULT_STALE });
 
-// Row order is pass order: chains, directed stories, the cases, the court. The court pass runs last: a forced abdication there crowns, and refreshStories in index.js then runs every pass again.
+// One row per story type. Row order carries no meaning: REFRESH_PASSES fixes the order of the passes.
 export const STORY_TYPES = Object.freeze({
   event_chain: Object.freeze({ choices: (state, story, ctx) => eventChainChoices(state, story, ctx.chainContext()),
     resolve: (state, story, choiceId, events, ctx) => resolveEventChain(state, story, choiceId, events, ctx.chainContext()),
     refresh: refreshChains, closedReason: (state, story, ctx) => eventChainClosedReason(state, story, ctx.chainContext()),
-    lapsesAtDue: 'open', stopsAdvance: 'character-story', closesWithRealm: false, staleChoices: null }),
+    lapsesAtDue: 'open', stopsAdvance: 'character-story', closesWithRealm: false, promise: false, staleChoices: null }),
   character_event: Object.freeze({ choices: (state, story, ctx) => directedStoryChoices(state, story, ctx.storyContext()),
     resolve: settled((state, story, choiceId, events, ctx) => resolveDirectedStory(state, story, choiceId, ctx.storyContext(), ctx.automatic), (state, story, ctx) => ctx.storyContext(story.eventType).actor),
     refresh: refreshDirected, closedReason: (state, story, ctx) => directedStoryInvalidReason(state, story, ctx.storyContext()),
-    lapsesAtDue: 'open', stopsAdvance: 'character-story', closesWithRealm: false, staleChoices: DEFAULT_STALE }),
+    lapsesAtDue: 'open', stopsAdvance: 'character-story', closesWithRealm: false, promise: false, staleChoices: DEFAULT_STALE }),
   health_care: Object.freeze({ choices: careChoices, resolve: settled(treatPatient, (state) => householdRepresentative(state)),
     refresh: refreshCases, closedReason: careClosedReason, closedLog: null,
-    lapsesAtDue: null, stopsAdvance: 'health-care', closesWithRealm: false, staleChoices: CARE_STALE }),
+    lapsesAtDue: null, stopsAdvance: 'health-care', closesWithRealm: false, promise: false, staleChoices: CARE_STALE }),
   office_promise: Object.freeze({ ...PROMISE_ROW, choices: promiseChoices(officePromiseChoices), resolve: settled(deferrable(applyOfficePromise)) }),
   promise_due: Object.freeze({ ...PROMISE_ROW, choices: promiseChoices(promiseDueChoices), resolve: settled(deferrable(applyPromiseDue)) }),
   legacy_claim: Object.freeze({ ...PROMISE_ROW, choices: promiseChoices(promiseDueChoices), resolve: settled(deferrable(applyPromiseDue)) }),
   stress_crisis: Object.freeze({ choices: crisisChoices, resolve: settled(applyCrisis),
     refresh: refreshCases, closedReason: (state, story) => (alive(state.people[story.actorId]) ? '' : 'Personens liv har avslutats.'), closedLog: null,
-    lapsesAtDue: null, stopsAdvance: null, closesWithRealm: false, staleChoices: DEFAULT_STALE }),
+    lapsesAtDue: null, stopsAdvance: null, closesWithRealm: false, promise: false, staleChoices: DEFAULT_STALE }),
   coup: Object.freeze({ choices: coupChoices, resolve: settled(applyCoup),
     refresh: refreshCases, closedReason: coupClosedReason, closedLog: actorLog,
-    lapsesAtDue: null, stopsAdvance: null, closesWithRealm: true, staleChoices: DEFAULT_STALE }),
+    lapsesAtDue: null, stopsAdvance: null, closesWithRealm: true, promise: false, staleChoices: DEFAULT_STALE }),
   discovery: Object.freeze({ choices: discoveryChoices, resolve: settled(applyDiscovery),
     refresh: refreshCases, closedReason: () => '', closedLog: null,
-    lapsesAtDue: null, stopsAdvance: null, closesWithRealm: false, staleChoices: DEFAULT_STALE }),
+    lapsesAtDue: null, stopsAdvance: null, closesWithRealm: false, promise: false, staleChoices: DEFAULT_STALE }),
   punish_crime: Object.freeze({ choices: (state, story) => punishCrimeChoices(state, story, { controller: canRule(state) }),
     resolve: settled((state, story, choiceId, events, ctx) => resolvePunishment(state, story, choiceId, ctx.hooks, events)),
     refresh: refreshCases, closedReason: punishCrimeClosedReason, closedLog: actorLog,
-    lapsesAtDue: 'open', stopsAdvance: null, closesWithRealm: false, staleChoices: DEFAULT_STALE }),
+    lapsesAtDue: 'open', stopsAdvance: null, closesWithRealm: false, promise: false, staleChoices: DEFAULT_STALE }),
   ransom_offer: Object.freeze({ choices: (state, story) => ransomChoices(state, story, { controller: canRule(state) }),
     resolve: settled((state, story, choiceId, events) => resolveRansom(state, story, choiceId, events)),
     refresh: refreshCases, closedReason: ransomClosedReason, closedLog: actorLog,
-    lapsesAtDue: 'open', stopsAdvance: null, closesWithRealm: false, staleChoices: DEFAULT_STALE }),
+    lapsesAtDue: 'open', stopsAdvance: null, closesWithRealm: false, promise: false, staleChoices: DEFAULT_STALE }),
   plot_uncovered: Object.freeze({ choices: plotUncoveredChoices,
     resolve: settled((state, story, choiceId, events, ctx) => resolvePlotUncovered(state, story, choiceId, ctx.hooks, events)),
     refresh: refreshCases, closedReason: plotUncoveredClosedReason, closedLog: actorLog,
-    lapsesAtDue: 'open', stopsAdvance: null, closesWithRealm: false, staleChoices: DEFAULT_STALE }),
+    lapsesAtDue: 'open', stopsAdvance: null, closesWithRealm: false, promise: false, staleChoices: DEFAULT_STALE }),
   ...Object.fromEntries(COURT_STORY_TYPES.map((type) => [type, COURT_ROW])),
 });
 
 // A type the registry does not know, as an old save may hold: it can only be acknowledged, and nothing else touches it.
 const UNKNOWN_TYPE = Object.freeze({ choices: () => [{ id: 'acknowledge', label: 'Noterat', description: 'Följden läggs till i historiken.', cost: '0 silver', stress: '0', disabledReason: '' }],
-  resolve: settled(() => {}), refresh: null, closedReason: () => '', lapsesAtDue: null, stopsAdvance: null, closesWithRealm: false, staleChoices: DEFAULT_STALE });
-const REFRESH_PASSES = Object.freeze([...new Set(Object.values(STORY_TYPES).map((row) => row.refresh))]);
+  resolve: settled(() => {}), refresh: null, closedReason: () => '', lapsesAtDue: null, stopsAdvance: null, closesWithRealm: false, promise: false, staleChoices: DEFAULT_STALE });
+// The refresh passes in the order they run: chains, directed stories, the cases, the court. Every row's `refresh` is one of them.
+// The court pass runs last: a forced abdication there crowns, and refreshStories in index.js then runs every pass again.
+export const REFRESH_PASSES = Object.freeze([refreshChains, refreshDirected, refreshCases, refreshCourt]);
 
 /** The row of a story's type. */
 export function storyTypeOf(story) {
   return Object.hasOwn(STORY_TYPES, story.type) ? STORY_TYPES[story.type] : UNKNOWN_TYPE;
+}
+
+/** Whether the story is an office promise, whose reopening date normalization checks. */
+export function isPromiseStory(story) {
+  return storyTypeOf(story).promise;
 }
 
 /** The interruption a newly opened story of this type gives a longer advance: 'health-care', 'character-story' or null. The caller decides what counts as new. */
@@ -300,7 +310,7 @@ export function resolveStoryType(state, story, choiceId, events, ctx) {
   storyTypeOf(story).resolve(state, story, choiceId, events, ctx);
 }
 
-/** Runs every refresh pass once, in row order. */
+/** Runs every refresh pass once, in the order of REFRESH_PASSES. */
 export function refreshStoryTypes(state, events, ctx) {
   for (const pass of REFRESH_PASSES) pass(state, events, ctx);
 }
