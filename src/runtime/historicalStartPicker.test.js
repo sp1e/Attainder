@@ -22,8 +22,11 @@ test('a blank query groups every playable polity by region, then era, then date'
     ['Europa', [['Tidig medeltid', ['Bysantinska riket', 'Emiratet Córdoba', 'Furstendömet Benevento', 'Karls rike (karolingiska riket)', 'Kungariket Asturien', 'Kyrkostaten']],
       ['Högmedeltid', ['Frankrike', polityName(options, 'default')]]]],
     ['Mellanöstern och Nordafrika', [['Bronsålder', [polityName(options, 'egypt-3000bc')]], ['Tidig medeltid', ['Abbasidiska kalifatet', 'Aghlabidiska emiratet']], ['Högmedeltid', ['Almohaderna']]]],
+    // Charlemagne 1.5.0 adds the seat-marker realms: the Uyghur Khaganate in Central Asia, Copán and Aguateca in the Americas.
+    ['Centralasien', [['Tidig medeltid', ['Uiguriska khaganatet']]]],
     ['Östasien', [['Tidig medeltid', ['Silla', 'Tangriket']]]],
     ['Sydostasien', [['Högmedeltid', ['Khmerriket']]]],
+    ['Amerika', [['Tidig medeltid', ['Aguateca', 'Copán']]]],
   ];
   assert.deepEqual(shape(groupHistoricalStartRows(rows, '')), expected);
   assert.deepEqual(shape(groupHistoricalStartRows(rows, '   ')), expected);
@@ -47,8 +50,11 @@ test('a row names the polity kind for every kind but a state, and the search fin
   const rows = historicalStartRows([...options, city]);
   assert.equal(rows.find(r => r.key === 'city/venice').kindLabelSv, 'stadsstat');
   assert.equal(rows.find(r => r.key === 'charlemagne-800/papal-states').kindLabelSv, '');
-  assert.ok(options.flatMap(o => o.polities).every(p => p.kind === 'state'), 'the shipped options carry kind state');
-  assert.deepEqual(keys(groupHistoricalStartRows(rows, 'stadsstat')), ['city/venice']);
+  // Every shipped polity is a state but the three seat-marker realms of Charlemagne 1.5.0.
+  const shippedKinds = Object.fromEntries(options.flatMap(o => o.polities).filter(p => p.kind !== 'state').map(p => [p.id, p.kind]));
+  assert.deepEqual(shippedKinds, { copan: 'city-state', aguateca: 'city-state', 'uyghur-khaganate': 'confederation' });
+  assert.equal(rows.find(r => r.key === 'charlemagne-800/uyghur-khaganate').kindLabelSv, 'förbund');
+  assert.deepEqual(keys(groupHistoricalStartRows(rows, 'stadsstat')).sort(), ['charlemagne-800/aguateca', 'charlemagne-800/copan', 'city/venice']);
 });
 
 test('search ignores case, diacritics and stray whitespace', () => {
@@ -68,7 +74,7 @@ test('a polity with no region entry lands under Övriga, last', () => {
   const egypt = options.find(o => o.scenarioId === 'egypt-3000bc');
   const stray = { ...egypt, scenarioId: 'imported', polities: [{ ...egypt.polities[0], id: 'invented-polity', name: 'Påhittat rike', regionId: undefined }] };
   const groups = groupHistoricalStartRows(historicalStartRows([...options, stray]), '');
-  assert.deepEqual(groups.map(g => g.regionId), ['europe', 'mena', 'east-asia', 'southeast-asia', 'other']);
+  assert.deepEqual(groups.map(g => g.regionId), ['europe', 'mena', 'central-asia', 'east-asia', 'southeast-asia', 'americas', 'other']);
   assert.equal(groups.at(-1).labelSv, 'Övriga');
   assert.deepEqual(keys([groups.at(-1)]), ['imported/invented-polity']);
 });
