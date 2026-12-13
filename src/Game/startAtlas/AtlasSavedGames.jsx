@@ -21,6 +21,7 @@ function GameRow({ game, chosen, active, tabStop, onSelect, language }) {
 }
 
 const NAV_KEYS = ['ArrowUp', 'ArrowDown', 'Home', 'End'];
+const MENU_KEYS = NAV_KEYS;
 const SORTS = [['last', 'Senast spelade'], ['most', 'Mest spelade']];
 
 /**
@@ -55,11 +56,12 @@ export function SavedGamesRail({ games, loaded, sort, onSort, selectedId, active
         {SORTS.map(([id, label]) => <button key={id} type="button" role="radio" aria-checked={sort === id} tabIndex={sort === id ? 0 : -1} onClick={() => onSort(id)}>{label}</button>)}
       </div>}
       <p className="atlas-count atlas-num">{eventsLine(shelf.reduce((sum, game) => sum + (game.eventCount ?? 0), 0))}</p>
-      <div className="atlas-list" role="radiogroup" aria-label="Sparade spel" onKeyDown={onKeyDown}>
-        {shelf.map(row)}
+      {/* The shelf and the archive are two radio groups with one tab stop between them: the list holds one choice. */}
+      <div className="atlas-list" onKeyDown={onKeyDown}>
+        {shelf.length > 0 && <div role="radiogroup" aria-label="Sparade spel">{shelf.map(row)}</div>}
         {archivedCount > 0 && <>
-          <h2 className="atlas-group-region">{`Arkiverade (${archivedCount})`}</h2>
-          {games.archived.map(row)}
+          <h2 className="atlas-group-region" id="atlas-archived-heading">{`Arkiverade (${archivedCount})`}</h2>
+          <div role="radiogroup" aria-labelledby="atlas-archived-heading">{games.archived.map(row)}</div>
         </>}
       </div>
     </>}
@@ -110,6 +112,21 @@ export function SavedGameFooter({ game, active, busy, onPlay, onArchive, onEdit,
     document.addEventListener('keydown', onKey);
     return () => { document.removeEventListener('pointerdown', onPointerDown, true); document.removeEventListener('keydown', onKey); };
   }, [open, exporting]);
+  // The menu opens with its first item focused; the arrows, Home and End move through it and Tab leaves it closed.
+  useEffect(() => {
+    if (open) menuRef.current?.querySelector?.('[role="menuitem"]:not(:disabled)')?.focus();
+  }, [open]);
+  const onMenuKeyDown = event => {
+    if (event.key === 'Tab') { if (!exporting) setOpen(false); return; }
+    if (!MENU_KEYS.includes(event.key)) return;
+    event.preventDefault();
+    const items = [...(event.currentTarget.querySelectorAll?.('[role="menuitem"]:not(:disabled)') ?? [])];
+    if (items.length === 0) return;
+    const at = items.indexOf(event.target);
+    const index = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
+      : (Math.max(at, 0) + (event.key === 'ArrowUp' ? items.length - 1 : 1)) % items.length;
+    items[index].focus();
+  };
   const runExport = async () => {
     setExporting(true);
     try { await onExport(game); } finally { setExporting(false); setOpen(false); }
@@ -121,10 +138,10 @@ export function SavedGameFooter({ game, active, busy, onPlay, onArchive, onEdit,
         <AtlasIcon name="archive" /><span>{game.archived ? 'Avarkivera' : 'Arkivera'}</span></button>
       <button type="button" className="atlas-sec2 is-square" ref={buttonRef} aria-haspopup="menu" aria-expanded={open} aria-label={busy ? 'Arbetar…' : 'Fler val för spelet'}
         disabled={busy} onClick={() => setOpen(value => !value)}><AtlasIcon name="more" /></button>
-      {open && <div className="atlas-menu" role="menu" ref={menuRef}>
-        <button type="button" role="menuitem" disabled={exporting} onClick={() => { setOpen(false); onEdit(game.id); }}><AtlasIcon name="edit" /><span>Redigera</span></button>
-        <button type="button" role="menuitem" disabled={exporting} onClick={() => { setOpen(false); onClone(game); }}><AtlasIcon name="clone" /><span>Klona</span></button>
-        <button type="button" role="menuitem" disabled={exporting} onClick={runExport}><AtlasIcon name="export" /><span>{exporting ? 'Exporterar…' : 'Exportera'}</span></button>
+      {open && <div className="atlas-menu" ref={menuRef}><div className="atlas-menu-items" role="menu" aria-label="Fler val för spelet" onKeyDown={onMenuKeyDown}>
+        <button type="button" role="menuitem" tabIndex={-1} disabled={exporting} onClick={() => { setOpen(false); onEdit(game.id); }}><AtlasIcon name="edit" /><span>Redigera</span></button>
+        <button type="button" role="menuitem" tabIndex={-1} disabled={exporting} onClick={() => { setOpen(false); onClone(game); }}><AtlasIcon name="clone" /><span>Klona</span></button>
+        <button type="button" role="menuitem" tabIndex={-1} disabled={exporting} onClick={runExport}><AtlasIcon name="export" /><span>{exporting ? 'Exporterar…' : 'Exportera'}</span></button></div>
         <p>Ett exporterat spel innehåller kampanjens samtal, rådgivare och händelser. Läs igenom det innan du delar det offentligt.</p>
       </div>}
     </div>
