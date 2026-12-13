@@ -92,6 +92,7 @@ test('the card offers a scenario only for a valid summary of the current schema 
   assert.equal(offersHistoricalStart({id:'a',historicalSummary:{...summary,schema:3}}),false,'a summary from before map coverage');
   assert.equal(offersHistoricalStart({id:'a',historicalSummary:{...summary,schema:4}}),false,'a summary from before the mechanics note and the full check');
   assert.equal(offersHistoricalStart({id:'a',historicalSummary:{...summary,schema:5}}),false,'a summary from before territory modes');
+  assert.equal(offersHistoricalStart({id:'a',historicalSummary:{...summary,schema:7}}),false,'a summary from a later schema');
   assert.equal(offersHistoricalStart({id:'a',historicalSummary:{...summary,polities:[]}}),false);
   assert.equal(offersHistoricalStart({id:'a',historicalSummary:null}),false);
   assert.equal(offersHistoricalStart({id:'a'}),false);
