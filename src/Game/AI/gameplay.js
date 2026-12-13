@@ -311,6 +311,7 @@ import {
   scriptedBeatsInSpan,
   worldShareShortfall,
 } from "./worldDirection.js";
+import { seatMarkerSeat, seatMarkerTerritoryLine } from "../../../server/historicalTerritory.js";
 import { addGameDays, compareGameDates, diffGameDays, gameDateDayNumber, normalizeGameDate, parseGameDate } from "../../runtime/gameDates.js";
 import { readCharacterWatches } from "../../runtime/characterWatchSettings.js";
 import {
@@ -1602,6 +1603,7 @@ const buildTemplateVariables = async (bundle, options = {}) => {
   if (bundle.world?.characterSystem) {
     const visible = await viewAsSeen(bundle);
     variables.characterContext = buildCharacterPromptContext(visible.world?.characterSystem, {
+      world: visible.world,
       targetDate: ["jumpForward", "autoJumpForward"].includes(taskKey) ? options.targetDate || "" : "",
       watches: options.characterWatches || [],
     });
@@ -4292,7 +4294,7 @@ const withLatestTurnEventIds = (world, rewrite) => {
 // did applied with nothing on the timeline to say so.
 const OWN_CONSEQUENCE_IMPACTS = [
   "regionTransfers", "regionClaims", "regionControlOps", "polityChanges",
-  "createdChats", "unitOps", "markerOps", "spyOps", "groupOps", "actionIds",
+  "createdChats", "unitOps", "markerOps", "spyOps", "groupOps", "actionIds", "seatChanges",
 ];
 const eventCarriesOwnConsequence = (event) =>
   OWN_CONSEQUENCE_IMPACTS.some((key) => normalizeArray(event?.impacts?.[key]).length > 0)
@@ -8736,6 +8738,8 @@ const buildTargetDossier = async (bundle, code, normalizedWorld = null) => {
         owned.length > names.length ? ", …" : ""
       }`,
     );
+  } else if (code && seatMarkerSeat(world, code)) {
+    lines.push(seatMarkerTerritoryLine(world, code));
   } else if (code) {
     lines.push(
       overrides.length > 0

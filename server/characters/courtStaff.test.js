@@ -91,6 +91,14 @@ test('the name takes the numeric part of the id modulo the name pool', () => {
   assert.equal(ensureStaff(state, 'family-safra', 'servant').name, `${NAME_POOL[18]} (Tjänare)`);
 });
 
+test('a court with a staff name numbers its staff under that name', () => {
+  const state = fresh();
+  state.staffNameSv = 'Hovfolk i Copán';
+  const before = Object.keys(state.courtStaff).length;
+  assert.equal(ensureStaff(state, 'family-arel', 'cook').name, `Hovfolk i Copán ${before + 1} (Kock)`);
+  assert.equal(ensureStaff(state, 'family-arel', 'physician').name, `Hovfolk i Copán ${before + 2} (Läkare)`);
+});
+
 test('the staff member is born exactly thirty years before the campaign date, on the game calendar', () => {
   const state = fresh();
   const staff = ensureStaff(state, 'family-arel', 'guard_captain');

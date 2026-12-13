@@ -263,6 +263,34 @@ The start card's `Källor och osäkerhet` block shows how many polities are play
 
 The controller ran Playwright at `dc08c497` on 2026-11-08 after `npm run build`, with a fresh `OH_DATA_DIR` on the server (4167) and cleared browser storage on the web adapter (5199), `/api/local-models/status` stubbed on both. C-1 reads the John package through one of its four playable courts; the line is the same for each.
 
+## Seat-marker realms, Phase 7
+
+Charlemagne 1.5.0 adds Copán, Aguateca and the Uyghur Khaganate as playable courts whose only map presence is a seat marker, and Tikal, Calakmul and Palenque as markers without a court; this run checks them on both adapters.
+
+| ID | Check | Expected |
+| --- | --- | --- |
+| S-1 | Copán, realm mode | The map shows Copán's seat in its colour with its name; a click on it opens the court |
+| S-2 | Copán court and start card | Ruler `Överlevnad osäker`; courtiers end in `(genererad)`; staff `Hovfolk i Copán 1 (Kock)` and onward; `Tronföljd: val`; `Källor och osäkerhet` shows the succession note and the new coverage line |
+| S-3 | One household command, reload | The command stands |
+| S-4 | One year turn | The chronicle names no border for Copán |
+| S-5 | Uyghur Khaganate, family mode | S-1 to S-4 at Ordu-Baliq |
+| S-6 | Tikal, Calakmul, Palenque | A marker each; a click opens no court |
+| S-7 | Console | 0 errors |
+
+| ID | Server | Web |
+| --- | --- | --- |
+| S-1 | Card row `Copán · 800 e.Kr. · stadsstat`. The marker is a purple dot labelled `Copán` at 14.87, -89.17; a click opens `Rike & familjer` | Same |
+| S-2 | Yax Pasaj Chan Yopaat, 55, shows `Överlevnad osäker`; Härförare, Kansler and Präst i Copán (genererad); `Tronföljd: val`. The card reads `Källorna ger ingen tronföljdsregel för Copáns hov år 800.` and `Spelbara riken i starten: 13. Av dem har 3 bara ett säte på kartan. På kartan utan spelbart hov: Tikal, Calakmul, Palenque. Kartområden utan granskad ägare: 214.` The staff member `Hovfolk i Copán 1 (Kock)` appears when the Kock agent of S-3 is hired, on 25/2 801 | Same, including `Hovfolk i Copán 1 (Kock)` |
+| S-3 | `Snoka` against Kansler i Copán (genererad) with the Kock as agent, 10 silver from the family purse, action points 4 to 3. After reload and `Aktuellt`, `Pågående intriger` lists it, due 25/2 801 | Same |
+| S-4 | Real local Claude turn to 25/12 801, kept after reload; 15 events. No event names a border or territory for Copán, and no seat was lost. The two events that mention a border concern Benevento and Barcelona | Real local Claude turn to 25/12 801, kept after reload; no event names a border for Copán |
+| S-5 | `Hovhus 1 (genererat)`, representative Härförare i Ordu-Baliq (genererad), 34. Card: `Källorna ger ingen tronföljdsregel för khaganens hov år 800. Forskningen avvisar ett regelbundet råd som väljer efter förmåga.` and the same coverage line; `Tronföljd: val`. Marker `Uiguriska khaganatet` at Ordu-Baliq, 47.43, 102.66, opens the court. `Snoka` stood after reload. Turn to 25/12 801 with `Hovfolk i Ordu-Baliq 1 (Kock)`; border mentions concern Tang and Byzantium only. Huaixin shows no `Överlevnad osäker`, because his survival claim is sourced | Same; the turn's border mentions concern Tang's frontier passes only |
+| S-6 | Three markers, each in its own colour and label. A click shows only the map popup `Kartobjekt · Storstad` with the realm as owner | Same |
+| S-7 | 0 errors | 3 errors: `403` from `/api/local-models/generate` before the test bridge below was in place; 0 after |
+
+Run on `f97fec3e` on 2026-12-13 with the Playwright MCP tools in Chromium at 1280 × 800. Step 1 checks on that head: the serial suite ran 6256 tests with 6252 passing, 0 failing, 2 skipped and 2 todo; `npm run build` and `npm run build:web` exited 0; `build-historical-scenarios`, `check-start-coverage`, `check-polity-regions` and `check-locale-sidecars` with `--check` exited 0. The server ran `node server/server.js` on port 4167 with a fresh `OH_DATA_DIR` and `OH_ASSETS_DIR` pointing at local map data; its first start lacked `OH_ASSETS_DIR`, gave map-tile 404s and was replaced by a fresh one. The web adapter ran `vite preview --mode web` over the `dist-web` build on port 5199 with cleared storage. `/api/local-models/status` was stubbed on both. Each turn used local Claude through the server's model bridge. The Vite proxy rewrites the host header, so the bridge refused the web page's requests as cross-origin; the test then forwarded `/api/local-models/generate` to the bridge with same-origin headers, as the earlier Charlemagne web turn served both from one origin. The web campaigns stayed in IndexedDB. Stored-prefix replay was not exercised.
+
+Two visual minors: each marker seat draws the city label and the marker label, so the name appears twice, and a court's ruler portrait covers the city label of its seat. Both adapters' Uyghur turns closed with `Huaixin blir guvernör: Ordu-Baliq`, which makes the khagan governor of his own seat.
+
 ## Closure
 
 The controller accepted Task 6 with the documented limits, and final documentation review approved publication subject to current-head CI. CI passed at `2066a55`; the PR tracks the current head and merge state. Preserve source attribution and licenses, and exclude private material from publication. The annual 3300 BC–AD 1530 historical-reference research and turn-end popup remain a separate pending milestone.

@@ -147,17 +147,17 @@ test('the start card lists the shipped starts under start and region headings wi
   assert.equal(label.length,1); assert.equal(textOf(label[0]),'Sök rike, härskare eller tid'); assert.ok(searchField(tree));
   const list=findAll(tree,n=>n.props?.className==='atlas-list')[0];
   assert.deepEqual(findAll(list,n=>n.type==='h2').map(h=>h.props.children.map(textOf)),[['Cirka 3000 f.Kr.','Bronsålder'],['800 e.Kr.','Tidig medeltid'],['1200 e.Kr.','Högmedeltid'],['1500 e.Kr.','Senmedeltid']]);
-  assert.deepEqual(findAll(list,n=>n.type==='h3').map(textOf),['Mellanöstern och Nordafrika','Europa','Mellanöstern och Nordafrika','Östasien','Europa','Mellanöstern och Nordafrika','Sydostasien','Amerika']);
-  assert.equal(startRows(tree).length,17);
+  assert.deepEqual(findAll(list,n=>n.type==='h3').map(textOf),['Mellanöstern och Nordafrika','Europa','Mellanöstern och Nordafrika','Centralasien','Östasien','Amerika','Europa','Mellanöstern och Nordafrika','Sydostasien','Amerika']);
+  assert.equal(startRows(tree).length,20);
   const papal=startRows(tree).find(r=>r.props['data-start-key']==='charlemagne-800/papal-states');
   assert.equal(rowName(papal),'Kyrkostaten');
   assert.ok(rowSub(papal).startsWith('800 e.Kr. · Leo III'));
   // One radio group per region under a start, named by both headings; the headings stand outside the groups.
   const groups=findAll(list,n=>n.props?.role==='radiogroup');
-  assert.equal(groups.length,8);
+  assert.equal(groups.length,10);
   assert.ok(groups.every(g=>/^atlas-start-\S+-heading atlas-start-\S+$/.test(g.props['aria-labelledby'])));
   assert.ok(groups.every(g=>findAll(g.props.children,n=>n.type==='h2'||n.type==='h3').length===0));
-  assert.equal(groups.flatMap(startRows).length,17);
+  assert.equal(groups.flatMap(startRows).length,20);
 });
 
 test('a row names the polity kind after the start, and a state row names none', async () => {
@@ -265,8 +265,7 @@ test('the sources block says what the chosen start covers', async () => {
   startRows(tree).find(r=>r.props['data-start-key']==='default/johns-realms').props.onClick(); tree=render();
   assert.ok(paragraphs(tree).includes('Spelbara riken i starten: 4. På kartan utan spelbart hov: Västra Xia, Chimú. Kartområden utan granskad ägare: 280.'));
   startRows(tree).find(r=>r.props['data-start-key']==='charlemagne-800/carolingian-realm').props.onClick(); tree=render();
-  assert.ok(paragraphs(tree).includes('Spelbara riken i starten: 10. Kartområden utan granskad ägare: 214.'));
-  assert.ok(paragraphs(tree).every(text=>!text.includes('På kartan utan spelbart hov')));
+  assert.ok(paragraphs(tree).includes('Spelbara riken i starten: 13. Av dem har 3 bara ett säte på kartan. På kartan utan spelbart hov: Tikal, Calakmul, Palenque. Kartområden utan granskad ägare: 214.'));
   // The chosen court's note on what the game simplifies follows the coverage line and changes with the court.
   const noteOf=(scenarioId,polityId)=>options.find(o=>o.scenarioId===scenarioId).polities.find(p=>p.id===polityId).mechanicsNote;
   for (const key of ['world-1500/aztec-empire','world-1500/inca-empire','charlemagne-800/byzantine-empire']) {
@@ -419,7 +418,7 @@ test('a press on a start in the time strip chooses its first realm, and clears t
   const render=()=>driver.render(React.createElement(card.default,{}));
   render(); await settle(); let tree=render();
   const strip=()=>card.drawn.timeline;
-  assert.deepEqual(JSON.parse(JSON.stringify(strip().starts.map(s=>[s.scenarioId,s.label,s.count]))),[['egypt-3000bc','Cirka 3000 f.Kr.',1],['charlemagne-800','800 e.Kr.',10],['default','1200 e.Kr.',4],['world-1500','1500 e.Kr.',2]]);
+  assert.deepEqual(JSON.parse(JSON.stringify(strip().starts.map(s=>[s.scenarioId,s.label,s.count]))),[['egypt-3000bc','Cirka 3000 f.Kr.',1],['charlemagne-800','800 e.Kr.',13],['default','1200 e.Kr.',4],['world-1500','1500 e.Kr.',2]]);
   assert.equal(strip().value,'charlemagne-800');
   searchField(tree).props.onChange({target:{value:'leo'}}); tree=render();
   strip().onChoose('charlemagne-800'); tree=render();
@@ -440,9 +439,9 @@ test('the map pins every realm, lights the chosen start, and follows the search'
   render(); await settle(); let tree=render();
   const map=()=>card.drawn.map;
   const active=()=>map().pins.filter(p=>p.active).map(p=>p.key);
-  assert.equal(map().pins.length,17);
+  assert.equal(map().pins.length,20);
   assert.equal(map().selectedKey,'charlemagne-800/carolingian-realm');
-  assert.equal(active().length,10); assert.ok(active().every(key=>key.startsWith('charlemagne-800/')));
+  assert.equal(active().length,13); assert.ok(active().every(key=>key.startsWith('charlemagne-800/')));
   assert.equal(map().pins.find(p=>p.key==='charlemagne-800/papal-states').pin.ort,'Rom');
   const papalRow=()=>startRows(tree).find(r=>r.props['data-start-key']==='charlemagne-800/papal-states');
   papalRow().props.onFocus(); tree=render();
@@ -451,7 +450,7 @@ test('the map pins every realm, lights the chosen start, and follows the search'
   assert.equal(map().hoverKey,null);
   searchField(tree).props.onChange({target:{value:'leo'}}); tree=render();
   assert.deepEqual(active(),['charlemagne-800/papal-states']);
-  assert.equal(map().pins.filter(p=>p.hidden).length,16,'the pins the search leaves out are hidden');
+  assert.equal(map().pins.filter(p=>p.hidden).length,19,'the pins the search leaves out are hidden');
   map().onChoose('charlemagne-800/papal-states'); tree=render();
   assert.equal(map().selectedKey,'charlemagne-800/papal-states','a pin chooses its realm');
   assert.deepEqual(startRows(tree).filter(r=>r.props['aria-checked']).map(r=>r.props['data-start-key']),['charlemagne-800/papal-states']);

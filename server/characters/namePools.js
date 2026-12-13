@@ -4,6 +4,8 @@ export const NAME_POOL_LIMITS = Object.freeze({ names: 200, length: 40 });
 const KEYS = Object.freeze(['id', 'male', 'female']);
 const plain = (value) => value !== null && typeof value === 'object' && !Array.isArray(value);
 const validName = (name) => typeof name === 'string' && name.length > 0 && name.length <= NAME_POOL_LIMITS.length && name.trim() === name && !/[()]/.test(name);
+/** True for a court's staff name: the same rule as a pool name, one to 40 characters, trimmed, no parentheses. */
+export const validStaffName = validName;
 const validNames = (names) => Array.isArray(names) && names.length > 0 && names.length <= NAME_POOL_LIMITS.names
   && names.every(validName) && new Set(names).size === names.length;
 
@@ -27,8 +29,9 @@ export function poolStaffName(state, n) {
   return names[n % names.length];
 }
 
-/** A save's pool: absent, or valid and only in a historical campaign. */
+/** A save's pool and staff name: each absent, or valid and only in a historical campaign. */
 export function validateNamePool(state) {
+  if (Object.hasOwn(state, 'staffNameSv') && (!state.historicalOrigin || !validStaffName(state.staffNameSv))) throw new Error('Sparfilens hovfolksnamn är ogiltigt.');
   if (!Object.hasOwn(state, 'namePool')) return;
   if (!state.historicalOrigin || !validNamePool(state.namePool)) throw new Error('Sparfilens namnlista är ogiltig.');
 }

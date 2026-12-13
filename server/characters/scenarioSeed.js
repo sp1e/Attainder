@@ -41,7 +41,7 @@ function seedPerson(authored, date) {
   return person;
 }
 
-function seedCourt(state, court) {
+function seedCourt(state, court, settlements) {
   for (const authored of court.people) state.people[authored.id] = seedPerson(authored, state.date);
   for (const family of court.families) state.families[family.id] = {
     id: family.id, name: family.name || family.id, color: family.color || '#8b7961',
@@ -60,7 +60,9 @@ function seedCourt(state, court) {
   };
   for (const city of court.cities) {
     const governorOfficeId = `governor:${city.id}`;
-    state.cities[city.id] = { id: city.id, name: city.name || city.id, regionId: city.regionId, familyId: city.familyId, baseRevenue: 18, infrastructure: 0, unrest: 12, governorOfficeId };
+    // Written only for a marker seat, so cities inside their polygon keep their bytes.
+    const marker = settlements.find(s => s.id === city.settlementId)?.placement === 'marker';
+    state.cities[city.id] = { id: city.id, name: city.name || city.id, regionId: city.regionId, familyId: city.familyId, baseRevenue: 18, infrastructure: 0, unrest: 12, governorOfficeId, ...(marker ? { placement: 'marker' } : {}) };
     state.offices[governorOfficeId] = { id: governorOfficeId, name: `Guvernör: ${city.name || city.id}`, kind: 'governor', holderId: null, cityId: city.id, regentId: null, history: [], publicBudget: 30 };
   }
   for (const person of Object.values(state.people)) for (const spouseId of spouseIdsOf(person)) state.relations[`${person.id}:${spouseId}`] = { fromId: person.id, toId: spouseId, bonds: ['partner'], causes: [] };
@@ -81,12 +83,13 @@ export function createHistoricalCharacterSystem({ historicalScenario, date, poli
     state.realm.successionLaw = court.successionLaw ?? 'primogeniture';
     state.realm.kind = polity.kind ?? 'state';
     state.historicalOrigin = publicHistoricalOrigin({ ...h, polityNoteSv: polity.noteSv, mechanicsNoteSv: court.mechanics.noteSv });
-    seedCourt(state, court);
+    seedCourt(state, court, h.settlements);
     // Read before the package is narrowed to the chosen court; draws no randomness.
     state.foreignRealms = seedForeignRealms(h, polityId);
     state.tribes = seedTribes(h, polityId);
     const namePool = seedNamePool(court);
     if (namePool) state.namePool = namePool;
+    if (court.staffNameSv !== undefined) state.staffNameSv = court.staffNameSv;
     completeCharacterState(state, difficulty);
     state.log.push({ id: `event-${++state.sequence}`, date, type: 'foundation', title: 'Det historiska hovet tar form',
       description: `${state.realm.name}. ${court.mechanics.noteSv}`, participants: [court.rulerId], public: true });

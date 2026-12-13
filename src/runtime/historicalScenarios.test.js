@@ -8,6 +8,7 @@ import { aggregatePolityGeometry } from '../Game/Map/vnext/polityGeometry.js';
 import { buildPolityLabelCollections } from '../Game/Map/vnext/polityLabels.js';
 import { validateHistoricalScenario, historicalGeometryCenter } from './historicalScenarios.js';
 import { SHIPPED_START_FOLDERS } from './testing/shippedHistoricalStarts.js';
+import { isSeatMarkerPolity } from '../../server/historicalTerritory.js';
 
 // Synthetic schema fixture. Never packaged as playable historical content.
 export function syntheticScenario() {
@@ -209,7 +210,11 @@ test('shared placement and label pipeline choose the seat polity, with no backgr
     assert.equal(hits.length,1,'the computational land background must not swallow the seat');
     assert.equal(hits[0].properties.owner,seat.polityId);
     const surfaces = aggregatePolityGeometry(regions,world.regionOwnershipOverrides);
-    assert.deepEqual(new Set(surfaces.features.map(f => f.properties.owner)),new Set(h.polities.map(p => p.id)));
+    // A seat-marker realm (Charlemagne 1.5.0: Copán, Aguateca, the Uyghur Khaganate, Tikal, Calakmul, Palenque) owns
+    // no region, so it gets no surface and no polygon label: its seat is drawn as a marker. The surfaces are the
+    // mapped realms, ten in Charlemagne.
+    assert.deepEqual(new Set(surfaces.features.map(f => f.properties.owner)),new Set(h.polities.filter(p => !isSeatMarkerPolity(p)).map(p => p.id)));
+    if (id === 'charlemagne-800') assert.equal(surfaces.features.length,10);
     const labels = buildPolityLabelCollections(surfaces);
     assert.ok(labels.labelData.features.some(r => r.properties.owner === seat.polityId));
   }

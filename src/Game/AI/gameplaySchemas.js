@@ -177,6 +177,16 @@ const statsUpdateSchema = {
 };
 
 const controlRegionIdSchema = nonEmptyTextSchema("The region's id or name, or the exact place the event names.");
+const seatChangeSchema = {
+  type: "object",
+  description: "The seat of a seat-marker realm is taken.",
+  properties: {
+    settlementId: nonEmptyTextSchema("Id of the seat settlement of the seat-marker realm."),
+    status: { type: "string", enum: ["lost"] },
+  },
+  required: ["settlementId", "status"],
+  additionalProperties: false,
+};
 const regionControlOpSchema = {
   description: "One de-facto control operation.",
   anyOf: [
@@ -884,6 +894,14 @@ const impactsSchema = {
         + "or retaking; clear_contest = a ceasefire, withdrawal or settlement ends the contest. A border that "
         + "legally moves is regionTransfers; a claim is regionClaims.",
       items: regionControlOpSchema,
+    },
+    seatChanges: {
+      type: "array",
+      description:
+        "ONLY the seat of a seat-marker realm (a realm the map shows as a point with no land): an event that "
+        + "takes the seat lists it here. An event that ends such a realm must take its seat in the same event. "
+        + "Never for a mapped realm.",
+      items: seatChangeSchema,
     },
     unitOps: {
       type: "array",
@@ -3450,6 +3468,7 @@ const PAYLOAD_IMPACT_ARRAYS = [
   "polityChanges",
   "regionTransfers",
   "regionControlOps",
+  "seatChanges",
   "regionClaims",
   "groupOps",
   "unitOps",

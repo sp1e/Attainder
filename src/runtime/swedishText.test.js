@@ -22,7 +22,10 @@ const read = (relative) => JSON.parse(fs.readFileSync(new URL(relative, LANG), "
 // The translator does not rely on the detector for them: inside a
 // Swedish-native view every unknown string is listed (unknownTextFate). Pinned
 // so that a change to the word list, the rule or the catalog is noticed here.
-const CATALOG_ENTRIES_NOT_RECOGNISED = 572;
+// 582 since the seat-marker courts of Charlemagne 1.5.0: ten entries with no
+// Swedish marker (Copán, Aguateca, Ordu-Baliq, Khagan, "Hovfolk i …" three
+// times, and three source titles in English or Spanish).
+const CATALOG_ENTRIES_NOT_RECOGNISED = 582;
 
 test("å, ä or ö is enough, in either case and written with a combining mark", () => {
   for (const text of ["Mål", "Hög", "Kungen är död", "ÅR 800", "Mål", "Ätten Capet"]) {

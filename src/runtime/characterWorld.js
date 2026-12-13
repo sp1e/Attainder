@@ -19,6 +19,7 @@ import { englishNameData, viewNames } from "./englishNames.js";
 import { firedWatch, watchBaseline } from "./characterWatches.js";
 import { compareGameDates, diffGameDays, normalizeGameDate } from "./gameDates.js";
 import { buildOwnerAliasMap, createOwnerResolver } from "./ownerNames.js";
+import { holdsSeat, seatMarkerSeat, seatPromptLabel } from "../../server/historicalTerritory.js";
 
 const copy = (value) => JSON.parse(JSON.stringify(value));
 const clamp = (value, min, max) => Math.max(min, Math.min(max, Number(value) || 0));
@@ -60,11 +61,23 @@ const stableHostKey = (value) => {
   return (hash >>> 0).toString(36);
 };
 
+// A marker city whose seat an event has taken (world.lostSeatIds) is lost: it pays no tax. The flag is set
+// once and stays, as the world's list does.
+const markLostSeats = (world) => {
+  const lostSeatIds = Array.isArray(world.lostSeatIds) ? world.lostSeatIds : [];
+  const cities = world.characterSystem.cities;
+  const newlyLost = Object.values(cities).filter((city) => city.placement === "marker" && city.lost !== true && lostSeatIds.includes(city.id));
+  if (newlyLost.length === 0) return world;
+  const marked = { ...cities };
+  for (const city of newlyLost) marked[city.id] = { ...city, lost: true };
+  return { ...world, characterSystem: { ...world.characterSystem, cities: marked } };
+};
+
 // Only accepted host state can end a realm. Merely proposing dissolution or
 // occupying all its land leaves the legal state and its offices intact.
 export const reconcileCharacterPolity = (world, event) => {
   if (!world.characterSystem) return { world, events: [] };
-  let next = projectCharacterWorld(world);
+  let next = projectCharacterWorld(markLostSeats(world));
   let state = next.characterSystem;
   const origin = state.identity.polityId;
   const dissolved = next.polityOverrides?.[origin]?.status === "dissolved";
@@ -534,7 +547,7 @@ export const prepareCharacterTimeline = (world, events, targetDate, { applyHostE
     const proposals = normalizeCharacterOps((event.impacts?.characterOps ?? []).filter((op) => op?.kind === "command"));
     const effects = { ...event.impacts, characterOps: [] };
     const stateOrderFields = ["unitOps", "polityChanges", "regionTransfers", "regionControlOps",
-      "regionClaims", "groupOps", "markerOps", "projectOps", "spyOps"];
+      "regionClaims", "groupOps", "markerOps", "projectOps", "spyOps", "seatChanges"];
     const refusedStateOrder = !canCharacterDirectRealm(current.characterSystem)
       && (effects.actionIds?.length ?? 0) > 0
       && stateOrderFields.some((field) => (effects[field]?.length ?? 0) > 0);
@@ -610,9 +623,29 @@ const withoutPersonProvenance = (person) => {
 /** Everyone recorded at a foreign court, living or dead: a marriage option or a parent's name in a label can name them. */
 const foreignCourtNames = (state) => (state.foreignRealms || []).flatMap((realm) => Object.values(realm?.people || {}).map((person) => person?.name));
 
+const MAPPED_TERRITORY_RULE = "The player's polity ends only through an event that settles its mapped territory: it held a region before the event and holds none after it. A bare dissolve of that polity is refused.";
+// How the player's polity can end, read from its polity in the world (server/historicalTerritory.js). A seat-marker
+// realm with no mapped region holds its seat as its territory; once it holds a region the mapped rule applies, and a
+// seat it still holds must be taken too.
+const playerTerritoryRule = (state, world) => {
+  const polityId = state.identity?.polityId;
+  const seat = world ? seatMarkerSeat(world, polityId) : null;
+  if (!seat) return MAPPED_TERRITORY_RULE;
+  const label = seatPromptLabel(seat);
+  const held = holdsSeat(world, polityId);
+  const key = String(polityId).trim().toLowerCase();
+  const holdsRegion = [...Object.values(world.regionOwnershipOverrides ?? {}), ...Object.values(world.regionSovereigntyOverrides ?? {})]
+    .some((owner) => typeof owner === "string" && owner.trim().toLowerCase() === key);
+  if (holdsRegion) return held ? `${MAPPED_TERRITORY_RULE} Its seat at ${label} is territory too: an event that ends the polity must also take the seat (seatChanges).` : MAPPED_TERRITORY_RULE;
+  return held
+    ? `The player's polity is a seat-marker realm: its seat at ${label} is its territory. It ends only through an event that takes the seat (seatChanges) and dissolves the polity in the same event. A bare dissolve of that polity is refused.`
+    : `The player's polity is a seat-marker realm that has lost its seat at ${label} and holds no mapped region. A bare dissolve of that polity is refused.`;
+};
+
 // `language` is the name of the language the model writes in ('Swedish' or 'English'); the data in the block stays Swedish.
 // `readName` gives the name the player reads for a Swedish name (the native book by default); tests inject it.
-export const buildCharacterPromptContext = (state, { targetDate = "", watches = [], language = characterLanguage(), readName } = {}) => {
+// `world` is the campaign world the state belongs to; the territory rule reads the player's polity there.
+export const buildCharacterPromptContext = (state, { targetDate = "", watches = [], language = characterLanguage(), readName, world = null } = {}) => {
   if (!state) return "";
   const view = getCharacterPresentation(state);
   const historicalContext = buildHistoricalPromptContext(view);
@@ -626,7 +659,7 @@ export const buildCharacterPromptContext = (state, { targetDate = "", watches = 
     "Held prisoners, hosted occasions (a feast) and the rumors the family has heard are engine facts too. A rumor is hearsay with a stated reliability: it may be false or name the wrong person, and you must not confirm or deny it. Do not release, ransom, execute or imprison anyone, hold a feast or start a rumor in prose; those are the player's or the engine's decisions.",
     "Nicknames, reign goals, legitimacy sources, family demands, factions and council service are engine facts. Do not invent, grant, resolve or change them. A faction appears here only as far as the player knows it: do not name other members, do not confirm that a faction exists, and do not state a person's loyalty beyond the label given.",
     "All other command types in impacts.characterOps are advisory proposals only and are NEVER executed automatically, even with a claimed player action ID. Keep them out normally; describe such an action as a proposal awaiting the player's decision. Calendar progression itself handles autonomous NPC characters, births, death and succession.",
-    "The player's polity ends only through an event that settles its mapped territory: it held a region before the event and holds none after it. A bare dissolve of that polity is refused.",
+    playerTerritoryRule(state, world),
     "Realm mode follows the government. Family mode follows its own family, which has no right to issue state orders after losing the governing role. Independent relatives do not confer direct state control. Unknown facts are unavailable.",
     "A dissolved realm has no government or public revenue. Its family may continue as a household without commanding a conqueror. Foreign refuge is possible only through a currently existing candidate and an accepted seek_refuge action; do not invent a host state, an automatic welcome or a replacement heir. Loss of territorial control alone is not dissolution: use the host's explicit polity lifecycle and settle sovereignty first.",
     ...(historicalContext ? [HISTORICAL_CHARACTER_GUIDANCE] : []),

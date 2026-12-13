@@ -62,7 +62,7 @@ test('an option built from the library summary matches the one built from the pa
   assert.equal(option.eraId,'early-middle-ages');
   assert.deepEqual(option.polities.map(p=>[p.id,p.regionId]),[['carolingian-realm','europe'],['papal-states','europe'],['tang-empire','east-asia'],
     ['abbasid-caliphate','mena'],['byzantine-empire','europe'],['silla','east-asia'],['emirate-of-cordoba','europe'],['aghlabid-emirate','mena'],
-    ['kingdom-of-asturias','europe'],['duchy-of-benevento','europe']]);
+    ['kingdom-of-asturias','europe'],['duchy-of-benevento','europe'],['copan','americas'],['aguateca','americas'],['uyghur-khaganate','central-asia']]);
   assert.equal(historicalCampaignName(option,'papal-states','realm'),'Kyrkostaten, 800 e.Kr. · Riket');
 });
 test('each option polity carries its court start text, null without one, from the package and the summary alike', () => {
@@ -91,7 +91,8 @@ test('the card offers a scenario only for a valid summary of the current schema 
   assert.equal(offersHistoricalStart({id:'a',historicalSummary:{...summary,schema:2}}),false,'a summary from before polity kinds');
   assert.equal(offersHistoricalStart({id:'a',historicalSummary:{...summary,schema:3}}),false,'a summary from before map coverage');
   assert.equal(offersHistoricalStart({id:'a',historicalSummary:{...summary,schema:4}}),false,'a summary from before the mechanics note and the full check');
-  assert.equal(offersHistoricalStart({id:'a',historicalSummary:{...summary,schema:6}}),false);
+  assert.equal(offersHistoricalStart({id:'a',historicalSummary:{...summary,schema:5}}),false,'a summary from before territory modes');
+  assert.equal(offersHistoricalStart({id:'a',historicalSummary:{...summary,schema:7}}),false,'a summary from a later schema');
   assert.equal(offersHistoricalStart({id:'a',historicalSummary:{...summary,polities:[]}}),false);
   assert.equal(offersHistoricalStart({id:'a',historicalSummary:null}),false);
   assert.equal(offersHistoricalStart({id:'a'}),false);
@@ -116,14 +117,26 @@ test('both option builders carry the map coverage, a copy of the summary\'s', ()
   assert.notEqual(option.mapCoverage,summary.mapCoverage); assert.notEqual(option.mapCoverage.mapOnly,summary.mapCoverage.mapOnly);
   assert.notEqual(option.mapCoverage.mapOnly[0],summary.mapCoverage.mapOnly[0]);
 });
+test('both option builders carry each polity\'s territory mode', () => {
+  const b=JSON.parse(readFileSync(new URL('../../server/seed/historical/charlemagne-800/scenario.json',import.meta.url),'utf8'));
+  const full=historicalStartOption(b,b.assets.regionsGeojson.data,b.assets.citiesGeojson.data);
+  const fromSummary=historicalStartOptionFromSummary('charlemagne-800',historicalStartSummary({meta:b.scenario,data:b.data}));
+  for (const option of [full,fromSummary]) {
+    assert.equal(option.polities.find(p=>p.id==='copan').territoryMode,'seat-marker');
+    assert.equal(option.polities.find(p=>p.id==='carolingian-realm').territoryMode,'mapped');
+    assert.deepEqual(option.polities.filter(p=>p.territoryMode==='seat-marker').map(p=>p.id),['copan','aguateca','uyghur-khaganate']);
+  }
+});
 test('the coverage line counts the playable polities, names the map-only ones and counts the unowned areas', () => {
   const optionOf=folder=>{
     const b=JSON.parse(readFileSync(new URL(`../../server/seed/historical/${folder}/scenario.json`,import.meta.url),'utf8'));
     return historicalStartOptionFromSummary(folder,historicalStartSummary({meta:b.scenario,data:b.data}));
   };
   assert.equal(coverageLineSv(optionOf('john-1200')),'Spelbara riken i starten: 4. På kartan utan spelbart hov: Västra Xia, Chimú. Kartområden utan granskad ägare: 280.');
-  assert.equal(coverageLineSv(optionOf('charlemagne-800')),'Spelbara riken i starten: 10. Kartområden utan granskad ägare: 214.');
+  assert.equal(coverageLineSv(optionOf('charlemagne-800')),'Spelbara riken i starten: 13. Av dem har 3 bara ett säte på kartan. På kartan utan spelbart hov: Tikal, Calakmul, Palenque. Kartområden utan granskad ägare: 214.');
   const one={polities:[{id:'a',name:'A'}]};
   assert.equal(coverageLineSv({...one,mapCoverage:{mapOnly:[],unownedFeatureCount:0}}),'Spelbara riken i starten: 1.');
   assert.equal(coverageLineSv(one),'Spelbara riken i starten: 1.','an option from before map coverage');
+  assert.equal(coverageLineSv({polities:[{id:'a',territoryMode:'mapped'},{id:'b'}]}),'Spelbara riken i starten: 2.','an option without territory modes has no seat sentence');
+  assert.equal(coverageLineSv({polities:[{id:'a',territoryMode:'seat-marker'},{id:'b',territoryMode:'mapped'}]}),'Spelbara riken i starten: 2. Av dem har 1 bara ett säte på kartan.');
 });

@@ -71,6 +71,9 @@ export const MAP_LAYER_ORDER = [
   // Physical/world objects must never be buried by political cartography.
   "cities-shapes",
   "cities-labels",
+  // A realm whose only presence is a seat: a coloured point and its name (seatMarkers.js).
+  "seat-markers-shapes",
+  "seat-markers-labels",
   "markers-shapes-strategic",
   "markers-labels-strategic",
   "markers-shapes-regional",
@@ -133,4 +136,12 @@ export const enforceMapLayerOrder = (map) => {
   // bottom->top order. Untagged style-owned basemap material stays underneath.
   for (const id of present) map.moveLayer(id);
   return true;
+};
+
+// The layer a late-mounted layer goes under so it lands in its MAP_LAYER_ORDER slot: the first layer after it in the
+// order that the map has. Undefined (the top) when none of them is there.
+export const beforeIdInOrder = (id, hasLayer) => {
+  const slot = MAP_LAYER_ORDER.indexOf(id);
+  if (slot < 0) return undefined;
+  return MAP_LAYER_ORDER.slice(slot + 1).find((later) => hasLayer(later));
 };

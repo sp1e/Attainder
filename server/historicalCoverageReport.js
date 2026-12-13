@@ -15,14 +15,14 @@ const table = (headers, align, rows) => [row(headers), `| ${align.map(a => (a ==
 const countTable = (label, counts) => table([label, "Features"], ["l", "r"], Object.entries(counts));
 
 const summary = (coverages) => table(
-  ["Start", "Date", "Content version", "Playable", "Map-only", "Review features", "Withheld control", "Sources"],
-  ["l", "l", "l", "r", "r", "r", "r", "r"],
-  coverages.map(c => [c.contentId, c.date, c.contentVersion, c.playable.length, c.mapOnly.length, c.features.total, c.features.byBoundary["withheld-control"] ?? 0, c.sourceCount]),
+  ["Start", "Date", "Content version", "Playable", "Seat-only", "Map-only", "Review features", "Withheld control", "Sources"],
+  ["l", "l", "l", "r", "r", "r", "r", "r", "r"],
+  coverages.map(c => [c.contentId, c.date, c.contentVersion, c.playable.length, c.playable.filter(p => p.territoryMode === "seat-marker").length, c.mapOnly.length, c.features.total, c.features.byBoundary["withheld-control"] ?? 0, c.sourceCount]),
 );
 
 const playableTable = (playable) => table(
-  ["Id", "Swedish name", "Kind", "Region", "Seat", "Sources"], ["l", "l", "l", "l", "l", "r"],
-  [...playable].sort(byId).map(p => [p.id, p.nameSv, p.kind, p.regionId, p.seatSv, p.sourceCount]),
+  ["Id", "Swedish name", "Kind", "Territory", "Region", "Seat", "Sources"], ["l", "l", "l", "l", "l", "l", "r"],
+  [...playable].sort(byId).map(p => [p.id, p.nameSv, p.kind, p.territoryMode, p.regionId, p.seatSv, p.sourceCount]),
 );
 
 const mapOnlyTable = (mapOnly) => (mapOnly.length === 0 ? ["None."] : table(

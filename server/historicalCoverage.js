@@ -3,6 +3,7 @@
 // sources. Pure functions over parsed data; callers read the files, so tests can pass fixtures.
 import { mapCoverage } from "./historicalMapCoverage.js";
 import { regionForPolity } from "./historicalStartSummary.js";
+import { isSeatMarkerPolity } from "./historicalTerritory.js";
 
 // The court dossier beside each package that has one, under server/seed/historical/courts/.
 // Egypt has none. A dossier entry explains why a map-only polity has no court.
@@ -30,7 +31,7 @@ const playableEntry = (h, id) => {
   const polity = list(h.polities).find(p => p?.id === id);
   const seat = list(h.settlements).find(s => s?.polityId === id);
   return {
-    id, nameSv: nameOf(polity) ?? id, kind: polity?.kind ?? "state", regionId: regionForPolity(id),
+    id, nameSv: nameOf(polity) ?? id, kind: polity?.kind ?? "state", territoryMode: isSeatMarkerPolity(polity) ? "seat-marker" : "mapped", regionId: regionForPolity(id),
     seatSv: seat?.nameSv ?? null, sourceCount: list(polity?.sourceIds).length,
   };
 };

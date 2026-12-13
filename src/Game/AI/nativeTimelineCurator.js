@@ -93,6 +93,7 @@ const structuredImpactReasons = (event) => {
     "unitOps",
     "markerOps",
     "createdChats",
+    "seatChanges",
   ]) {
     if (asArray(impacts[key]).length) result.push(key);
   }
