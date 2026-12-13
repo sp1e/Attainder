@@ -7,6 +7,7 @@
 // regions — and a centre of 0.0°N 0.0°E, because the map carries no coordinates
 // and a missing one became zero.
 
+import { normalizeWorldState } from "../../runtime/gameState.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 
@@ -149,4 +150,34 @@ test("a seat-marker realm's territory line names its seat", async () => {
   });
   assert.match(context, /Territory: SEAT-MARKER realm\. It holds no mapped region and rules from its seat at Copán\./);
   assert.doesNotMatch(context, /no regions on the current map are recorded/);
+});
+
+const seatWorld = (extra = {}, seat = { id: "copan-site", nameSv: "Copán" }) => normalizeWorldState({
+  regionOwnershipOverrides: {},
+  polityOverrides: { copan: { code: "copan", name: "Copán", aliases: [] } },
+  historicalScenario: { kind: "historical",
+    polities: [{ id: "copan", nameSv: "Copán", territory: { mode: "seat-marker" } }],
+    settlements: [{ ...seat, polityId: "copan", placement: "marker" }] },
+  ...extra,
+});
+const seatBundle = (world) => ({ world, events: [], game: {} });
+
+test("a seat-marker realm that lost its seat says it holds no land", () => {
+  const context = buildTargetDossierKernel({ bundle: seatBundle(seatWorld({ lostSeatIds: ["copan-site"] })), code: "copan", scenarioCatalog: regionsOf("Borduria", 3, "b") });
+  assert.match(context, /Territory: SEAT-MARKER realm that has lost its seat at Copán\. It holds no land; do not invent provinces or population for it\./);
+  assert.doesNotMatch(context, /modern-day territory|no regions on the current map/);
+});
+
+test("a seat without nameSv falls back to its id, never undefined", () => {
+  const context = buildTargetDossierKernel({ bundle: seatBundle(seatWorld({}, { id: "copan-site" })), code: "copan" });
+  assert.match(context, /seat at copan-site\./);
+  assert.doesNotMatch(context, /undefined/);
+});
+
+test("the territorial basis of a seat-holding realm counts the seat city, a lost seat keeps no scope", async () => {
+  const held = await buildTargetStatsTerritorialBasisKernel({ bundle: seatBundle(seatWorld()), code: "copan", scenarioCatalog: regionsOf("Borduria", 3, "b") });
+  assert.doesNotMatch(held.context, /return no quantitative scope/);
+  assert.match(held.context, /count only its seat city, Copán, and the people it directly rules/);
+  const lost = await buildTargetStatsTerritorialBasisKernel({ bundle: seatBundle(seatWorld({ lostSeatIds: ["copan-site"] })), code: "copan", scenarioCatalog: regionsOf("Borduria", 3, "b") });
+  assert.match(lost.context, /return no quantitative scope/);
 });

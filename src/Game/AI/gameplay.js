@@ -8737,9 +8737,13 @@ const buildTargetDossier = async (bundle, code, normalizedWorld = null) => {
         owned.length > names.length ? ", …" : ""
       }`,
     );
-  } else if (code && holdsSeat(world, code)) {
+  } else if (code && seatMarkerSeat(world, code)) {
+    const seat = seatMarkerSeat(world, code);
+    const seatName = seat.nameSv || seat.id;
     lines.push(
-      `Territory: SEAT-MARKER realm. It holds no mapped region and rules from its seat at ${seatMarkerSeat(world, code).nameSv}. Count only that city and the people it directly rules; do not invent provinces.`,
+      holdsSeat(world, code)
+        ? `Territory: SEAT-MARKER realm. It holds no mapped region and rules from its seat at ${seatName}. Count only that city and the people it directly rules; do not invent provinces.`
+        : `Territory: SEAT-MARKER realm that has lost its seat at ${seatName}. It holds no land; do not invent provinces or population for it.`,
     );
   } else if (code) {
     lines.push(

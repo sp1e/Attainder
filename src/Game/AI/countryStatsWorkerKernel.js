@@ -1148,6 +1148,8 @@ export const buildTargetStatsTerritorialBasisKernel = async ({
       a.baseGeography.localeCompare(b.baseGeography));
 
   if (!rows.length) {
+    const seat = seatMarkerSeat(world, code) || seatMarkerSeat(world, target);
+    const seatHeld = Boolean(seat) && holdsSeat(world, seat.polityId);
     return {
       context: [
         `Target: ${target}`,
@@ -1156,7 +1158,9 @@ export const buildTargetStatsTerritorialBasisKernel = async ({
         controlledRegionCount > 0
           ? `The polity controls ${controlledRegionCount} region(s), but native statehood safeguards did NOT classify those holdings as a de-facto national administrative basis. Ordinary occupation therefore remains excluded from national population/GDP.`
           : "No de-facto controlled mapped regions were resolved either.",
-        "Do not silently substitute modern borders. This is an explicit NON-TERRITORIAL Stats basis: estimate a distributed/non-map population or economy only when campaign canon supports one; otherwise return no quantitative scope.",
+        seatHeld
+          ? `Do not silently substitute modern borders. This is a SEAT-MARKER realm with a non-map Stats basis: count only its seat city, ${seat.nameSv || seat.id}, and the people it directly rules. Do not invent provinces or a territorial extent.`
+          : "Do not silently substitute modern borders. This is an explicit NON-TERRITORIAL Stats basis: estimate a distributed/non-map population or economy only when campaign canon supports one; otherwise return no quantitative scope.",
       ].join("\n"),
       plan: [],
       macroPlan: [],
@@ -1358,9 +1362,13 @@ export const buildTargetDossierKernel = ({ bundle, code, scenarioCatalog = [], f
         owned.length > names.length ? ", …" : ""
       }`,
     );
-  } else if (code && holdsSeat(world, code)) {
+  } else if (code && seatMarkerSeat(world, code)) {
+    const seat = seatMarkerSeat(world, code);
+    const seatName = seat.nameSv || seat.id;
     lines.push(
-      `Territory: SEAT-MARKER realm. It holds no mapped region and rules from its seat at ${seatMarkerSeat(world, code).nameSv}. Count only that city and the people it directly rules; do not invent provinces.`,
+      holdsSeat(world, code)
+        ? `Territory: SEAT-MARKER realm. It holds no mapped region and rules from its seat at ${seatName}. Count only that city and the people it directly rules; do not invent provinces.`
+        : `Territory: SEAT-MARKER realm that has lost its seat at ${seatName}. It holds no land; do not invent provinces or population for it.`,
     );
   } else if (code) {
     lines.push(
