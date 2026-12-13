@@ -375,6 +375,13 @@ export function authoredScenario(contentId,{ dossier = null,namePools = {},faith
   };
 }
 
+// Seat-marker polity records: realms with a sourced seat and no mapped land. The builder appends them after the
+// mapped polities, in this order. No package has one yet.
+export function seatMarkerPolityRecords(contentId) {
+  if (!Object.hasOwn(AUTHORED_PACKAGES,contentId)) throw new Error(`Unknown historical scenario: ${contentId}`);
+  return [];
+}
+
 // The package texts that name the playable polities. The builder calls this once every polity record is in place.
 export function namePlayables(h) {
   const a = AUTHORED_PACKAGES[h.contentId];

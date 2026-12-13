@@ -5,9 +5,10 @@ import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import polygonClipping from 'polygon-clipping';
-import { authoredScenario, namePlayables, namePoolIds, SOURCE_REVISION, EGYPT_CORE_NOTE_SV, EGYPT_CORE_SOURCE_IDS, EGYPT_CORE_TRANSFORM } from '../server/seed/historical/authored-scenarios.mjs';
+import { authoredScenario, namePlayables, namePoolIds, seatMarkerPolityRecords, SOURCE_REVISION, EGYPT_CORE_NOTE_SV, EGYPT_CORE_SOURCE_IDS, EGYPT_CORE_TRANSFORM } from '../server/seed/historical/authored-scenarios.mjs';
 import { historicalGeometryCenter, validateHistoricalScenario } from '../src/runtime/historicalScenarios.js';
 import { withScenarioLicense } from '../src/runtime/scenarioLicense.js';
+import { isSeatMarkerPolity } from '../server/historicalTerritory.js';
 
 const ROOT = fileURLToPath(new URL('../server/seed/historical/',import.meta.url));
 const sha = x => createHash('sha256').update(x).digest('hex');
@@ -224,14 +225,17 @@ function primaryPolityFromReview(h,core) {
 
 // The polity features of one package: the primary polity first, then the review file's mapped polities.
 // An extra playable polity keeps its reviewed feature, polity record and list position, so polity colours stay put.
-function polityMappings(pkg,h,review) {
+// Seat-marker records follow the mapped polities; a seat-marker playable needs no reviewed feature.
+export function polityMappings(pkg,h,review,seatMarkerRecords = []) {
   const reviewed = pkg.mapMappings(review), core = reviewed.find(m => m.index === pkg.coreIndex);
   if (pkg.dossierPrimary) primaryPolityFromReview(h,core);
   const mappings = [{ index: pkg.coreIndex,polityId: h.playablePolityIds[0],nameSv: h.polities[0].nameSv,sourceIds: core?.sourceIds ?? pkg.coreSourceIds,noteSv: core?.noteSv ?? h.polities[0].noteSv },...reviewed.filter(m => m !== core)];
-  const unmapped = h.playablePolityIds.filter(id => !mappings.some(m => m.polityId === id));
+  const seatMarkerIds = new Set(seatMarkerRecords.filter(isSeatMarkerPolity).map(r => r.id));
+  const unmapped = h.playablePolityIds.filter(id => !mappings.some(m => m.polityId === id) && !seatMarkerIds.has(id));
   if (unmapped.length) throw new Error(`${h.contentId}: no reviewed map feature for playable polity ${unmapped.join(', ')}`);
   // Several features can belong to one polity; each polity gets a single record.
   for (const m of mappings.slice(1)) if (!h.polities.some(p => p.id === m.polityId)) h.polities.push({ id: m.polityId,nameSv: m.nameSv,sourceIds: m.sourceIds,boundary: 'approximate',noteSv: m.noteSv });
+  for (const record of seatMarkerRecords) if (!h.polities.some(p => p.id === record.id)) h.polities.push(structuredClone(record));
   return mappings;
 }
 
@@ -267,9 +271,10 @@ function backgroundFeatures(land,owned) {
 
 // Every playable polity's court seat carries the seat flag. A playable polity without a court gets no
 // seat here, so the validator reports invalidCourt instead of this throwing a TypeError.
+// A marker settlement also carries marker: true; no other feature gets the key, so mapped cities keep their bytes.
 export function citiesFor(h) {
   const seats = new Set(h.playablePolityIds.map(id => h.courtSeeds?.[id]?.seatId).filter(Boolean));
-  return { type: 'FeatureCollection',features: h.settlements.map(s => ({ type: 'Feature',id: s.id,properties: { id: s.id,name: s.nameSv,city: s.nameSv,owner: s.polityId,tier: 3,seat: seats.has(s.id),placementNoteSv: s.noteSv,sourceIds: s.sourceIds },geometry: { type: 'Point',coordinates: s.coordinates } })) };
+  return { type: 'FeatureCollection',features: h.settlements.map(s => ({ type: 'Feature',id: s.id,properties: { id: s.id,name: s.nameSv,city: s.nameSv,owner: s.polityId,tier: 3,seat: seats.has(s.id),...(s.placement === 'marker' ? { marker: true } : {}),placementNoteSv: s.noteSv,sourceIds: s.sourceIds },geometry: { type: 'Point',coordinates: s.coordinates } })) };
 }
 
 function regionReviewFor(pkg,h,source,review,mappings) {
@@ -300,7 +305,7 @@ function transformationsFor(pkg) {
 
 async function liveAuthoredInputs(pkg) {
   const dossierInputs = pkg.dossierFile ? ['dossier-courts.mjs',pkg.dossierFile] : [];
-  return Promise.all(['authored-scenarios.mjs',pkg.reviewFile,...dossierInputs].map(async fileName => ({ fileName,sha256: sha(await read(fileName)) })));
+  return Promise.all(['authored-scenarios.mjs',pkg.reviewFile,...dossierInputs,...(pkg.extraAuthoredInputs ?? [])].map(async fileName => ({ fileName,sha256: sha(await read(fileName)) })));
 }
 
 async function manifestFor(pkg,h,physical,regions,cities,transformations) {
@@ -352,7 +357,7 @@ async function buildPackage(pkg,{ inputs,physical,land }) {
   pkg.addRegionalSources(h,review,pkg);
   h.coverage = structuredClone(pkg.coverage);
   h.mapPolicy = { ...MAP_POLICY };
-  const mappings = polityMappings(pkg,h,review);
+  const mappings = polityMappings(pkg,h,review,seatMarkerPolityRecords(pkg.contentId));
   namePlayables(h);
   if (pkg.polityKinds) for (const polity of h.polities) polity.kind ??= 'state';
   const owned = ownedFeatures(pkg,h,source,mappings);
