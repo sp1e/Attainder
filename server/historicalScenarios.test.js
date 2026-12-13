@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import booleanPointInPolygon from '@turf/boolean-point-in-polygon';
 import { FAITH_TRADITIONS, validateHistoricalCourt, validateHistoricalScenario } from './historicalScenarios.js';
-import { prepareHistoricalCampaignStart } from './historicalPreparation.js';
+import { prepareHistoricalCampaignStart, validatePlayableScenario } from './historicalPreparation.js';
 import { createHistoricalCharacterSystem } from './characters/scenarioSeed.js';
 import { getCharacterPresentation } from './characters/index.js';
 import { historicalStartOption } from '../src/runtime/historicalStartOptions.js';
@@ -35,13 +35,14 @@ const DOSSIER_POLITIES = [
   ['emirate-of-cordoba','Emiratet Córdoba','al-hakam-i','primogeniture','cordoba'],['aghlabid-emirate','Aghlabidiska emiratet','ibrahim-ibn-al-aghlab','primogeniture','kairouan'],
   ['kingdom-of-asturias','Kungariket Asturien','alfonso-ii-asturias','elective','oviedo'],['duchy-of-benevento','Furstendömet Benevento','grimoald-iii-benevento','merit','benevento'],
 ];
-const PLAYABLE_IDS = [POLITY,PAPAL,...DOSSIER_POLITIES.map(([id]) => id)];
+const SEAT_MARKER_COURTS = ['copan','aguateca','uyghur-khaganate'];
+const PLAYABLE_IDS = [POLITY,PAPAL,...DOSSIER_POLITIES.map(([id]) => id),...SEAT_MARKER_COURTS];
 const dossier = readJson('courts/ad800-courts.json');
 const dossierPolity = id => dossier.polities.find(p => p.polityId === id);
 
 test('the package validates for its bookmark and carries the reviewed names',() => {
   const input = loadPackage(), { h,game,bundle } = input;
-  assert.deepEqual(validate(input),{ ok: true,contentId: ID,contentVersion: '1.4.0',date: DATE,polityId: POLITY });
+  assert.deepEqual(validate(input),{ ok: true,contentId: ID,contentVersion: '1.5.0',date: DATE,polityId: POLITY });
   assert.equal(h.bookmarkDate,DATE);
   assert.equal(game.country,POLITY);
   assert.deepEqual(h.playablePolityIds,PLAYABLE_IDS);
@@ -53,11 +54,11 @@ test('the package validates for its bookmark and carries the reviewed names',() 
 test('every playable polity passes both validators, and polity order follows the source features',() => {
   const input = loadPackage(), { h } = input;
   for (const polityId of h.playablePolityIds) {
-    assert.deepEqual(validateHistoricalScenario(input,{ date: DATE,polityId }),{ ok: true,contentId: ID,contentVersion: '1.4.0',date: DATE,polityId });
+    assert.deepEqual(validateHistoricalScenario(input,{ date: DATE,polityId }),{ ok: true,contentId: ID,contentVersion: '1.5.0',date: DATE,polityId });
     assert.equal(validateHistoricalCourt(h,{ date: DATE,polityId }).ok,true,polityId);
   }
-  // Polity colours are assigned by list position, so the Papal States addition must not move any polity.
-  assert.deepEqual(h.polities.map(p => p.id),[...new Set([POLITY,...review.mapMappings.map(m => m.polityId)])]);
+  // Polity colours are assigned by list position, so the Papal States and seat-marker additions must not move any polity.
+  assert.deepEqual(h.polities.map(p => p.id),[...new Set([POLITY,...review.mapMappings.map(m => m.polityId)]),...SEAT_MARKER_COURTS,'tikal','calakmul','palenque']);
   const papal = review.mapMappings.find(m => m.polityId === PAPAL);
   assert.deepEqual(h.polities.find(p => p.id === PAPAL),{ id: PAPAL,nameSv: 'Kyrkostaten',sourceIds: ['hbm',...regional(papal.sourceIds)],boundary: 'approximate',noteSv: papal.noteSv,kind: 'state' });
   assert.equal(h.courtSeeds[POLITY].successionLaw,undefined);
@@ -118,9 +119,11 @@ test('the seat is Aachen at the Getty coordinate and the note puts Charles in Ro
   assert.equal(rome.noteSv,'Ungefärlig ortsmarkör från Getty. Staden hör till påvens område på kartan. Karls rike har Aachen som spelsäte och Kyrkostaten har Rom. Karl var här på bokmärkets dag. Titeln patricius gav den dagen vika för kejsartiteln.');
   assert.deepEqual(rome.sourceIds,['rome',...regional(review.settlements[0].sourceIds.slice(1))]);
   // Rome is both a listed settlement and the Papal States seat; it appears once and carries the seat flag, as every court seat does.
-  assert.deepEqual(h.settlements.map(s => s.id),['aachen',...DOSSIER_POLITIES.map(([,,,,seat]) => seat),'rome']);
+  assert.deepEqual(h.settlements.map(s => s.id),['aachen',...DOSSIER_POLITIES.map(([,,,,seat]) => seat),'copan-site','aguateca-site','ordu-baliq','rome','tikal-site','calakmul-site','palenque-site']);
   const seats = Object.fromEntries(cities.features.map(f => [f.id,f.properties.seat]));
-  assert.deepEqual(seats,Object.fromEntries(h.settlements.map(s => [s.id,true])));
+  // Every court seat carries the seat flag; the map-only markers Tikal, Calakmul and Palenque have no court.
+  const mapOnly = ['tikal-site','calakmul-site','palenque-site'];
+  assert.deepEqual(seats,Object.fromEntries(h.settlements.map(s => [s.id,!mapOnly.includes(s.id)])));
 });
 
 test('the court holds exactly the ruled people',() => {
@@ -584,7 +587,7 @@ test('the start card offers both AD 800 polities and a prepared start reaches th
   const { bundle,regions,cities } = loadPackage();
   const option = historicalStartOption(bundle,regions,cities);
   assert.deepEqual(option.polities.map(p => [p.id,p.name,p.ruler.id]),[[POLITY,'Karls rike (karolingiska riket)','karl'],[PAPAL,'Kyrkostaten','leo-iii'],
-    ...DOSSIER_POLITIES.map(([id,name,ruler]) => [id,name,ruler])]);
+    ...DOSSIER_POLITIES.map(([id,name,ruler]) => [id,name,ruler]),['copan','Copán','yax-pasaj-chan-yopaat'],['aguateca','Aguateca','tan-te-kinich'],['uyghur-khaganate','Uiguriska khaganatet','huaixin']]);
   const scenario = { data: bundle.data,meta: bundle.scenario,regions,cities };
   const result = prepareHistoricalCampaignStart({ request: { historicalStart: { date: DATE,polityId: PAPAL,mode: 'realm' },gamePatch: { country: PAPAL } },scenario });
   assert.equal(result.ok,true,result.error);
@@ -599,7 +602,7 @@ test('the package context names every playable polity from the package, and the 
   assert.match(h.contextSv,/Kyrkostaten, Tangriket, /);
   assert.equal(bundle.scenario.description,h.contextSv);
   assert.equal(world.startingTimelineText.split('\n')[0],h.contextSv);
-  assert.match(h.coverageNoteSv,/^Av 225 former i källkartan har 11 godkänts som ungefärliga områden\. 10 riken är spelbara\. /);
+  assert.match(h.coverageNoteSv,/^Av 225 former i källkartan har 11 godkänts som ungefärliga områden\. 13 riken är spelbara\. Copán, Aguateca och Uiguriska khaganatet visas bara med sitt säte, utan ritat område\. /);
 });
 
 test('Karls rike and Kyrkostaten carry their own start text from the reviewed shared AD 800 wording',() => {
@@ -614,7 +617,7 @@ test('the eight dossier polities are playable in dossier order with the ruled su
   const { h } = loadPackage();
   assert.deepEqual(DOSSIER_POLITIES.map(([id]) => id),dossier.polities.filter(p => p.status === 'ready').map(p => p.polityId));
   assert.deepEqual(h.playablePolityIds.map(id => [id,h.courtSeeds[id].successionLaw ?? 'primogeniture']),
-    [[POLITY,'primogeniture'],[PAPAL,'elective'],...DOSSIER_POLITIES.map(([id,,,law]) => [id,law])]);
+    [[POLITY,'primogeniture'],[PAPAL,'elective'],...DOSSIER_POLITIES.map(([id,,,law]) => [id,law]),...SEAT_MARKER_COURTS.map(id => [id,'elective'])]);
   for (const [id,name,ruler,,seat] of DOSSIER_POLITIES) {
     const court = h.courtSeeds[id], polity = dossierPolity(id);
     assert.equal(h.polities.find(p => p.id === id).nameSv,name,id);
@@ -642,12 +645,16 @@ test('Asturien carries the elective-rule sentence in its mechanics note',() => {
   assert.ok(loadPackage().h.courtSeeds['kingdom-of-asturias'].mechanics.noteSv.includes(ENGINE_LIMIT_TEXT_SV['elective-rule']));
 });
 
-test('the three released packages mark every polity record as a state; Egypt\'s records carry no kind',() => {
+test('the released packages mark every mapped polity record as a state; Egypt\'s records carry no kind',() => {
+  // Charlemagne's seat-marker records carry their own kinds.
+  const SEAT_MARKER_KINDS = { copan: 'city-state',aguateca: 'city-state','uyghur-khaganate': 'confederation',tikal: 'city-state',calakmul: 'city-state',palenque: 'city-state' };
   for (const id of ['charlemagne-800','john-1200','world-1500']) {
     const { polities } = readJson(`${id}/scenario.json`).data.world.historicalScenario;
     assert.ok(polities.length > 0,id);
-    for (const p of polities) assert.equal(p.kind,'state',`${id}: ${p.id}`);
+    const kinds = id === 'charlemagne-800' ? SEAT_MARKER_KINDS : {};
+    for (const p of polities) assert.equal(p.kind,kinds[p.id] ?? 'state',`${id}: ${p.id}`);
   }
+  assert.deepEqual(readJson('charlemagne-800/scenario.json').data.world.historicalScenario.polities.filter(p => p.kind !== 'state').map(p => p.id),Object.keys(SEAT_MARKER_KINDS));
   for (const p of readJson('egypt-3000bc/scenario.json').data.world.historicalScenario.polities) assert.equal(Object.hasOwn(p,'kind'),false,p.id);
 });
 
@@ -744,7 +751,7 @@ test('player text keeps Swedish letters and the house style',() => {
   const { h } = loadPackage();
   const claims = rows => rows.flatMap(r => Object.values(r.claims).map(c => c.noteSv));
   const courts = Object.values(h.courtSeeds);
-  assert.equal(courts.length,10);
+  assert.equal(courts.length,13);
   const texts = [h.contextSv,h.calendarNoteSv,h.coverageNoteSv,h.eraLabelSv,...h.coverage.map(c => c.noteSv),...h.polities.map(p => p.noteSv),
     ...h.settlements.map(s => s.noteSv),...courts.flatMap(court => [court.contextSv,court.mechanics.noteSv,...claims(court.people),...claims(court.offices),...claims(court.religions),...claims(court.families),
       ...court.people.map(p => p.name),...court.families.map(f => f.name),...court.offices.map(o => o.name)])].filter(Boolean);
@@ -762,4 +769,15 @@ test('the calendar note carries the annalist year',() => {
   const { h } = loadPackage();
   assert.match(h.calendarNoteSv,/801/);
   assert.match(h.calendarNoteSv,/Startdagen är vald/);
+});
+
+test('Charlemagne 1.5.0 passes both validators for each seat-marker court',() => {
+  for (const polityId of SEAT_MARKER_COURTS) {
+    const input = loadPackage();
+    assert.deepEqual(validateHistoricalScenario(input,{ date: DATE,polityId }),{ ok: true,contentId: ID,contentVersion: '1.5.0',date: DATE,polityId });
+    const bundle = structuredClone(input.bundle);
+    bundle.data.game.country = polityId;
+    const playable = validatePlayableScenario({ data: bundle.data,meta: bundle.scenario,regions: bundle.assets.regionsGeojson.data,cities: bundle.assets.citiesGeojson.data });
+    assert.equal(playable.ok,true,`${polityId}: ${playable.code}`);
+  }
 });

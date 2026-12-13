@@ -108,7 +108,7 @@
   "charlemagne-800": {
     "generator": {
       "file": "scripts/build-historical-scenarios.mjs",
-      "sha256": "6e18b2c14488b85cdaf176c0d8cd69f4e22793e8ebfc6944cf41151826a1ddf0",
+      "sha256": "10b66d0d427d2e1142ad9f67a547700b1ef2e3957705d0561f779d0b9c0a3278",
       "polygonClipping": "0.15.7"
     },
     "sourceFiles": [
@@ -148,19 +148,23 @@
     "authoredInputs": [
       {
         "fileName": "authored-scenarios.mjs",
-        "sha256": "2d4789c9ee92e115666544b7f647d8f4927d682b5d2ab2cae95b17e60c176884"
+        "sha256": "12e225c5c60a11450034116c1ad222b7f6f5dc42b285f2c369064bef62c8ec6b"
       },
       {
         "fileName": "ad800-review.json",
-        "sha256": "ecc6a23ee5bf358f04e314854c32d1e51fb633b0a0183c922b3d9e83444a10a6"
+        "sha256": "31237379d5d4f8e7b278c57705b8a0a4d2165238331d58fd6426b203dc5496fd"
       },
       {
         "fileName": "dossier-courts.mjs",
-        "sha256": "4eafcf0f9462fb76ea29c220276705a118b2839e5dd4f85f7a0cb8c088ee7772"
+        "sha256": "11703084a01a1d9f56066fde5faf0ff6b22b7da27505a1da0d2c43261cc5b5b8"
       },
       {
         "fileName": "courts/ad800-courts.json",
         "sha256": "9cd676dc1a295539f231cc0dc29c6686b2515df98c01272f5c3f124223488588"
+      },
+      {
+        "fileName": "seat-marker-courts.mjs",
+        "sha256": "17cc572214ac083ac0a5e99d502669f27688a6b4ca9e068aa8d5a8af2bc4769b"
       }
     ]
   },

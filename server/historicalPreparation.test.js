@@ -37,7 +37,8 @@ test('the Charlemagne date passes every new-game guard', () => {
 const AD800_PLAYABLES = [['carolingian-realm', 'karl', 'primogeniture'], ['papal-states', 'leo-iii', 'elective'],
   ['tang-empire', 'dezong', 'primogeniture'], ['abbasid-caliphate', 'harun-ar-rashid', 'merit'], ['byzantine-empire', 'eirene-of-athens', 'merit'],
   ['silla', 'aejang', 'primogeniture'], ['emirate-of-cordoba', 'al-hakam-i', 'primogeniture'], ['aghlabid-emirate', 'ibrahim-ibn-al-aghlab', 'primogeniture'],
-  ['kingdom-of-asturias', 'alfonso-ii-asturias', 'elective'], ['duchy-of-benevento', 'grimoald-iii-benevento', 'merit']];
+  ['kingdom-of-asturias', 'alfonso-ii-asturias', 'elective'], ['duchy-of-benevento', 'grimoald-iii-benevento', 'merit'],
+  ['copan', 'yax-pasaj-chan-yopaat', 'elective'], ['aguateca', 'tan-te-kinich', 'elective'], ['uyghur-khaganate', 'huaixin', 'elective']];
 test('each AD 800 polity starts in realm and family mode with its own ruler and succession law', () => {
   const scenario = candidate(read('charlemagne-800')), before = structuredClone(scenario), h = scenario.data.world.historicalScenario;
   const started = {};
@@ -67,7 +68,8 @@ test('a new Charlemagne campaign keeps only the chosen court and still validates
     assert.deepEqual(saved.playablePolityIds, [polityId], label);
     assert.deepEqual(Object.keys(saved.courtSeeds), [polityId], label);
     assert.deepEqual(saved.courtSeeds[polityId], h.courtSeeds[polityId], label);
-    assert.equal(saved.polities.length, 10, label);
+    // Ten mapped polities and six seat-marker records (three courts, three map-only city-states).
+    assert.equal(saved.polities.length, 16, label);
     // Every AD 800 court ships its own start text, which replaces the package text in the campaign.
     assert.equal(saved.contextSv, h.courtSeeds[polityId].contextSv, label);
     assert.deepEqual({ ...saved, playablePolityIds: h.playablePolityIds, courtSeeds: h.courtSeeds, contextSv: h.contextSv }, h, `${label}: other fields stay whole`);

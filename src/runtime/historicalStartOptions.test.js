@@ -62,7 +62,7 @@ test('an option built from the library summary matches the one built from the pa
   assert.equal(option.eraId,'early-middle-ages');
   assert.deepEqual(option.polities.map(p=>[p.id,p.regionId]),[['carolingian-realm','europe'],['papal-states','europe'],['tang-empire','east-asia'],
     ['abbasid-caliphate','mena'],['byzantine-empire','europe'],['silla','east-asia'],['emirate-of-cordoba','europe'],['aghlabid-emirate','mena'],
-    ['kingdom-of-asturias','europe'],['duchy-of-benevento','europe']]);
+    ['kingdom-of-asturias','europe'],['duchy-of-benevento','europe'],['copan','americas'],['aguateca','americas'],['uyghur-khaganate','central-asia']]);
   assert.equal(historicalCampaignName(option,'papal-states','realm'),'Kyrkostaten, 800 e.Kr. · Riket');
 });
 test('each option polity carries its court start text, null without one, from the package and the summary alike', () => {
@@ -122,7 +122,7 @@ test('the coverage line counts the playable polities, names the map-only ones an
     return historicalStartOptionFromSummary(folder,historicalStartSummary({meta:b.scenario,data:b.data}));
   };
   assert.equal(coverageLineSv(optionOf('john-1200')),'Spelbara riken i starten: 4. På kartan utan spelbart hov: Västra Xia, Chimú. Kartområden utan granskad ägare: 280.');
-  assert.equal(coverageLineSv(optionOf('charlemagne-800')),'Spelbara riken i starten: 10. Kartområden utan granskad ägare: 214.');
+  assert.equal(coverageLineSv(optionOf('charlemagne-800')),'Spelbara riken i starten: 13. På kartan utan spelbart hov: Tikal, Calakmul, Palenque. Kartområden utan granskad ägare: 214.');
   const one={polities:[{id:'a',name:'A'}]};
   assert.equal(coverageLineSv({...one,mapCoverage:{mapOnly:[],unownedFeatureCount:0}}),'Spelbara riken i starten: 1.');
   assert.equal(coverageLineSv(one),'Spelbara riken i starten: 1.','an option from before map coverage');

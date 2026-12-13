@@ -105,7 +105,7 @@ test('every person in every playable court of every package carries the label of
 
 for (const mode of ['realm', 'family']) test(`charlemagne-800 papal-states ${mode}: Leo III's court initializes deterministically under elective succession`, () => {
   const data = load('charlemagne-800'), h = data.world.historicalScenario;
-  assert.deepEqual(h.playablePolityIds, ['carolingian-realm', 'papal-states', 'tang-empire', 'abbasid-caliphate', 'byzantine-empire', 'silla', 'emirate-of-cordoba', 'aghlabid-emirate', 'kingdom-of-asturias', 'duchy-of-benevento']);
+  assert.deepEqual(h.playablePolityIds, ['carolingian-realm', 'papal-states', 'tang-empire', 'abbasid-caliphate', 'byzantine-empire', 'silla', 'emirate-of-cordoba', 'aghlabid-emirate', 'kingdom-of-asturias', 'duchy-of-benevento', 'copan', 'aguateca', 'uyghur-khaganate']);
   const options = { historicalScenario: h, date: data.game.startDate, polityId: 'papal-states', mode, seed: 321 };
   const before = clone(options);
   const state = createHistoricalCharacterSystem(options);
@@ -148,6 +148,14 @@ test('a marker seat city records its placement and an inside seat records none',
   const h = asSeatMarker(clone(load('charlemagne-800').world.historicalScenario));
   assert.equal(seedFrom(h, 'kingdom-of-asturias').cities.oviedo.placement, 'marker');
   assert.equal(Object.hasOwn(seedFrom(h, 'carolingian-realm').cities.aachen, 'placement'), false);
+});
+
+test('the Copán court seeds a marker seat city, its staff name and elective succession', () => {
+  const state = seedFrom(load('charlemagne-800').world.historicalScenario, 'copan');
+  assert.equal(state.cities['copan-site'].placement, 'marker');
+  assert.equal(state.staffNameSv, 'Hovfolk i Copán');
+  assert.equal(state.realm.successionLaw, 'elective');
+  assert.equal(state.realm.kind, 'city-state');
 });
 
 // The five courts that elect their ruler, by package.

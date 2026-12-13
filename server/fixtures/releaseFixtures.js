@@ -49,6 +49,9 @@ export const world1500Release100 = () => releaseFromPatch('world-1500-1.0.0.patc
 // The Charlemagne bundle as release 1.3.0 shipped it (name pools at 079ce062).
 export const charlemagneRelease130 = () => releaseFromPatch('charlemagne-800-1.3.0.patch.json');
 
+// The Charlemagne bundle as release 1.4.0 shipped it (faith traditions, border tribes and the Frankish name pool at 56619cb).
+export const charlemagneRelease140 = () => releaseFromPatch('charlemagne-800-1.4.0.patch.json');
+
 // The John bundle as release 1.2.0 shipped it (name pools at 079ce062), which the built-in scenario `default` held at revision 3.
 export const johnRelease120 = () => releaseFromPatch('john-1200-1.2.0.patch.json');
 

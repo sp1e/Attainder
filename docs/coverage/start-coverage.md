@@ -8,7 +8,7 @@ Counts only. Each start's numbers come from its built package and court dossier.
 | Start | Date | Content version | Playable | Map-only | Review features | Withheld control | Sources |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
 | egypt-3000bc | -3000-01-01 | 1.1.0 | 1 | 0 | 138 | 137 | 57 |
-| charlemagne-800 | 0800-12-25 | 1.4.0 | 10 | 0 | 225 | 214 | 127 |
+| charlemagne-800 | 0800-12-25 | 1.5.0 | 13 | 3 | 225 | 214 | 144 |
 | world-1500 | 1500-12-31 | 1.2.0 | 2 | 0 | 291 | 289 | 36 |
 | john-1200 | 1200-12-31 | 1.3.0 | 4 | 2 | 286 | 280 | 74 |
 
@@ -59,7 +59,7 @@ None.
 
 - Swedish era label: 800 e.Kr.
 - Start date: 0800-12-25
-- Content version: 1.4.0
+- Content version: 1.5.0
 
 ### Playable polities
 
@@ -67,18 +67,25 @@ None.
 | --- | --- | --- | --- | --- | ---: |
 | abbasid-caliphate | Abbasidiska kalifatet | state | mena | Raqqa och Rafiqa | 5 |
 | aghlabid-emirate | Aghlabidiska emiratet | state | mena | Kairouan | 3 |
+| aguateca | Aguateca | city-state | americas | Aguateca | 1 |
 | byzantine-empire | Bysantinska riket | state | europe | Konstantinopel | 4 |
 | carolingian-realm | Karls rike (karolingiska riket) | state | europe | Aachen | 13 |
+| copan | Copán | city-state | americas | Copán | 1 |
 | duchy-of-benevento | Furstendömet Benevento | state | europe | Benevento | 6 |
 | emirate-of-cordoba | Emiratet Córdoba | state | europe | Córdoba | 5 |
 | kingdom-of-asturias | Kungariket Asturien | state | europe | Oviedo | 3 |
 | papal-states | Kyrkostaten | state | europe | Rom | 5 |
 | silla | Silla | state | east-asia | Gyeongju | 2 |
 | tang-empire | Tangriket | state | east-asia | Chang'an | 4 |
+| uyghur-khaganate | Uiguriska khaganatet | confederation | central-asia | Ordu-Baliq | 7 |
 
 ### Map-only polities
 
-None.
+| Id | Swedish name | Kind | Dossier status | Blocked reason |
+| --- | --- | --- | --- | --- |
+| calakmul | Calakmul | city-state | none | none |
+| palenque | Palenque | city-state | none | none |
+| tikal | Tikal | city-state | none | none |
 
 ### Review features by boundary decision
 
@@ -208,10 +215,10 @@ The public inventory derivative `server/seed/historical/coverage/inventory.json`
 | Start | playable | on-map | playable-candidate | map-only | needs-engine-kind | no-source | pending |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | egypt-3000bc | 0 | 0 | 0 | 0 | 0 | 0 | 14 |
-| charlemagne-800 | 6 | 0 | 0 | 0 | 0 | 0 | 48 |
+| charlemagne-800 | 8 | 0 | 0 | 0 | 0 | 0 | 48 |
 | world-1500 | 0 | 0 | 0 | 0 | 0 | 0 | 44 |
 | john-1200 | 1 | 3 | 0 | 0 | 0 | 0 | 33 |
-| no start | 0 | 0 | 0 | 0 | 0 | 400 | 462 |
+| no start | 0 | 0 | 0 | 0 | 0 | 400 | 460 |
 
 ### Shipped status by region
 
@@ -220,9 +227,9 @@ The public inventory derivative `server/seed/historical/coverage/inventory.json`
 | europe | 3 | 0 | 0 | 0 | 0 | 133 | 69 |
 | mena | 2 | 0 | 0 | 0 | 0 | 0 | 88 |
 | sub-saharan-africa | 0 | 0 | 0 | 0 | 0 | 14 | 53 |
-| central-asia | 0 | 1 | 0 | 0 | 0 | 77 | 31 |
+| central-asia | 1 | 1 | 0 | 0 | 0 | 77 | 30 |
 | south-asia | 0 | 0 | 0 | 0 | 0 | 86 | 58 |
 | east-asia | 1 | 1 | 0 | 0 | 0 | 54 | 103 |
 | southeast-asia | 1 | 0 | 0 | 0 | 0 | 7 | 51 |
-| americas | 0 | 1 | 0 | 0 | 0 | 22 | 129 |
+| americas | 1 | 1 | 0 | 0 | 0 | 22 | 128 |
 | oceania | 0 | 0 | 0 | 0 | 0 | 7 | 19 |

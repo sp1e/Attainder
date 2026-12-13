@@ -41,27 +41,28 @@ test('a polity takes its region from the region file and other when absent', () 
   assert.equal(regionForPolity('nowhere'), 'other');
 });
 
-test('the Charlemagne package summarises its ten playable courts', () => {
+test('the Charlemagne package summarises its thirteen playable courts', () => {
   const summary = summaryOf(readPackage('charlemagne-800'));
   assert.equal(summary.schema, 5);
   assert.equal(summary.invalid, undefined);
   assert.equal(summary.sourceStamp, null);
   assert.equal(summary.contentId, 'charlemagne-800');
   assert.equal(summary.eraId, 'early-middle-ages');
-  assert.equal(summary.contentVersion, '1.4.0');
+  assert.equal(summary.contentVersion, '1.5.0');
   assert.equal(summary.date, '0800-12-25');
   assert.equal(summary.name, 'Karls rike (karolingiska riket), 800 e.Kr.');
   assert.deepEqual(summary.polities.map(p => [p.id, p.regionId]), [['carolingian-realm', 'europe'], ['papal-states', 'europe'],
     ['tang-empire', 'east-asia'], ['abbasid-caliphate', 'mena'], ['byzantine-empire', 'europe'], ['silla', 'east-asia'], ['emirate-of-cordoba', 'europe'],
-    ['aghlabid-emirate', 'mena'], ['kingdom-of-asturias', 'europe'], ['duchy-of-benevento', 'europe']]);
+    ['aghlabid-emirate', 'mena'], ['kingdom-of-asturias', 'europe'], ['duchy-of-benevento', 'europe'],
+    ['copan', 'americas'], ['aguateca', 'americas'], ['uyghur-khaganate', 'central-asia']]);
   assert.equal(summary.polities.find(p => p.id === 'papal-states').ruler.name, 'Leo III');
   assert.equal(summary.polities.find(p => p.id === 'byzantine-empire').ruler.name, 'Eirene av Aten');
   for (const polity of summary.polities) {
     assert.ok(polity.families.length >= 1, polity.id);
     assert.ok(polity.nameSv && polity.ruler.originLabelSv, polity.id);
   }
-  assert.deepEqual(summary.polities.map(p => p.kind), summary.polities.map(() => 'state'));
-  assert.deepEqual(summary.mapCoverage, { mapOnly: [], unownedFeatureCount: 214 });
+  assert.deepEqual(summary.polities.map(p => p.kind), [...summary.polities.slice(0, 10).map(() => 'state'), 'city-state', 'city-state', 'confederation']);
+  assert.deepEqual(summary.mapCoverage, { mapOnly: [{ id: 'tikal', nameSv: 'Tikal' }, { id: 'calakmul', nameSv: 'Calakmul' }, { id: 'palenque', nameSv: 'Palenque' }], unownedFeatureCount: 214 });
   assert.deepEqual(Object.keys(summary).slice(-3), ['calendarNoteSv', 'mapCoverage', 'polities']);
 });
 

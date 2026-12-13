@@ -682,10 +682,10 @@ test('a web library read replaces an older shipped start in place and leaves del
   assert.equal(before.manifest.selectedScenarioId,'egypt-3000bc');
   // (a) The next read replaces the old copy where it stands, map files included.
   await store.ensureSeeded();
-  assert.equal(record().json.world.historicalScenario.contentVersion,'1.4.0');
-  assert.ok(JSON.stringify(record().json) === JSON.stringify(shipped.json),'the installed copy is the shipped 1.4.0');
+  assert.equal(record().json.world.historicalScenario.contentVersion,'1.5.0');
+  assert.ok(JSON.stringify(record().json) === JSON.stringify(shipped.json),'the installed copy is the shipped 1.5.0');
   assert.equal(rome().feature.properties.seat,true,'the shipped city file makes Rome a seat');
-  assert.deepEqual(logged,['[historical start] charlemagne-800 updated to 1.4.0']);
+  assert.deepEqual(logged,['[historical start] charlemagne-800 updated to 1.5.0']);
   assert.equal(record().meta.createdAt,shipped.meta.createdAt);
   assert.equal(record().meta.playCount,5,'the play count stays');
   assert.deepEqual(record().meta.countryNameOverrides,{ 'papal-states': 'Påvens land' },'the renamed country stays');
@@ -742,7 +742,7 @@ test('a web upgrade keeps an edited start as a copy with its campaigns, and repl
     prepare();
     const edited = structuredClone(record().json.world), order = manifest().order;
     await store.ensureSeeded();
-    assert.ok(JSON.stringify(record().json) === JSON.stringify(shipped.json),`${label}: the start is the shipped 1.4.0`);
+    assert.ok(JSON.stringify(record().json) === JSON.stringify(shipped.json),`${label}: the start is the shipped 1.5.0`);
     assert.equal(record().meta.shippedContentFingerprint,shipped.meta.shippedContentFingerprint,`${label}: the upgrade records what it wrote`);
     const campaignOn = db.get('games').get(gameId).meta.scenarioId;
     if (!kept) {
@@ -757,7 +757,7 @@ test('a web upgrade keeps an edited start as a copy with its campaigns, and repl
     assert.equal(record(keptId).meta.id,keptId);
     assert.equal(record(keptId).meta.shippedContentFingerprint,undefined);
     assert.equal(campaignOn,keptId,'the campaign goes with the kept copy');
-    assert.deepEqual(logged,[`[historical start] kept the player's edited ${id} as "${keptId}" for 1 campaign(s)`,`[historical start] ${id} updated to 1.4.0`]);
+    assert.deepEqual(logged,[`[historical start] kept the player's edited ${id} as "${keptId}" for 1 campaign(s)`,`[historical start] ${id} updated to 1.5.0`]);
     const snapshot = JSON.stringify(record(keptId));
     await store.ensureSeeded();
     assert.ok(JSON.stringify(record(keptId)) === snapshot,'the kept copy is never upgraded');
@@ -787,7 +787,7 @@ const catalogEntry = (catalog, id) => catalog.scenarios.find(s => s.id === id);
 test('the web catalog carries each historical start summary and derives historicalStart from it', async () => {
   await reset();
   const entry = catalogEntry(await library(),'charlemagne-800');
-  assert.deepEqual(entry.historicalSummary.polities.map(p => p.id),['carolingian-realm','papal-states','tang-empire','abbasid-caliphate','byzantine-empire','silla','emirate-of-cordoba','aghlabid-emirate','kingdom-of-asturias','duchy-of-benevento']);
+  assert.deepEqual(entry.historicalSummary.polities.map(p => p.id),['carolingian-realm','papal-states','tang-empire','abbasid-caliphate','byzantine-empire','silla','emirate-of-cordoba','aghlabid-emirate','kingdom-of-asturias','duchy-of-benevento','copan','aguateca','uyghur-khaganate']);
   assert.equal(entry.historicalSummary.schema,5);
   assert.equal(entry.historicalSummary.sourceStamp,null);
   assert.equal(entry.historicalSummary.name,entry.name);
@@ -826,7 +826,7 @@ test('a scenario meta stored without a summary gains one on the next catalog rea
   globalThis.__ohWebStoreReads = [];
   await library();
   assert.equal(metas.get(id).historicalSummary.schema,5);
-  assert.ok(metas.get(id).historicalSummary.polities.every(p => p.kind === 'state'));
+  assert.deepEqual(metas.get(id).historicalSummary.polities.map(p => p.kind),historicalSummary.polities.map(p => p.kind));
   assert.deepEqual(globalThis.__ohWebStoreReads.filter(read => read.startsWith('scenarios:')),[`scenarios:${id}`]);
   // A summary stored under schema 3, without map coverage, is projected again with it.
   const schema3 = { ...historicalSummary, schema: 3 }; delete schema3.mapCoverage;

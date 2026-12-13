@@ -120,9 +120,9 @@ test('the start card lists the shipped starts under region headings with a searc
   render(); await settle(); const tree=render();
   const label=findAll(tree,n=>n.type==='label' && n.props.htmlFor==='historical-search');
   assert.equal(label.length,1); assert.equal(textOf(label[0]),'Sök rike, härskare eller tid'); assert.ok(searchField(tree));
-  assert.deepEqual(findAll(tree,n=>n.type==='h2').map(textOf),['Europa','Mellanöstern och Nordafrika','Östasien','Sydostasien','Amerika']);
-  assert.deepEqual(findAll(tree,n=>n.type==='h3').map(textOf),['Tidig medeltid','Högmedeltid','Bronsålder','Tidig medeltid','Högmedeltid','Tidig medeltid','Högmedeltid','Senmedeltid']);
-  assert.equal(startRows(tree).length,17);
+  assert.deepEqual(findAll(tree,n=>n.type==='h2').map(textOf),['Europa','Mellanöstern och Nordafrika','Centralasien','Östasien','Sydostasien','Amerika']);
+  assert.deepEqual(findAll(tree,n=>n.type==='h3').map(textOf),['Tidig medeltid','Högmedeltid','Bronsålder','Tidig medeltid','Högmedeltid','Tidig medeltid','Tidig medeltid','Högmedeltid','Tidig medeltid','Senmedeltid']);
+  assert.equal(startRows(tree).length,20);
   const papal=startRows(tree).find(r=>r.props['data-start-key']==='charlemagne-800/papal-states');
   assert.equal(textOf(papal.props.children[0]),'Kyrkostaten · 800 e.Kr.');
   assert.ok(textOf(papal.props.children[1]).startsWith('Leo III · '));
@@ -233,8 +233,7 @@ test('the sources block says what the chosen start covers', async () => {
   startRows(tree).find(r=>r.props['data-start-key']==='default/johns-realms').props.onClick(); tree=render();
   assert.ok(paragraphs(tree).includes('Spelbara riken i starten: 4. På kartan utan spelbart hov: Västra Xia, Chimú. Kartområden utan granskad ägare: 280.'));
   startRows(tree).find(r=>r.props['data-start-key']==='charlemagne-800/carolingian-realm').props.onClick(); tree=render();
-  assert.ok(paragraphs(tree).includes('Spelbara riken i starten: 10. Kartområden utan granskad ägare: 214.'));
-  assert.ok(paragraphs(tree).every(text=>!text.includes('På kartan utan spelbart hov')));
+  assert.ok(paragraphs(tree).includes('Spelbara riken i starten: 13. På kartan utan spelbart hov: Tikal, Calakmul, Palenque. Kartområden utan granskad ägare: 214.'));
   // The chosen court's note on what the game simplifies follows the coverage line and changes with the court.
   const noteOf=(scenarioId,polityId)=>options.find(o=>o.scenarioId===scenarioId).polities.find(p=>p.id===polityId).mechanicsNote;
   for (const key of ['world-1500/aztec-empire','world-1500/inca-empire','charlemagne-800/byzantine-empire']) {

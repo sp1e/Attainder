@@ -24,6 +24,7 @@ test('a seat-marker playable needs no reviewed map feature, and its record follo
   assert.throws(() => polityMappings(pkg, h(), review), /t: no reviewed map feature for playable polity m/);
 });
 
-test('no package has seat-marker polity records yet', () => {
-  for (const contentId of ['egypt-3000bc', 'john-1200', 'charlemagne-800', 'world-1500']) assert.deepEqual(seatMarkerPolityRecords(contentId), []);
+test('only the Charlemagne package has seat-marker polity records, in the ids table order', () => {
+  assert.deepEqual(seatMarkerPolityRecords('charlemagne-800').map(r => r.id), ['copan', 'aguateca', 'uyghur-khaganate', 'tikal', 'calakmul', 'palenque']);
+  for (const contentId of ['egypt-3000bc', 'john-1200', 'world-1500']) assert.deepEqual(seatMarkerPolityRecords(contentId), []);
 });
