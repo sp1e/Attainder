@@ -8,6 +8,9 @@ import { actionRandom, spymasterOf } from './extensions.js';
 import { uncoverPlot } from './npcPlots.js';
 import { isImprisoned } from './prisoners.js';
 import { hearScheme } from './rumors.js';
+import { logEvent, opinionCause, remember } from './ledger.js';
+import { activeRepresentative, charge, controlledFamily, householdRepresentative } from './representation.js';
+import { actionContext, npcActionContext } from './actionContext.js';
 
 // Schemes: contested actions that take months. A scheme is paid and ordered when it starts, checked for discovery once a month, and rolled like any other action when its due date comes (actionResolution.js records that resolution).
 // Randomness comes only from actionRandom (state.actionRngState): one draw per discovery check, then the two rolls of the resolution. The main stream state.rngState is never touched.
@@ -61,9 +64,9 @@ const carriedMeans = (means) => Object.fromEntries(CARRIED_MEANS.filter((key) =>
 
 /**
  * Writes the scheme that a validated, paid and (if ordered) obeyed attempt starts, and returns it. `estimate` is the ok result of estimateAction, `intent` the attempt's payload. The first check comes a month after the start or on the due date, whichever is earlier. Draws no randomness and charges nothing: the caller pays through payForAction.
- * `playerControlled` comes from the engine's context in `hooks`; `commandId` is the command that started the scheme.
+ * `playerControlled` comes from `ctx`, the estimate context the attempt ran under (actionContext.js); `commandId` is the command that started the scheme.
  */
-export function startScheme(state, intent, estimate, hooks, commandId = null) {
+export function startScheme(state, intent, estimate, ctx, commandId = null) {
   const startedAt = state.date;
   const dueAt = addGameMonths(startedAt, ACTION_CATALOG[estimate.actionId].durationMonths);
   const means = plainObject(intent?.means) ? intent.means : {};
@@ -72,7 +75,7 @@ export function startScheme(state, intent, estimate, hooks, commandId = null) {
     means: { silver: means.silver ?? 0, agentRoles: [...(means.agentRoles ?? [])], ...carriedMeans(means), ...(estimate.occasionId ? { occasionId: estimate.occasionId } : {}) },
     startedAt, dueAt, nextCheckAt: earlier(dueAt, addGameMonths(startedAt, 1)),
     status: 'active', discoveredAt: null, resolutionId: null,
-    playerControlled: hooks.estimateContext().playerControlled === true, commandId,
+    playerControlled: ctx.playerControlled === true, commandId,
   };
   state.schemes.push(scheme);
   return scheme;
@@ -91,59 +94,59 @@ function followingCheck(scheme) {
 }
 
 // The player ordered the scheme or its actor is in the controlled family. resolutionVisible reads playerControlled and the actor's family, which a scheme carries like an action log entry.
-const ownScheme = (state, scheme, hooks) => resolutionVisible(state, scheme, hooks.controlledFamily()?.id ?? null);
+const ownScheme = (state, scheme) => resolutionVisible(state, scheme, controlledFamily(state)?.id ?? null);
 
 // A scheme belongs to the player's side when it is their own or its target is the person they play through. Only then may its discovery reach the player.
-function playerSide(state, scheme, hooks) {
-  const representatives = [hooks.householdRepresentative()?.id, hooks.activeRepresentative()?.id];
-  return ownScheme(state, scheme, hooks) || representatives.includes(scheme.targetIds[0]);
+function playerSide(state, scheme) {
+  const representatives = [householdRepresentative(state)?.id, activeRepresentative(state)?.id];
+  return ownScheme(state, scheme) || representatives.includes(scheme.targetIds[0]);
 }
 
 // The odds as they stand on the due date for the same actor, target and means. The silver was paid at the start. An NPC scheme uses the NPC context of npc_intent (index.js), which orders only its own actor: the NPC rules were checked when the intent was accepted, and the plan stays the NPC's own even if its family later comes under the player.
-function dueEstimate(state, scheme, hooks) {
+function dueEstimate(state, scheme) {
   const own = scheme.playerControlled === true;
-  const ctx = own ? hooks.estimateContext() : hooks.npcEstimateContext(scheme.actorId);
+  const ctx = own ? actionContext(state) : npcActionContext(state, scheme.actorId);
   const intent = { actionId: scheme.actionId, actorId: scheme.actorId, targetIds: scheme.targetIds, means: scheme.means };
   return estimateAction(state, intent, { ...ctx, wallet: () => PAID, scheduled: true });
 }
 
 // Only an active scheme collapses, so nobody has seen through it: a target outside the player's own schemes never learns it existed.
-function collapse(state, scheme, reason, events, hooks) {
+function collapse(state, scheme, reason, events) {
   scheme.status = 'failed';
   const name = (id) => personOf(state, id)?.name ?? id;
-  hooks.logEvent(events, 'scheme_failed', `${ACTION_CATALOG[scheme.actionId].label}: planen föll samman`, `${reason} Utförare: ${name(scheme.actorId)}. Mål: ${scheme.targetIds.map(name).join(', ')}.`, [scheme.actorId, ...scheme.targetIds], { public: ownScheme(state, scheme, hooks) });
+  logEvent(state, events, 'scheme_failed', `${ACTION_CATALOG[scheme.actionId].label}: planen föll samman`, `${reason} Utförare: ${name(scheme.actorId)}. Mål: ${scheme.targetIds.map(name).join(', ')}.`, [scheme.actorId, ...scheme.targetIds], { public: ownScheme(state, scheme) });
 }
 
-function discover(state, scheme, actor, target, events, hooks) {
+function discover(state, scheme, actor, target, events) {
   scheme.status = 'discovered';
   scheme.discoveredAt = state.date;
-  const event = hooks.logEvent(events, 'scheme_discovered', `${ACTION_CATALOG[scheme.actionId].label}: planen avslöjades`, `${target.name} har kommit på att ${actor.name} ligger bakom planen.`, [actor.id, target.id], { public: playerSide(state, scheme, hooks) });
+  const event = logEvent(state, events, 'scheme_discovered', `${ACTION_CATALOG[scheme.actionId].label}: planen avslöjades`, `${target.name} har kommit på att ${actor.name} ligger bakom planen.`, [actor.id, target.id], { public: playerSide(state, scheme) });
   const knownBy = [actor.id, target.id];
-  const memory = hooks.memory('scheme_discovered', event.title, knownBy, { causeId: event.id, knownBy, schemeId: scheme.id });
-  hooks.opinionCause(target.id, actor.id, DISCOVERY_OPINION, 'Avslöjad intrig', memory.id);
-  uncoverPlot(state, scheme, memory, hooks);
+  const memory = remember(state, 'scheme_discovered', event.title, knownBy, { causeId: event.id, knownBy, schemeId: scheme.id });
+  opinionCause(state, target.id, actor.id, DISCOVERY_OPINION, 'Avslöjad intrig', memory.id);
+  uncoverPlot(state, scheme, memory);
 }
 
 // The spymaster's help in seeing through a plan against the controlled family: the added percent, or null when the plan is against anyone else, nobody holds the office (a prisoner cannot serve) the spymaster runs the plan himself or his effective intrigue is too low to add a point. Draws nothing.
-function spymasterWatch(state, scheme, target, hooks) {
+function spymasterWatch(state, scheme, target) {
   const spymaster = spymasterOf(state);
-  if (!spymaster || spymaster.id === scheme.actorId || isImprisoned(state, spymaster.id) || target.familyId !== hooks.controlledFamily()?.id) return null;
-  const bonus = Math.floor(effectiveIntrigue(state, spymaster, hooks) / 2);
+  if (!spymaster || spymaster.id === scheme.actorId || isImprisoned(state, spymaster.id) || target.familyId !== controlledFamily(state)?.id) return null;
+  const bonus = Math.floor(effectiveIntrigue(state, spymaster) / 2);
   return bonus > 0 ? bonus : null;
 }
 
 // One monthly check. A dead actor or target, or an imprisoned actor (who cannot act), ends the scheme before anything is drawn. On the due date the odds are estimated afresh and a scheme that can no longer run fails before any draw; otherwise the discovery roll comes first and, when the plan holds, the action is rolled and recorded like an instant one.
 function checkScheme(state, scheme, events, hooks) {
   const actor = personOf(state, scheme.actorId), target = personOf(state, scheme.targetIds[0]);
-  if (![actor, ...scheme.targetIds.map((id) => personOf(state, id))].every(alive)) return collapse(state, scheme, MESSAGES.dead, events, hooks);
-  if (isImprisoned(state, scheme.actorId)) return collapse(state, scheme, MESSAGES.imprisoned, events, hooks);
+  if (![actor, ...scheme.targetIds.map((id) => personOf(state, id))].every(alive)) return collapse(state, scheme, MESSAGES.dead, events);
+  if (isImprisoned(state, scheme.actorId)) return collapse(state, scheme, MESSAGES.imprisoned, events);
   const due = compareGameDates(scheme.dueAt, state.date) <= 0;
-  const estimate = due ? dueEstimate(state, scheme, hooks) : null;
-  if (estimate && !estimate.ok) return collapse(state, scheme, `${MESSAGES.stopped} ${estimate.reason}`, events, hooks);
-  const watch = spymasterWatch(state, scheme, target, hooks);
+  const estimate = due ? dueEstimate(state, scheme) : null;
+  if (estimate && !estimate.ok) return collapse(state, scheme, `${MESSAGES.stopped} ${estimate.reason}`, events);
+  const watch = spymasterWatch(state, scheme, target);
   const chance = clamp(DISCOVERY.base + intrigueOf(target) * DISCOVERY.perIntrigue - intrigueOf(actor) + (watch ?? 0), DISCOVERY.min, watch === null ? DISCOVERY.max : DISCOVERY.maxWatched);
-  if (actionRandom(state) * 100 < chance) return discover(state, scheme, actor, target, events, hooks);
-  hearScheme(state, scheme, hooks);
+  if (actionRandom(state) * 100 < chance) return discover(state, scheme, actor, target, events);
+  hearScheme(state, scheme);
   if (!due) {
     scheme.nextCheckAt = followingCheck(scheme);
     return;
@@ -161,26 +164,26 @@ export function advanceSchemes(state, events, hooks) {
 }
 
 // Abort and reinforce are for the controlled family's own active schemes that the player started. Any other id gets the same refusal, so the player cannot probe for other houses' plans.
-function ownActiveScheme(state, payload, hooks) {
-  const id = plainObject(payload) ? payload.schemeId : null, familyId = hooks.controlledFamily()?.id ?? null;
+function ownActiveScheme(state, payload) {
+  const id = plainObject(payload) ? payload.schemeId : null, familyId = controlledFamily(state)?.id ?? null;
   const scheme = typeof id === 'string' ? state.schemes.find((item) => item.id === id) : null;
   if (!isActive(scheme) || scheme.playerControlled !== true || familyId == null || personOf(state, scheme.actorId)?.familyId !== familyId) throw new Error(MESSAGES.unknown);
   return scheme;
 }
 
 /** Runs the command abort_scheme: payload { schemeId }. The scheme stops for good; its silver and order are not refunded. Draws no randomness. */
-export function abortScheme(state, payload, hooks) {
-  const scheme = ownActiveScheme(state, payload, hooks);
+export function abortScheme(state, payload) {
+  const scheme = ownActiveScheme(state, payload);
   scheme.status = 'aborted';
   return scheme;
 }
 
 /** Runs the command reinforce_scheme: payload { schemeId, silver }. Charges the silver to the wallet that paid for the start, with no order point and no stress, and adds it to the scheme's means, which the odds read when the scheme is rolled. Draws no randomness. */
-export function reinforceScheme(state, payload, hooks) {
-  const scheme = ownActiveScheme(state, payload, hooks), { silver } = payload;
+export function reinforceScheme(state, payload) {
+  const scheme = ownActiveScheme(state, payload), { silver } = payload;
   if (!Number.isInteger(silver) || silver < 1) throw new Error(MESSAGES.silver);
   if (scheme.means.silver + silver > MAX_EXTRA_SILVER) throw new Error(MESSAGES.cap);
-  hooks.charge(silver, { orders: 0, publicFunds: ACTION_CATALOG[scheme.actionId].cost.wallet === 'realm', tag: REINFORCE_TAG });
+  charge(state, silver, { orders: 0, publicFunds: ACTION_CATALOG[scheme.actionId].cost.wallet === 'realm', tag: REINFORCE_TAG });
   scheme.means.silver += silver;
   return scheme;
 }

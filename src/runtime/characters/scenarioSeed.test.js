@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createHistoricalCharacterSystem } from './scenarioSeed.js';
-import { advanceCharacters, executeCharacterCommand, getCharacterPresentation, normalizeCharacterSystem } from './index.js';
-import { SUCCESSION_LAWS } from './content.js';
+import { createHistoricalCharacterSystem } from '../../../server/characters/scenarioSeed.js';
+import { advanceCharacters, executeCharacterCommand, getCharacterPresentation, normalizeCharacterSystem } from '../../../server/characters/index.js';
+import { SUCCESSION_LAWS } from '../../../server/characters/content.js';
 import { addGameMonths } from '../gameDates.js';
 import { validateHistoricalScenario } from '../historicalScenarios.js';
 import { projectCharacterWorld } from '../characterWorld.js';

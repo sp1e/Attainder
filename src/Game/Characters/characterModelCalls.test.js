@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHistoricalCharacterSystem } from '../../runtime/characters/scenarioSeed.js';
 import { advanceCharacters } from '../../runtime/characters/index.js';
-import { actionHooks, createCharacterSystem, estimateCharacterAction, estimateConversation, estimateEnvoyRequest, getCharacterPresentation, getConversationBrief, getEnvoyBrief } from '../../runtime/characters/index.js';
-import { createRumor } from '../../runtime/characters/rumors.js';
-import { createSecret, grantHook } from '../../runtime/characters/secrets.js';
+import { createCharacterSystem, estimateCharacterAction, estimateConversation, estimateEnvoyRequest, getCharacterPresentation, getConversationBrief, getEnvoyBrief } from '../../runtime/characters/index.js';
+import { opinionCause, remember } from '../../../server/characters/ledger.js';
+import { createRumor } from '../../../server/characters/rumors.js';
+import { createSecret, grantHook } from '../../../server/characters/secrets.js';
 import { getModelCallCounts, recordModelCall, subscribeModelCalls } from '../AI/modelCallCounter.js';
 import { addGameMonths } from '../../runtime/gameDates.js';
 import { SHIPPED_START_FOLDERS } from '../../runtime/testing/shippedHistoricalStarts.js';
@@ -598,16 +599,15 @@ test('a reply over 800 characters is rejected and retried once, then reported as
 
 test('the conversation prompt holds the speaker, the opinion with reasons, memories, held secrets as labels and the hooks over him', async () => {
   const state = createCharacterSystem({ seed: 321 });
-  const hooks = actionHooks(state);
-  hooks.opinionCause(TARGET, REP, 12, 'Hjälp i nöden', 'cause-test', 10);
+  opinionCause(state, TARGET, REP, 12, 'Hjälp i nöden', 'cause-test', 10);
   const held = createSecret(state, { type: 'affair', subjectId: BAREK, holderIds: [TARGET] });
   const lacking = createSecret(state, { type: 'murder', subjectId: SERA, holderIds: [BAREK] });
   const other = createSecret(state, { type: 'heresy', subjectId: 'person-1-2', holderIds: [BAREK] });
   const hook = grantHook(state, { ownerId: REP, targetId: TARGET, strength: 'strong' });
   grantHook(state, { ownerId: REP, targetId: BAREK, strength: 'weak' });
-  for (let n = 1; n <= 14; n++) hooks.memory('talk', `Minne nr ${n}.`, [REP, TARGET], { knownBy: [REP, TARGET] });
-  hooks.memory('talk', 'Okänt för Namar', [REP, SERA], { knownBy: [REP, SERA] });
-  hooks.memory('talk', 'Främlingars sak', [SERA, BAREK], { knownBy: 'public' });
+  for (let n = 1; n <= 14; n++) remember(state, 'talk', `Minne nr ${n}.`, [REP, TARGET], { knownBy: [REP, TARGET] });
+  remember(state, 'talk', 'Okänt för Namar', [REP, SERA], { knownBy: [REP, SERA] });
+  remember(state, 'talk', 'Främlingars sak', [SERA, BAREK], { knownBy: 'public' });
   createRumor(state, { topic: 'plot', subjectId: TARGET, claimedActorId: null, truthful: true, reliability: 'säker', sourceKind: 'scheme', sourceId: 'scheme-77', heardByFamilyId: 'family-arel' });
   const { callModel, calls } = fakeModel({ reply: 'Ja.' }, askAnswer());
   await replyAsCharacter({ personId: TARGET, text: 'Hej.', history: [], view: talkView(state), outcome: null, callModel });
@@ -641,11 +641,10 @@ test('the brief is read from the engine and lists no secret the speaker lacks', 
 
 test('the reply prompt carries no private plot memory or plot secret of the speaker, only what the representative can see', async () => {
   const state = createCharacterSystem({ seed: 321 });
-  const hooks = actionHooks(state);
   // An office holder of another family builds a secret opposition: the yearly decision writes a private memory with the ruler as participant, and the plot step adds a plot secret only he holds.
-  const plot = hooks.memory('plot', 'Barek Eshmun bygger en hemlig opposition', [BAREK, REP], { knownBy: [BAREK] });
+  const plot = remember(state, 'plot', 'Barek Eshmun bygger en hemlig opposition', [BAREK, REP], { knownBy: [BAREK] });
   createSecret(state, { type: 'plot', subjectId: BAREK, holderIds: [BAREK], causeId: plot.id });
-  hooks.memory('talk', 'Ett samtal i rådet', [BAREK, REP], { knownBy: [BAREK, REP] });
+  remember(state, 'talk', 'Ett samtal i rådet', [BAREK, REP], { knownBy: [BAREK, REP] });
   createSecret(state, { type: 'heresy', subjectId: SERA, holderIds: [BAREK, REP] });
   const { callModel, calls } = fakeModel({ reply: 'Ja.' });
   await replyAsCharacter({ personId: BAREK, text: 'Hej.', history: [], view: talkView(state, BAREK), outcome: null, callModel });

@@ -1,5 +1,8 @@
 import { compareGameDates, normalizeGameDate } from '../gameDates.js';
 import { reignMonths } from './reign.js';
+import { isAdultCharacter } from './characterCapacity.js';
+import { logEvent, remember } from './ledger.js';
+import { rulerOf } from './representation.js';
 
 // Names a ruler earns. state.nicknames holds { personId, nicknameId, earnedAt }, one per person: a name is earned once, stays through death and a return to the throne, and every label comes from the table below. Nothing here draws randomness.
 
@@ -43,24 +46,24 @@ function rowProgress(row, order, reign, ruler) {
 }
 
 /** Reads only: how close the ruler without a name is to each row, in table order. null when there is no ruler or the ruler has a name. */
-export function nicknameProgress(state, hooks) {
-  const ruler = hooks.ruler();
+export function nicknameProgress(state) {
+  const ruler = rulerOf(state);
   if (!ruler || recordOf(state, ruler.id)) return null;
   const months = reignMonths(state), reign = reignFacts(state, months);
   const rows = NICKNAMES.map((row, index) => rowProgress(row, index + 1, reign, ruler));
-  return { rulerName: ruler.name, adult: hooks.adult(ruler), monthsLeft: Math.max(0, MONTHS_BEFORE_A_NAME - months),
+  return { rulerName: ruler.name, adult: isAdultCharacter(ruler, state.date), monthsLeft: Math.max(0, MONTHS_BEFORE_A_NAME - months),
     winnerId: rows.find((row) => row.earned)?.id ?? null, rows };
 }
 
 /** Yearly: gives an adult ruler without a name the first one the reign has earned, once it has lasted 24 months. */
-export function nicknameStep(state, events, hooks) {
-  const ruler = hooks.ruler(), months = reignMonths(state);
-  if (!ruler || !hooks.adult(ruler) || recordOf(state, ruler.id) || months < MONTHS_BEFORE_A_NAME) return;
+export function nicknameStep(state, events) {
+  const ruler = rulerOf(state), months = reignMonths(state);
+  if (!ruler || !isAdultCharacter(ruler, state.date) || recordOf(state, ruler.id) || months < MONTHS_BEFORE_A_NAME) return;
   const row = NICKNAMES.find((candidate) => candidate.earned(reignFacts(state, months)));
   if (!row) return;
   state.nicknames.push({ personId: ruler.id, nicknameId: row.id, earnedAt: state.date });
-  const event = hooks.logEvent(events, 'nickname', `${ruler.name} kallas nu ${labelFor(row, ruler)}`, 'Så talar folket nu om härskaren.', [ruler.id]);
-  hooks.memory('nickname', event.title, [ruler.id], { causeId: event.id });
+  const event = logEvent(state, events, 'nickname', `${ruler.name} kallas nu ${labelFor(row, ruler)}`, 'Så talar folket nu om härskaren.', [ruler.id]);
+  remember(state, 'nickname', event.title, [ruler.id], { causeId: event.id });
 }
 
 function validRecord(state, record) {

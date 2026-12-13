@@ -1,5 +1,5 @@
 import { isAdultCharacter } from './characterCapacity.js';
-import { COUNCIL_SEATS } from './council.js';
+import { COUNCIL_SEATS } from './content.js';
 import { isImprisoned } from './prisoners.js';
 
 // The electors' vote for an elective crown (spec docs/superpowers/specs/2026-11-09-elector-votes-design.md). Reads only and draws nothing.

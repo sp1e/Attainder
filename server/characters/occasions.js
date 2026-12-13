@@ -2,6 +2,8 @@ import { addGameMonths, compareGameDates, normalizeGameDate } from '../gameDates
 import { isAdultCharacter } from './characterCapacity.js';
 import { isImprisoned } from './prisoners.js';
 import { feastOutcomes } from './feastOutcomes.js';
+import { logEvent, opinionCause, remember } from './ledger.js';
+import { charge, controlledFamily } from './representation.js';
 
 // Occasions: dated gatherings that change the odds of other actions. Phase 2 has one kind, the feast the player holds with the command hold_feast. An occasion is { id: 'occasion-<n>', kind, hostFamilyId, hostId, startedAt, endsAt, guestIds } and lives in state.occasions.
 // Nothing here draws randomness. The odds side (feastRows) is pure; holdFeast is the only writer and runs inside a command.
@@ -51,26 +53,26 @@ const guestsOf = (state) => Object.values(state.people).filter((person) => !pers
 
 /**
  * Runs the command hold_feast: refuses a second feast within twelve months, charges 30 silver and one order to the controlled family, opens a one-month feast occasion and lets each guest family's head think better of the host. Returns the occasion. Draws no randomness.
- * `hooks` are the engine's (actionHooks in index.js).
+ * `hooks` are the engine's (actionHooks in index.js); a poisoning at the feast kills through hooks.kill.
  */
 export function holdFeast(state, events, hooks) {
-  const family = hooks.controlledFamily();
+  const family = controlledFamily(state);
   if (!family) throw new Error(MESSAGES.noFamily);
   const refusal = feastRefusal(state, family.id);
   if (refusal) throw new Error(refusal);
-  const host = hooks.charge(FEAST.silver, { orders: FEAST.orders, tag: FEAST.tag });
+  const host = charge(state, FEAST.silver, { orders: FEAST.orders, tag: FEAST.tag });
   const occasion = {
     id: `occasion-${++state.sequence}`, kind: 'feast', hostFamilyId: family.id, hostId: host.id,
     startedAt: state.date, endsAt: addGameMonths(state.date, FEAST.months), guestIds: guestsOf(state),
   };
   state.occasions.push(occasion);
-  const event = hooks.logEvent(events, 'feast', `${family.name} håller gästabud`, `${host.name} bjuder släkter och gäster till ett gästabud som varar en månad.`, [host.id]);
-  const memory = hooks.memory('feast', event.title, [host.id], { causeId: event.id });
+  const event = logEvent(state, events, 'feast', `${family.name} håller gästabud`, `${host.name} bjuder släkter och gäster till ett gästabud som varar en månad.`, [host.id]);
+  const memory = remember(state, 'feast', event.title, [host.id], { causeId: event.id });
   const guestFamilies = new Set(occasion.guestIds.map((id) => state.people[id].familyId));
   guestFamilies.delete(family.id); // the host's own family is not courted
   for (const familyId of guestFamilies) {
     const head = state.people[state.families[familyId].headId];
-    if (head && !head.diedAt) hooks.opinionCause(head.id, host.id, FEAST.opinion, 'Bjöds på gästabud', memory.id, FEAST.opinionYears);
+    if (head && !head.diedAt) opinionCause(state, head.id, host.id, FEAST.opinion, 'Bjöds på gästabud', memory.id, FEAST.opinionYears);
   }
   feastOutcomes(state, occasion, memory.id, events, hooks);
   return occasion;

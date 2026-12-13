@@ -5,38 +5,8 @@
     "reason": "technical"
   },
   {
-    "file": "server/historicalScenarios.js",
+    "file": "server/characters/courtValidation.js",
     "text": "(genererad)",
-    "reason": "technical"
-  },
-  {
-    "file": "server/historicalScenarios.js",
-    "text": "Africa",
-    "reason": "technical"
-  },
-  {
-    "file": "server/historicalScenarios.js",
-    "text": "Americas",
-    "reason": "technical"
-  },
-  {
-    "file": "server/historicalScenarios.js",
-    "text": "Antarctica",
-    "reason": "technical"
-  },
-  {
-    "file": "server/historicalScenarios.js",
-    "text": "Asia",
-    "reason": "technical"
-  },
-  {
-    "file": "server/historicalScenarios.js",
-    "text": "Europe",
-    "reason": "technical"
-  },
-  {
-    "file": "server/historicalScenarios.js",
-    "text": "Oceania",
     "reason": "technical"
   },
   {

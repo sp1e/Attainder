@@ -5,6 +5,8 @@ import { isMarried } from './marriage.js';
 import { presentClaim, validClaimFields } from './claims.js';
 import { presentEnvoy, validEnvoy } from './envoys.js';
 import { otherFaith } from './faithReform.js';
+import { logEvent } from './ledger.js';
+import { rulerOf } from './representation.js';
 
 // Foreign realms live beside the court (spec docs/superpowers/specs/2026-11-10-foreign-realms-design.md). Historical campaigns only.
 // Each realm keeps its ruling family from the package court seed. Foreign people never enter state.people. Rolls are hashRoll; nothing draws from a stream.
@@ -82,11 +84,11 @@ function birth(state, realm, mother) {
   born(realm, { relation: sex === 'female' ? 'Dotter' : 'Son', anchor: parent, sex, bornAt: state.date, parentIds: [mother.id, father.id] });
 }
 
-function succeed(state, realm, events, hooks) {
+function succeed(state, realm, events) {
   const dead = realm.people[realm.rulerId];
   const heir = foreignHeir(realm, dead, state.date) ?? born(realm, { relation: 'Efterträdare', anchor: dead, sex: 'male', bornAt: addGameMonths(state.date, -12 * FOREIGN.successorAge) });
   realm.rulerId = heir.id;
-  hooks.logEvent(events, 'foreign_succession', `${heir.name} tar makten i ${realm.name}`, `${dead.name} är död. ${heir.name} styr nu ${realm.name}.`, []);
+  logEvent(state, events, 'foreign_succession', `${heir.name} tar makten i ${realm.name}`, `${dead.name} är död. ${heir.name} styr nu ${realm.name}.`, []);
 }
 
 function prune(realm) {
@@ -96,7 +98,7 @@ function prune(realm) {
   while (Object.keys(realm.people).length > FOREIGN.people && gone.length) delete realm.people[gone.shift().id];
 }
 
-function realmYear(state, realm, events, hooks) {
+function realmYear(state, realm, events) {
   const roll = (person, what) => hashRoll(`${state.plotRngState}|${state.date}|foreign|${realm.id}|${person.id}|${what}`);
   const age = (person) => getCharacterAge(person, state.date);
   for (const person of living(realm)) if (roll(person, 'death') < deathChance(age(person))) person.diedAt = state.date;
@@ -104,14 +106,14 @@ function realmYear(state, realm, events, hooks) {
   if (!ruler.diedAt && realm.successionLaw !== 'elective' && age(ruler) >= 16 && age(ruler) <= 50 && !livingSpouse(realm, ruler) && roll(ruler, 'marriage') < FOREIGN.marriage) marry(realm, ruler);
   const mothers = living(realm).filter((person) => person.sex === 'female' && age(person) >= 16 && age(person) <= 44 && livingSpouse(realm, person));
   for (const mother of mothers) if (Object.keys(realm.people).length < FOREIGN.people && roll(mother, 'birth') < FOREIGN.birth) birth(state, realm, mother);
-  if (ruler.diedAt) succeed(state, realm, events, hooks);
+  if (ruler.diedAt) succeed(state, realm, events);
   prune(realm);
 }
 
 /** The yearly life of the foreign realms: deaths, marriages, births and successions. */
-export function foreignRealmStep(state, events, hooks) {
+export function foreignRealmStep(state, events) {
   if (!state.historicalOrigin) return;
-  for (const realm of state.foreignRealms) realmYear(state, realm, events, hooks);
+  for (const realm of state.foreignRealms) realmYear(state, realm, events);
 }
 
 /** The realm's opinion of the player's realm: its live memories summed, held to -100..100. Reads only. */
@@ -121,14 +123,14 @@ export function foreignOpinion(state, realmId) {
   return clampOpinion(realm.memories.filter((entry) => compareGameDates(entry.until, state.date) > 0).reduce((sum, entry) => sum + entry.amount, 0));
 }
 
-/** The neighbors as the court tab shows them, with whether an envoy can go (`hooks` are the action hooks). Reads only. */
-export function presentForeignRealms(state, hooks) {
+/** The neighbors as the court tab shows them, with whether an envoy can go. Reads only. */
+export function presentForeignRealms(state) {
   if (!state.historicalOrigin) return [];
   return state.foreignRealms.map((realm) => {
     const ruler = realm.people[realm.rulerId], heir = foreignHeir(realm, ruler, state.date);
     return { id: realm.id, name: realm.name, seatName: realm.seatName, distanceKm: realm.distanceKm, neighbor: realm.distanceKm != null && realm.distanceKm <= FOREIGN.neighborKm,
       rulerId: ruler.id, rulerSex: ruler.sex, rulerName: ruler.name, rulerAge: getCharacterAge(ruler, state.date), heirName: heir?.name ?? null, opinion: foreignOpinion(state, realm.id), allied: Boolean(realm.alliance),
-      faithName: realm.faith?.name ?? null, otherFaith: otherFaith(state, hooks.ruler()?.religionId, realm.faith ?? null), ...presentClaim(realm), ...presentEnvoy(state, realm, hooks) };
+      faithName: realm.faith?.name ?? null, otherFaith: otherFaith(state, rulerOf(state)?.religionId, realm.faith ?? null), ...presentClaim(realm), ...presentEnvoy(state, realm) };
   });
 }
 

@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createCharacterSystem, estimateCharacterAction, executeCharacterCommand, getAvailableCharacterActions, getCatalogActions, getCharacterPresentation, getPersonalOpinion, normalizeCharacterSystem } from './index.js';
-import { ACTION_CATALOG, TIER_IDS, effectDefault } from './actionCatalog.js';
-import { actionRandom } from './extensions.js';
-import { TIER_TITLES, applyTierEffects, completeResolution, recordNarrative, tierFor, validateActionLog } from './actionResolution.js';
+import { actionHooks, createCharacterSystem, estimateCharacterAction, executeCharacterCommand, getAvailableCharacterActions, getCatalogActions, getCharacterPresentation, getPersonalOpinion, normalizeCharacterSystem } from '../../../server/characters/index.js';
+import { ACTION_CATALOG, TIER_IDS, effectDefault } from '../../../server/characters/actionCatalog.js';
+import { actionRandom } from '../../../server/characters/extensions.js';
+import { TIER_TITLES, applyTierEffects, completeResolution, recordNarrative, tierFor, validateActionLog } from '../../../server/characters/actionResolution.js';
 import { applyCharacterOpsToWorld, characterTransitionEvents } from '../characterWorld.js';
+import { remember } from '../../../server/characters/ledger.js';
+import { activeRepresentative, controlledFamily } from '../../../server/characters/representation.js';
 
 const REP = 'person-0-0';
 const TARGET = 'person-1-0';
@@ -364,12 +366,11 @@ test('an adjustment inside the envelope moves the field from where the effect fo
 
 // A hand-built undermine resolution with its tier's effects applied, appended to the action log so a narrative can adjust it.
 function undermineResolution(state, tier) {
-  const hooks = testHooks(state);
-  const anchor = hooks.memory('action', 'Provminne', [REP, TARGET], { knownBy: [REP] });
+  const anchor = remember(state, 'action', 'Provminne', [REP, TARGET], { knownBy: [REP] });
   const resolution = { id: `resolution-${++state.sequence}`, commandId: null, actionId: 'undermine', actorId: REP, targetIds: [TARGET], date: state.date,
     estimate: { success: 45, secrecy: 60, refusal: null }, rolls: { refusal: null, success: ROLLS_FOR[tier][0], secrecy: ROLLS_FOR[tier][1] }, tier,
     effects: [], narrative: null, refused: false, agentIds: [], playerControlled: true, precision: 'three', memoryId: anchor.id };
-  resolution.effects = applyTierEffects(state, resolution, ACTION_CATALOG.undermine, hooks);
+  resolution.effects = applyTierEffects(state, resolution, ACTION_CATALOG.undermine, actionHooks(state));
   state.actionLog.push(resolution);
   return resolution;
 }
@@ -463,18 +464,6 @@ test('a narrative can be recorded once', () => {
   assert.equal(narrate(refused.state, { resolutionId: lastResolution(refused).id }).error, 'En vägrad order har inget utfall att berätta om.');
 });
 
-const testHooks = (state) => ({
-  memory: (type, title, participants, options = {}) => {
-    const item = { id: `memory-${++state.sequence}`, date: state.date, type, title, participants, causeId: options.causeId ?? null, knownBy: options.knownBy ?? 'public', familyIds: [], ...options };
-    state.memories.push(item);
-    return item;
-  },
-  opinionCause: (fromId, toId, amount, label, causeId) => {
-    const key = `${fromId}:${toId}`;
-    state.relations[key] ??= { fromId, toId, bonds: [], causes: [] };
-    state.relations[key].causes.push({ id: `opinion-${++state.sequence}`, amount, label, causeId, startAt: state.date, expiresAt: null });
-  },
-});
 // Rolls that land on each tier for an estimate of 45 / 60, so a hand-built entry is consistent with its tier.
 const ROLLS_FOR = { clean_success: [10, 10], exposed_success: [10, 70], quiet_failure: [50, 10], exposed_failure: [50, 70], backfire: [99, 10] };
 
@@ -482,14 +471,13 @@ test('applyTierEffects applies every undermine envelope at its defaults, and the
   const entry = ACTION_CATALOG.undermine;
   for (const tier of TIER_IDS) {
     const state = base();
-    const hooks = testHooks(state);
-    const anchor = hooks.memory('action', 'Provminne', [REP, TARGET], { knownBy: [REP] });
+    const anchor = remember(state, 'action', 'Provminne', [REP, TARGET], { knownBy: [REP] });
     const influence = { actor: state.families[FAMILY].influence, target: state.families['family-namar'].influence };
     const resolution = { id: `resolution-${++state.sequence}`, commandId: null, actionId: 'undermine', actorId: REP, targetIds: [TARGET], date: state.date,
       estimate: { success: 45, secrecy: 60, refusal: null }, rolls: { refusal: null, success: ROLLS_FOR[tier][0], secrecy: ROLLS_FOR[tier][1] }, tier,
       effects: [], narrative: null, refused: false, agentIds: [], playerControlled: true, precision: 'three', memoryId: anchor.id };
     assert.equal(tierFor(resolution.rolls.success, resolution.rolls.secrecy, 45, 60), tier);
-    resolution.effects = applyTierEffects(state, resolution, entry, hooks);
+    resolution.effects = applyTierEffects(state, resolution, entry, actionHooks(state));
     const envelope = entry.tiers[tier].effects;
     assert.deepEqual(resolution.effects.map((effect) => effect.kind), envelope.map((effect) => effect.kind), tier);
     for (const [index, effect] of envelope.entries()) {
@@ -650,26 +638,19 @@ test('the presentation carries the catalog, the difficulty, visible recent resol
   assert.deepEqual(schemes[0].targetNames, [state.people[TARGET].name]);
 });
 
-// Test hooks with the engine's logEvent semantics (public unless the extra says otherwise) and the base scene's household as the player's.
-const engineHooks = (state) => ({
-  ...testHooks(state),
-  logEvent: (events, type, title, description, participants = [], extra = {}) => {
-    const event = { id: `event-${++state.sequence}`, date: state.date, type, title, description, participants: participants.filter(Boolean), public: true, ...extra };
-    state.log.push(event); events.push(event); return event;
-  },
-  controlledFamily: () => state.families[FAMILY], householdRepresentative: () => state.people[REP], activeRepresentative: () => state.people[REP],
-});
-
 // A sway the player did not order (playerControlled false), rolled to `tier` and narrated, and where the player and the world can see it.
 function unorderedSway(actorId, tier) {
   const before = withSeed(base(), seedForOdds(45, 60, tier));
-  const state = copy(before), events = [], hooks = engineHooks(state);
+  const state = copy(before), events = [];
+  // The base scene's household is the player's, and its head acts for it.
+  assert.equal(controlledFamily(state)?.id, FAMILY);
+  assert.equal(activeRepresentative(state)?.id, REP);
   const resolution = { id: `resolution-${++state.sequence}`, commandId: null, actionId: 'sway', actorId, targetIds: [TARGET], agentIds: [], date: state.date,
     playerControlled: false, precision: 'three', memoryId: null, estimate: { success: 45, secrecy: 60, refusal: null }, rolls: { refusal: null, success: null, secrecy: null },
     tier: null, effects: [], narrative: null, refused: false };
-  completeResolution(state, resolution, ACTION_CATALOG.sway, events, hooks);
+  completeResolution(state, resolution, ACTION_CATALOG.sway, events, actionHooks(state));
   assert.equal(resolution.tier, tier);
-  recordNarrative(state, { resolutionId: resolution.id, title: 'Ett samtal i trädgården', narrative: 'Ingen utanför huset fick veta något.' }, hooks, events);
+  recordNarrative(state, { resolutionId: resolution.id, title: 'Ett samtal i trädgården', narrative: 'Ingen utanför huset fick veta något.' }, events);
   assert.doesNotThrow(() => normalizeCharacterSystem(copy(state)), tier);
   const view = getCharacterPresentation(state);
   const world = characterTransitionEvents(before, { ok: true, state, events }, `npc-${actorId}-${tier}`);

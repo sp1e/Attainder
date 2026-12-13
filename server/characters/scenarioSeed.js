@@ -1,6 +1,7 @@
 import { addGameMonths } from '../gameDates.js';
-import { ENGINE_OFFICE_IDS, playablePolityKind, safeId, validateHistoricalCourt } from '../historicalScenarios.js';
-import { ADULT_AGE, ARCHETYPES, TRAITS, SKILL_LABELS, SUCCESSION_LAWS, publicHistoricalOrigin, publicPersonOrigin, publicReligionOrigin } from './content.js';
+import { engineCourtFailures, playablePolityKind, safeId } from './courtSeedRules.js';
+import { validateHistoricalCourt } from './courtValidation.js';
+import { ADULT_AGE, SKILL_LABELS, publicHistoricalOrigin, publicPersonOrigin, publicReligionOrigin } from './content.js';
 import { completeCharacterState, createCharacterState, getCharacterAge, normalizeCharacterSystem } from './index.js';
 import { spouseIdsOf } from './marriage.js';
 import { seedForeignRealms } from './foreignRealms.js';
@@ -14,34 +15,8 @@ const generatedClaim = noteSv => ({ status: 'generated', noteSv, sourceIds: [] }
 function validateEngineSeed(court, familyId, polity) {
   // A non-state polity has no court the engine can rule.
   if (!polity || !playablePolityKind(polity)) throw refusal();
-  for (const kind of ['people', 'families', 'religions', 'offices', 'cities']) {
-    if (!court[kind].every(entry => safeId(entry.id))) throw refusal();
-  }
   if (familyId && !court.families.some(family => family.id === familyId)) throw refusal();
-  for (const person of court.people) {
-    // The unchanged runtime allocator owns person-<number>; authored identities
-    // must not be overwritten by a later birth using the shared sequence.
-    if (/^person-\d+$/.test(person.id) || typeof person.name !== 'string' || !person.name.trim()
-      || (person.sex !== undefined && !['female', 'male'].includes(person.sex))) throw refusal();
-    const mechanics = person.mechanics;
-    if (mechanics !== undefined && (!mechanics || !ARCHETYPES[mechanics.archetype]
-      || !Array.isArray(mechanics.traits) || !mechanics.traits.length || mechanics.traits.some(trait => !TRAITS[trait])
-      || Object.keys(SKILL_LABELS).some(key => !Number.isFinite(mechanics.skills?.[key]) || mechanics.skills[key] < 0))) throw refusal();
-  }
-  const people = new Map(court.people.map(person => [person.id, person]));
-  const checked = new Set(), visiting = new Set();
-  const checkParents = id => {
-    if (visiting.has(id)) throw refusal();
-    if (checked.has(id)) return;
-    visiting.add(id);
-    for (const parentId of people.get(id).legalParentIds) checkParents(parentId);
-    visiting.delete(id); checked.add(id);
-  };
-  for (const person of court.people) checkParents(person.id);
-  // Current engine supports its council roles and one generated governor per city.
-  if (court.offices.some(office => !ENGINE_OFFICE_IDS.includes(office.id))) throw refusal();
-  // The engine knows the laws in SUCCESSION_LAWS; null counts as a present value and is refused like the validator does.
-  if (court.successionLaw !== undefined && !SUCCESSION_LAWS.includes(court.successionLaw)) throw refusal();
+  if (engineCourtFailures(court).length) throw refusal();
 }
 
 function seedPerson(authored, date) {
@@ -85,7 +60,6 @@ function seedCourt(state, court) {
   };
   for (const city of court.cities) {
     const governorOfficeId = `governor:${city.id}`;
-    if (!safeId(governorOfficeId)) throw refusal();
     state.cities[city.id] = { id: city.id, name: city.name || city.id, regionId: city.regionId, familyId: city.familyId, baseRevenue: 18, infrastructure: 0, unrest: 12, governorOfficeId };
     state.offices[governorOfficeId] = { id: governorOfficeId, name: `Guvernör: ${city.name || city.id}`, kind: 'governor', holderId: null, cityId: city.id, regentId: null, history: [], publicBudget: 30 };
   }

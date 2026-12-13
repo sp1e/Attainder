@@ -4,6 +4,8 @@ import { hashRoll } from './duels.js';
 import { FOREIGN } from './foreignRealms.js';
 import { addPrestige } from './reign.js';
 import { TRIBE, hiredTribes } from './tribes.js';
+import { logEvent } from './ledger.js';
+import { charge } from './representation.js';
 
 // A fabricated claim on a neighbor's border land, pressed by war (spec docs/superpowers/specs/2026-11-10-fabricated-claim-design.md). Historical campaigns only.
 // Every roll is hashRoll of text; nothing here moves a random stream, and the map does not change.
@@ -44,46 +46,46 @@ export function claimRefusal(state) {
 }
 
 /** Runs the command fabricate_claim after requireRule. */
-export function fabricateClaim(state, { realmId }, actor, events, hooks) {
+export function fabricateClaim(state, { realmId }, actor, events) {
   const refusal = claimRefusal(state);
   if (refusal) throw new Error(refusal);
   const realm = realmOf(state, realmId);
   if (!realm || !targetable(realm)) throw new Error(REFUSALS.target);
-  hooks.charge(CLAIM.forge, { publicFunds: true, tag: 'risky' });
+  charge(state, CLAIM.forge, { publicFunds: true, tag: 'risky' });
   realm.claim = { since: state.date, readyAt: addGameMonths(state.date, CLAIM.months), status: 'forging', exposed: false };
-  hooks.logEvent(events, 'claim_forging', `Ett anspråk på ${borderLand(realm)} smids`, `${actor.name} låter skrivare leta fram gamla arvsrätter. Anspråket är klart om ${CLAIM.months / 12} år.`, [actor.id]);
+  logEvent(state, events, 'claim_forging', `Ett anspråk på ${borderLand(realm)} smids`, `${actor.name} låter skrivare leta fram gamla arvsrätter. Anspråket är klart om ${CLAIM.months / 12} år.`, [actor.id]);
 }
 
 /** Runs the command declare_war after requireRule. */
-export function declareWar(state, { realmId }, actor, events, hooks) {
+export function declareWar(state, { realmId }, actor, events) {
   if (!state.historicalOrigin) throw new Error(REFUSALS.hadara);
   if (atWar(state)) throw new Error(REFUSALS.war);
   const realm = realmOf(state, realmId);
   if (realm?.claim?.status !== 'ready') throw new Error(REFUSALS.press);
-  hooks.charge(CLAIM.war, { publicFunds: true, tag: 'risky' });
+  charge(state, CLAIM.war, { publicFunds: true, tag: 'risky' });
   realm.war = { since: state.date, score: 0, battles: 0 };
   rememberAbroad(state, realm, CLAIM.declared);
-  hooks.logEvent(events, 'war_declared', `Krig mot ${realm.name}`, `${actor.name} gör anspråk på ${borderLand(realm)} och för hären över gränsen.`, [actor.id]);
+  logEvent(state, events, 'war_declared', `Krig mot ${realm.name}`, `${actor.name} gör anspråk på ${borderLand(realm)} och för hären över gränsen.`, [actor.id]);
 }
 
 /** The claim and the war end; the outcome falls on the player's realm, and the foreign realm keeps the outcome's memory. */
-export function endWar(state, realm, outcome, events, hooks, text) {
+export function endWar(state, realm, outcome, events, text) {
   if (outcome === WAR_ENDS.victory) realm.lands = lands(realm) + 1;
   realm.claim = null; realm.war = null;
   addPrestige(state, outcome.prestige);
   state.realm.legitimacy = clamp(state.realm.legitimacy + outcome.legitimacy);
   state.realm.treasury -= Math.min(Math.max(0, state.realm.treasury), outcome.reparations);
   if (outcome.memory) rememberAbroad(state, realm, outcome.memory);
-  hooks.logEvent(events, 'war_ended', `Kriget mot ${realm.name} är över`, text, []);
+  logEvent(state, events, 'war_ended', `Kriget mot ${realm.name} är över`, text, []);
 }
 
 /** Runs the command make_peace after requireRule: a stalemate. */
-export function makePeace(state, { realmId }, actor, events, hooks) {
+export function makePeace(state, { realmId }, actor, events) {
   if (!state.historicalOrigin) throw new Error(REFUSALS.hadara);
   const realm = realmOf(state, realmId);
   if (!realm?.war) throw new Error(REFUSALS.peace);
-  hooks.charge(0, { publicFunds: true, tag: 'surrender' });
-  endWar(state, realm, WAR_ENDS.stalemate, events, hooks, `${actor.name} sluter fred. ${borderLand(realm)} stannar hos ${realm.name}.`);
+  charge(state, 0, { publicFunds: true, tag: 'surrender' });
+  endWar(state, realm, WAR_ENDS.stalemate, events, `${actor.name} sluter fred. ${borderLand(realm)} stannar hos ${realm.name}.`);
 }
 
 /** The chance to win a battle, held to 0.2..0.8: allied realms and hired border tribes (tribes spec) each add their bonus. Reads only. */
@@ -92,13 +94,13 @@ export function warChance(state, realm, readiness) {
   return Math.min(0.8, Math.max(0.2, 0.3 + readiness / 200 + CLAIM.allyBonus * allies + TRIBE.hireBonus * hiredTribes(state)));
 }
 
-function ripen(state, realm, events, hooks) {
+function ripen(state, realm, events) {
   const { claim } = realm;
   if (claim.status !== 'forging' || compareGameDates(claim.readyAt, state.date) > 0) return;
   claim.status = 'ready';
   claim.exposed = hashRoll(`${realm.id}|${claim.since}|exposed`) < CLAIM.exposure;
   if (claim.exposed) { rememberAbroad(state, realm, CLAIM.exposed); addPrestige(state, CLAIM.exposedPrestige); }
-  hooks.logEvent(events, 'claim_ready', `Anspråket på ${borderLand(realm)} är klart`,
+  logEvent(state, events, 'claim_ready', `Anspråket på ${borderLand(realm)} är klart`,
     claim.exposed ? `Förfalskningen har avslöjats, och ${realm.name} vet om den.` : 'Ingen har genomskådat förfalskningen.', []);
 }
 
@@ -109,10 +111,10 @@ function battle(state, realm, events, hooks) {
   war.score += won ? 1 : -1;
   war.battles += 1;
   state.realm.armyStrength = clamp(state.realm.armyStrength + (won ? BATTLE_ARMY.won : BATTLE_ARMY.lost));
-  hooks.logEvent(events, 'battle', won ? `Seger mot ${realm.name}` : `Nederlag mot ${realm.name}`, `Ställningen i kriget om ${borderLand(realm)} är ${war.score > 0 ? '+' : ''}${war.score}.`, []);
-  if (war.score >= CLAIM.decisive) endWar(state, realm, WAR_ENDS.victory, events, hooks, `${borderLand(realm)} tillhör nu riket och ger ${CLAIM.income} silver om året.`);
-  else if (war.score <= -CLAIM.decisive) endWar(state, realm, WAR_ENDS.defeat, events, hooks, `Riket betalar ${WAR_ENDS.defeat.reparations} silver i skadestånd.`);
-  else if (war.battles >= CLAIM.battles) endWar(state, realm, WAR_ENDS.stalemate, events, hooks, 'Ingen sida orkar längre. Gränsen ligger kvar.');
+  logEvent(state, events, 'battle', won ? `Seger mot ${realm.name}` : `Nederlag mot ${realm.name}`, `Ställningen i kriget om ${borderLand(realm)} är ${war.score > 0 ? '+' : ''}${war.score}.`, []);
+  if (war.score >= CLAIM.decisive) endWar(state, realm, WAR_ENDS.victory, events, `${borderLand(realm)} tillhör nu riket och ger ${CLAIM.income} silver om året.`);
+  else if (war.score <= -CLAIM.decisive) endWar(state, realm, WAR_ENDS.defeat, events, `Riket betalar ${WAR_ENDS.defeat.reparations} silver i skadestånd.`);
+  else if (war.battles >= CLAIM.battles) endWar(state, realm, WAR_ENDS.stalemate, events, 'Ingen sida orkar längre. Gränsen ligger kvar.');
 }
 
 /** In courtAnnualStep: a forged claim ripens, a war fights its battle and the border lands taken pay into the treasury. Returns the treasury delta for the year's accounts. */
@@ -120,7 +122,7 @@ export function claimStep(state, events, hooks) {
   if (!state.historicalOrigin) return 0;
   const before = state.realm.treasury;
   for (const realm of state.foreignRealms) {
-    if (realm.claim) ripen(state, realm, events, hooks);
+    if (realm.claim) ripen(state, realm, events);
     if (realm.war) battle(state, realm, events, hooks);
   }
   state.realm.treasury += CLAIM.income * state.foreignRealms.reduce((sum, realm) => sum + lands(realm), 0);

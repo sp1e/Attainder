@@ -1,5 +1,9 @@
-import { addGameMonths } from '../gameDates.js';
+import { addGameMonths, compareGameDates } from '../gameDates.js';
 import { exposeSecret } from './secrets.js';
+import { isAdultCharacter } from './characterCapacity.js';
+import { logEvent, openStory, opinionCause, remember } from './ledger.js';
+import { activeRepresentative, rulerOf } from './representation.js';
+import { imprisonPerson, isImprisoned } from './prisoners.js';
 
 // Crimes that the action gate records (the `crime` effect) and what an exposed one costs. Nothing here draws from a random stream. `hooks` come from index.js (actionHooks), so this module never reaches into the engine's private helpers.
 export const CRIME_LABELS = Object.freeze({ murder: 'Mord', kinslaying: 'Släktmord', attempted_murder: 'Mordförsök', treason: 'Förräderi' });
@@ -17,7 +21,7 @@ const NO_MANDATE = 'Kräver härskarmandat.';
 
 const rounded = (value) => Math.round(value * 100) / 100;
 const clampLegitimacy = (value) => Math.max(0, Math.min(100, value));
-const livingAdults = (state, hooks, familyId) => Object.values(state.people).filter((person) => person.familyId === familyId && !person.diedAt && hooks.adult(person));
+const livingAdults = (state, familyId) => Object.values(state.people).filter((person) => person.familyId === familyId && !person.diedAt && isAdultCharacter(person, state.date));
 
 /** The crime a secret records, as { crime, victimId }, or null when the secret came from nothing the action log knows as a crime. A crime effect creates its secret with the resolution's anchor memory as cause, so the memory leads back to the log entry; the victim is that entry's first target. */
 export function crimeOfSecret(state, secretId) {
@@ -35,25 +39,25 @@ export function crimeOfSecret(state, secretId) {
  * Makes a crime public: the secret is exposed once, the victim's family turns against the criminal, and the crown or the player's court reacts.
  * `crime` is the recorded kind (murder, kinslaying, attempted_murder, treason) and `victimId` the person it was aimed at. Exposing a secret that is already out does nothing, so no consequence is charged twice.
  */
-export function exposeCrime(state, { secretId, crime, victimId }, events, hooks) {
+export function exposeCrime(state, { secretId, crime, victimId }, events) {
   const secret = state.secrets.find((entry) => entry.id === secretId);
   if (!secret) throw new Error('Hemligheten finns inte.');
   if (secret.exposed) return;
   exposeSecret(state, secretId);
   const subject = state.people[secret.subjectId], victim = state.people[victimId], label = CRIME_LABELS[crime];
-  const event = hooks.logEvent(events, 'crime_exposed', `${label} avslöjat`, `${subject.name} har avslöjats. Brottet: ${label.toLowerCase()}. Offer eller mål: ${victim.name}.`, [subject.id, victim.id]);
-  const note = hooks.memory('crime', event.title, [subject.id, victim.id], { causeId: secret.causeId });
-  for (const person of livingAdults(state, hooks, victim.familyId)) hooks.opinionCause(person.id, subject.id, VICTIM_FAMILY_OPINION, label, note.id);
+  const event = logEvent(state, events, 'crime_exposed', `${label} avslöjat`, `${subject.name} har avslöjats. Brottet: ${label.toLowerCase()}. Offer eller mål: ${victim.name}.`, [subject.id, victim.id]);
+  const note = remember(state, 'crime', event.title, [subject.id, victim.id], { causeId: secret.causeId });
+  for (const person of livingAdults(state, victim.familyId)) opinionCause(state, person.id, subject.id, VICTIM_FAMILY_OPINION, label, note.id);
   // Own cause id: when killer and victim share a family the same person gets both losses, and one cause id per pair would drop the second.
-  if (crime === 'kinslaying') for (const person of livingAdults(state, hooks, subject.familyId)) hooks.opinionCause(person.id, subject.id, OWN_FAMILY_OPINION, label, `${note.id}:kin`);
-  const ruler = hooks.ruler();
+  if (crime === 'kinslaying') for (const person of livingAdults(state, subject.familyId)) opinionCause(state, person.id, subject.id, OWN_FAMILY_OPINION, label, `${note.id}:kin`);
+  const ruler = rulerOf(state);
   if (ruler?.id === subject.id) state.realm.legitimacy = clampLegitimacy(state.realm.legitimacy - (LEGITIMACY_LOSS[crime] ?? 0));
-  else if (ruler && hooks.activeRepresentative()?.id === ruler.id) openPunishCase(state, { secret, crime, subject, victim, ruler, note }, hooks);
+  else if (ruler && activeRepresentative(state)?.id === ruler.id) openPunishCase(state, { secret, crime, subject, victim, ruler, note });
 }
 
-function openPunishCase(state, { secret, crime, subject, victim, ruler, note }, hooks) {
+function openPunishCase(state, { secret, crime, subject, victim, ruler, note }) {
   const label = CRIME_LABELS[crime];
-  hooks.openStory({ type: 'punish_crime', title: `${label}: ${subject.name}`, description: `${subject.name} har avslöjats för ${label.toLowerCase()}. Du avgör hur brottet ska straffas.`,
+  openStory(state, { type: 'punish_crime', title: `${label}: ${subject.name}`, description: `${subject.name} har avslöjats för ${label.toLowerCase()}. Du avgör hur brottet ska straffas.`,
     actorId: subject.id, targetId: victim.id, familyId: subject.familyId, createdAt: state.date, dueAt: addGameMonths(state.date, CASE_MONTHS),
     knownBy: [ruler.id], crime, secretId: secret.id, causeId: note.id });
 }
@@ -69,17 +73,24 @@ export function punishCrimeChoices(state, story, { controller }) {
   ];
 }
 
+/** Why a punish_crime story falls now, or ''. `empowered` holds the ids of the ruler and of the people the player acts through, whom imprisonPerson refuses. Reads only. */
+export function punishCrimeClosedReason(state, story, { empowered }) {
+  const culprit = state.people[story.actorId];
+  return !culprit || culprit.diedAt ? 'Gärningspersonen har avlidit; ärendet faller.' : isImprisoned(state, story.actorId) ? 'Gärningspersonen sitter redan fängslad; ärendet faller.'
+    : empowered.has(story.actorId) ? 'Gärningspersonen företräder familjen eller riket; ärendet faller.' : compareGameDates(story.dueAt, state.date) <= 0 ? 'Ärendet förföll utan dom.' : '';
+}
+
 /** Applies the chosen answer to a punish_crime story. `hooks` is actionHooks(state); `events` is the command's event list, where an imprisonment is chronicled. */
 export function resolvePunishment(state, story, choiceId, hooks, events = []) {
-  const family = state.families[story.familyId], ruler = hooks.ruler();
+  const family = state.families[story.familyId], ruler = rulerOf(state);
   if (choiceId === 'fine' && family) {
     const amount = Math.min(FINE_SILVER, Math.max(0, family.treasury));
     family.treasury = rounded(family.treasury - amount);
     state.realm.treasury = rounded(state.realm.treasury + amount);
   } else if (choiceId === 'pardon') {
     state.realm.legitimacy = clampLegitimacy(state.realm.legitimacy - PARDON_LEGITIMACY);
-    if (ruler) hooks.opinionCause(story.actorId, ruler.id, PARDON_GOODWILL, 'Benådning', hooks.memory('pardon', 'Ett brott benådades', [story.actorId, ruler.id], { causeId: story.causeId }).id);
+    if (ruler) opinionCause(state, story.actorId, ruler.id, PARDON_GOODWILL, 'Benådning', remember(state, 'pardon', 'Ett brott benådades', [story.actorId, ruler.id], { causeId: story.causeId }).id);
   } else if (choiceId === 'imprison') {
-    hooks.imprison(story.actorId, story, events);
+    imprisonPerson(state, story.actorId, rulerOf(state)?.familyId, events, hooks, { lawful: true });
   }
 }

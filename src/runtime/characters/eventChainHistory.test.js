@@ -5,8 +5,8 @@ import { commitCharacterCampaign } from '../characterRuntime.js';
 import { applyCharacterOpsToWorld } from '../characterWorld.js';
 import { addGameMonths } from '../gameDates.js';
 import { normalizeWorldState } from '../gameState.js';
-import { advanceCharacters, createCharacterSystem, executeCharacterCommand, normalizeCharacterSystem } from './index.js';
-import { ensureEventChains, resolveEventChain } from './eventChains.js';
+import { advanceCharacters, createCharacterSystem, executeCharacterCommand, normalizeCharacterSystem } from '../../../server/characters/index.js';
+import { ensureEventChains, resolveEventChain } from '../../../server/characters/eventChains.js';
 
 // docs/design/event-chains.md: actual historical roles remain bound across steps,
 // the same source cannot start a second chain, and each step is a separate story.
@@ -150,7 +150,7 @@ test('a spent source stays spent past the cooldown while a new source starts', (
 test('a decided step cannot be decided again', () => {
   // resolve_story refuses a decided story first, so only a direct call reaches this guard.
   const state = answer(heirChain(), 'chain-1-step-1', 'hear_question');
-  assert.throws(() => resolveEventChain(state, story(state, 'chain-1-step-1'), 'extra_lessons', [], {}, {}), /redan avgjort/);
+  assert.throws(() => resolveEventChain(state, story(state, 'chain-1-step-1'), 'extra_lessons', [], {}), /redan avgjort/);
 });
 
 test('the store refuses a stored patch that rewrites a chain', () => {
