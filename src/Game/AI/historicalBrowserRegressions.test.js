@@ -6,6 +6,7 @@ import { buildPromptRegionCatalog } from './promptRegionCatalog.js';
 import { buildWorldSummary, buildPromptContext, filterToRenderedRegions } from './promptContext.js';
 import { primeCustomRegionCatalogEntries } from '../../runtime/assets.js';
 import { buildLookupContext, executeLookup } from './lookupTools.js';
+import { isCourtCampaign } from './courtYearAnswerCheck.js';
 
 const source = readFileSync(new URL('./gameplay.js', import.meta.url), 'utf8');
 const start = source.indexOf('export const maybeGeneratePregameHistory = async () => {');
@@ -18,7 +19,7 @@ function harness({ initialId = '', switchId = initialId, switchWorld = {}, initi
   const game = { startDate: '1200-12-31', gameDate: '1200-12-31' };
   const world = { startingTimelineText: 'Existing history', ...initialWorld };
   const deps = {
-    isSimulationBusy: () => false, beginSimulation: () => {}, endSimulation: () => {}, activeCampaignId: () => id,
+    isCourtCampaign, isSimulationBusy: () => false, beginSimulation: () => {}, endSimulation: () => {}, activeCampaignId: () => id,
     readGameStateBundle: async () => { reads++; return { game, world, events: [] }; },
     normalizeString: v => String(v ?? '').trim(), normalizeEvents: v => v ?? [], normalizeWorldState: v => v,
     buildCurrentCanonicalPolityVocabulary: async () => [], buildTemplateVariables: async () => ({}),
