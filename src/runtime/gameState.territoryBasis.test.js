@@ -14,6 +14,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { applyEventImpactsToWorld, normalizeEvents, normalizeWorldState } from "./gameState.js";
+import { createCharacterSystem } from "./characters/index.js";
 
 const event = (impacts) => ({ date: "1936-05-09", title: "Test", description: "test", impacts });
 const world = () => ({
@@ -132,4 +133,93 @@ test("only the newest receipt keeps its notes, and an entry above it that has no
   // And it is stable: what was written is what is read back.
   const again = normalizeWorldState(JSON.parse(JSON.stringify({ simulationHistory: normalized }))).simulationHistory;
   assert.deepEqual(again, normalized);
+});
+
+// Seat-marker realms (a realm drawn as its seat alone, with no mapped region): the seat is the
+// realm's held territory. An event can take it, and only then can the realm end.
+const historicalWorld = () => ({
+  historicalScenario: { kind: "historical",
+    polities: [{ id: "frankia", nameSv: "F" }, { id: "copan", nameSv: "Copán", territory: { mode: "seat-marker" } }, { id: "uyghur-khaganate", nameSv: "U", territory: { mode: "seat-marker" } }],
+    settlements: [{ id: "aachen", polityId: "frankia", placement: "inside" }, { id: "copan-site", polityId: "copan", placement: "marker" }, { id: "ordu-baliq", polityId: "uyghur-khaganate", placement: "marker" }] },
+  polityOverrides: { frankia: { name: "F", status: "active" }, copan: { name: "Copán", status: "active" }, "uyghur-khaganate": { name: "U", status: "active" } },
+  regionOwnershipOverrides: { r1: "frankia", r2: "frankia", "physical-1199": "" },
+});
+const historicalEvent = (impacts, extra = {}) => ({ date: "0801-01-01", title: "Test", description: "test", source: "ai", impacts, ...extra });
+const applyHistorical = (impacts, start = historicalWorld()) =>
+  applyEventImpactsToWorld({ colors: {}, world: start, events: [historicalEvent(impacts)] }).world;
+const DISSOLVE_COPAN = { polityChanges: [{ code: "copan", operation: "dissolve" }] };
+const TAKE_COPAN_SEAT = { seatChanges: [{ settlementId: "copan-site", status: "lost" }] };
+// A Copán realm campaign on the same world: the character polity is protected from non-engine events.
+const copanCampaign = () => ({ ...historicalWorld(),
+  characterSystem: createCharacterSystem({ polityId: "copan", polityName: "Copán", date: "0800-12-25", seed: 17 }) });
+
+test("a historical transfer of unowned land is refused and the land stays unowned", () => {
+  const next = applyHistorical({ regionTransfers: [{ regionId: "physical-1199", fromCode: "", toCode: "copan" }] });
+  assert.notEqual(next.regionOwnershipOverrides["physical-1199"], "copan");
+  assert.equal(next.regionSovereigntyOverrides?.["physical-1199"], undefined);
+  const ordinary = applyEventImpactsToWorld({ colors: {}, world: world(),
+    events: [event({ regionTransfers: [{ regionId: "OGADEN", fromCode: "", toCode: "Italy" }] })] }).world;
+  assert.equal(ordinary.regionOwnershipOverrides.OGADEN, "Italy", "outside a historical world unowned land can still be handed over");
+});
+
+test("an event that takes a seat-marker realm's seat marks it lost and keeps the realm alive", () => {
+  const next = applyHistorical(TAKE_COPAN_SEAT);
+  assert.deepEqual(next.lostSeatIds, ["copan-site"]);
+  assert.equal(next.polityOverrides.copan.status, "active");
+});
+
+test("an event that dissolves a seat-marker realm and takes its seat ends it", () => {
+  assert.equal(applyHistorical({ ...TAKE_COPAN_SEAT, ...DISSOLVE_COPAN }).polityOverrides.copan.status, "dissolved");
+});
+
+test("a bare dissolve of a seat-marker realm that still holds its seat is refused", () => {
+  assert.equal(applyHistorical(DISSOLVE_COPAN).polityOverrides.copan.status, "active");
+});
+
+test("a non-engine event that dissolves the Copán character realm and takes its seat ends it", () => {
+  const next = applyHistorical({ ...TAKE_COPAN_SEAT, ...DISSOLVE_COPAN }, copanCampaign());
+  assert.equal(next.polityOverrides.copan.status, "dissolved");
+  assert.equal(next.characterSystem.realm.alive, false);
+});
+
+test("a bare non-engine dissolve of the Copán character realm is refused", () => {
+  const next = applyHistorical(DISSOLVE_COPAN, copanCampaign());
+  assert.equal(next.polityOverrides.copan.status, "active");
+  assert.equal(next.characterSystem.realm.alive, true);
+});
+
+test("seatChanges that name no unlost seat-marker seat are dropped", () => {
+  const next = applyHistorical({ seatChanges: [
+    { settlementId: "aachen", status: "lost" },
+    { settlementId: "nowhere", status: "lost" },
+    { settlementId: "copan-site", status: "taken" },
+  ] });
+  assert.equal(Object.hasOwn(next, "lostSeatIds"), false);
+  assert.equal(next.polityOverrides.copan.status, "active");
+});
+
+test("a seat already lost cannot be lost again", () => {
+  const once = applyHistorical(TAKE_COPAN_SEAT);
+  assert.deepEqual(applyHistorical(TAKE_COPAN_SEAT, once).lostSeatIds, ["copan-site"]);
+});
+
+test("lost seats survive normalization and junk is dropped", () => {
+  assert.deepEqual(normalizeWorldState({ lostSeatIds: ["b", "a", "a", "", 7] }).lostSeatIds, ["a", "b"]);
+  assert.equal(Object.hasOwn(normalizeWorldState({}), "lostSeatIds"), false);
+  assert.equal(Object.hasOwn(normalizeWorldState({ lostSeatIds: ["", 7] }), "lostSeatIds"), false);
+});
+
+test("a seat-marker realm that gains a region and loses it again still holds its seat", () => {
+  const gained = applyHistorical({ regionTransfers: [{ regionId: "r1", fromCode: "frankia", toCode: "uyghur-khaganate" }] });
+  assert.equal(gained.regionOwnershipOverrides.r1, "uyghur-khaganate");
+  const lost = applyHistorical({ regionTransfers: [{ regionId: "r1", fromCode: "uyghur-khaganate", toCode: "frankia" }] }, gained);
+  assert.equal(lost.regionOwnershipOverrides.r1, "frankia");
+  const dissolved = applyHistorical({ polityChanges: [{ code: "uyghur-khaganate", operation: "dissolve" }] }, lost);
+  assert.equal(dissolved.polityOverrides["uyghur-khaganate"].status, "active");
+});
+
+test("an event without seatChanges stores impacts without the key", () => {
+  assert.equal(Object.hasOwn(normalizeEvents([event({})])[0].impacts, "seatChanges"), false);
+  assert.equal(Object.hasOwn(normalizeEvents([event({ seatChanges: [{ settlementId: "x", status: "taken" }] })])[0].impacts, "seatChanges"), false);
+  assert.deepEqual(normalizeEvents([event(TAKE_COPAN_SEAT)])[0].impacts.seatChanges, TAKE_COPAN_SEAT.seatChanges);
 });

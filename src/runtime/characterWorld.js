@@ -60,11 +60,23 @@ const stableHostKey = (value) => {
   return (hash >>> 0).toString(36);
 };
 
+// A marker city whose seat an event has taken (world.lostSeatIds) is lost: it pays no tax. The flag is set
+// once and stays, as the world's list does.
+const markLostSeats = (world) => {
+  const lostSeatIds = Array.isArray(world.lostSeatIds) ? world.lostSeatIds : [];
+  const cities = world.characterSystem.cities;
+  const newlyLost = Object.values(cities).filter((city) => city.placement === "marker" && city.lost !== true && lostSeatIds.includes(city.id));
+  if (newlyLost.length === 0) return world;
+  const marked = { ...cities };
+  for (const city of newlyLost) marked[city.id] = { ...city, lost: true };
+  return { ...world, characterSystem: { ...world.characterSystem, cities: marked } };
+};
+
 // Only accepted host state can end a realm. Merely proposing dissolution or
 // occupying all its land leaves the legal state and its offices intact.
 export const reconcileCharacterPolity = (world, event) => {
   if (!world.characterSystem) return { world, events: [] };
-  let next = projectCharacterWorld(world);
+  let next = projectCharacterWorld(markLostSeats(world));
   let state = next.characterSystem;
   const origin = state.identity.polityId;
   const dissolved = next.polityOverrides?.[origin]?.status === "dissolved";

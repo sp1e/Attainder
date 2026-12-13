@@ -5,6 +5,7 @@ import { applyGroupOps, normalizeGroupAreas, normalizeGroupOp, normalizeGroups }
 import { enqueueContentStrings, enqueueEventStrings } from "./translator.js";
 import { normalizeTagList } from "./countryTags.js";
 import { displayNameMigrations, renamePolityInColors, renamePolityInWorld } from "../../server/polityRename.js";
+import { holdsSeat, seatMarkerSeat } from "../../server/historicalTerritory.js";
 import { advanceRecurringDate, canPlayerDirect, normalizeMilestoneRepeat } from "./projects.js";
 import { dedupeEventLog, eventCanonicalKey } from "./eventDedup.js";
 import { normalizeEventTags } from "./eventTags.js";
@@ -705,6 +706,14 @@ export const normalizeChats = (chats) =>
   normalizeArray(chats)
     .map((entry, index) => normalizeChatEntry(entry, index))
     .filter(Boolean);
+
+// An event that takes the seat of a seat-marker realm (server/historicalTerritory.js). The only status is
+// "lost"; anything else is not a seat change. Whether the id is such a seat is judged when it applies.
+const normalizeSeatChange = (entry) => {
+  if (!entry || typeof entry !== "object" || typeof entry.settlementId !== "string" || entry.status !== "lost") return null;
+  const settlementId = entry.settlementId.trim();
+  return settlementId ? { settlementId, status: "lost" } : null;
+};
 
 const normalizeRegionTransfer = (entry) => {
   if (!entry || typeof entry !== "object") {
@@ -2998,6 +3007,8 @@ const normalizeEventImpacts = (value, event = null) => {
     };
   }
 
+  // Carried only when the event takes a seat, so every other stored event keeps its bytes.
+  const seatChanges = normalizeArray(value.seatChanges).map(normalizeSeatChange).filter(Boolean);
   return {
     actionIds: normalizeActionParticipants(value.actionIds),
     characterOps: normalizeCharacterOps(value.characterOps),
@@ -3013,6 +3024,7 @@ const normalizeEventImpacts = (value, event = null) => {
     regionTransfers: normalizeArray(value.regionTransfers).map(normalizeRegionTransfer).filter(Boolean),
     // Documents the event writes or widens (runtime/reports.js).
     reports: normalizeArray(value.reports).map(normalizeReportOp).filter(Boolean),
+    ...(seatChanges.length > 0 ? { seatChanges } : {}),
     // The player's espionage orders this event carried (runtime/spycraft.js).
     // Kept on the stored event so a reloaded campaign can replay them.
     spyOps: normalizeArray(value.spyOps).map(normalizeSpyOp).filter(Boolean),
@@ -3563,6 +3575,12 @@ export const normalizeWorldState = (world) => {
     normalizeArray(nextWorld.settledRegionClaims).map((regionId) => normalizeOptionalString(regionId)),
   )].filter((regionId) => regionId && !Object.prototype.hasOwnProperty.call(regionClaimants, regionId));
 
+  // Seats of seat-marker realms that an event has taken (applyPolityAndTerritoryImpacts). Sorted and
+  // written only when there is one, so a world without a lost seat keeps its bytes.
+  const lostSeatIds = [...new Set(normalizeArray(nextWorld.lostSeatIds)
+    .filter((id) => typeof id === "string").map((id) => id.trim()).filter(Boolean))].sort();
+  const { lostSeatIds: _storedLostSeatIds, ...worldFields } = nextWorld;
+
   // Legal sovereignty is SPARSE: only regions whose lawful sovereign differs
   // from the polity administering them. A row that agrees with the controller
   // is dropped (a save from before the ledger simply has none), and owners
@@ -3643,7 +3661,8 @@ export const normalizeWorldState = (world) => {
 
   return projectCharacterWorld({
     ...WORLD_DEFAULTS,
-    ...nextWorld,
+    ...worldFields,
+    ...(lostSeatIds.length > 0 ? { lostSeatIds } : {}),
     characterSystem: normalizeCharacterSystem(nextWorld.characterSystem),
     countryTags,
     countryStats,
@@ -4258,14 +4277,32 @@ const holdsMappedTerritory = (world, code) => [
   ...Object.values(world.regionSovereigntyOverrides || {}),
 ].some((owner) => samePolity(owner, code));
 
+// A seat-marker realm has no mapped region; its seat is the territory it holds
+// (server/historicalTerritory.js). Gaining and losing a region leaves the seat.
+const holdsTerritory = (world, code) => holdsMappedTerritory(world, code) || holdsSeat(world, code);
+
+// An entry of an event's seatChanges, applied: the seat of a seat-marker realm
+// that is not lost yet becomes lost. Anything else changes nothing.
+const applySeatChange = (world, { settlementId }) => {
+  const settlements = normalizeArray(world.historicalScenario?.settlements);
+  const polityId = settlements.find((settlement) => settlement?.id === settlementId)?.polityId;
+  const lost = normalizeArray(world.lostSeatIds);
+  if (seatMarkerSeat(world, polityId)?.id !== settlementId || lost.includes(settlementId)) {
+    console.warn(`[seat change] ignoring "${settlementId}": not the unlost seat of a seat-marker realm.`);
+    return;
+  }
+  world.lostSeatIds = [...lost, settlementId].sort();
+};
+
 // `protectedPolityId` names the character polity when the event is not the
 // character engine's own. Such an event may dissolve it only by settling its
-// mapped territory in the same event: it held a region before and holds none
-// after. A bare dissolve from a model or console event is refused.
+// territory in the same event: it held a region or its seat before and holds
+// neither after. A bare dissolve from a model or console event is refused.
 const applyPolityAndTerritoryImpacts = ({
-  colors, eventDate = "", eventId = "", polityChanges = [], protectedPolityId = "", regionClaims = [], regionControlOps = [], regionTransfers = [], resolveOwner, world,
+  colors, eventDate = "", eventId = "", polityChanges = [], protectedPolityId = "", regionClaims = [], regionControlOps = [], regionTransfers = [], resolveOwner, seatChanges = [], world,
 }) => {
-  const protectedHeldTerritory = Boolean(protectedPolityId) && holdsMappedTerritory(world, protectedPolityId);
+  const protectedHeldTerritory = Boolean(protectedPolityId) && holdsTerritory(world, protectedPolityId);
+  const historical = world.historicalScenario?.kind === "historical";
   // The net under the turn validator (runtime/territoryBasis.js). A transfer or
   // a control flip that says its own basis is a claim, a threat or a raid moves
   // no border: the claim becomes a regionClaims entry and the rest is left out.
@@ -4342,11 +4379,17 @@ const applyPolityAndTerritoryImpacts = ({
     const regionId = transfer.regionId;
     const toCode = resolveOwner(transfer.toCode) || normalizeOptionalString(transfer.toCode);
     if (!toCode) continue;
+    const controller = normalizeOptionalString(world.regionOwnershipOverrides[regionId]);
+    // A historical package gives every owned region an owner. Land with none is
+    // unknown historical control, and no event hands it to anyone.
+    if (historical && !controller && !normalizeOptionalString(world.regionSovereigntyOverrides[regionId])) {
+      console.warn(`[region transfer] refusing "${regionId}": unowned historical land stays unowned.`);
+      continue;
+    }
     // A receiver the world does not know is founded on the spot (polityFounding.js):
     // territory given to a polity that does not exist yet brings it into being.
     foundPolityIfUnknown(world, colors, toCode);
     const fromCode = resolveOwner(transfer.fromCode) || normalizeOptionalString(transfer.fromCode);
-    const controller = normalizeOptionalString(world.regionOwnershipOverrides[regionId]);
     const previousSovereign = normalizeOptionalString(world.regionSovereigntyOverrides[regionId]) || controller || fromCode;
 
     // The power handing the region over is no third party to its own treaty.
@@ -4544,9 +4587,13 @@ const applyPolityAndTerritoryImpacts = ({
     }
   }
 
+  // Seats fall after the land has moved and before any polity is judged gone,
+  // so an event that takes a seat-marker realm's seat can also end the realm.
+  for (const change of seatChanges) applySeatChange(world, change);
+
   // Dissolution last. A polity that still administers or is sovereign over
-  // mapped territory is not gone: occupation is not a delete button, and the
-  // same event must have settled its land first. A dissolved polity keeps its
+  // mapped territory, or still holds its seat, is not gone: occupation is not a
+  // delete button, and the same event must have settled its land first. A dissolved polity keeps its
   // record (aliases still fold old history onto it) but leaves the present:
   // its stats, tags, reputation, intelligence and colour go, and its standing
   // agreements end on the event's date.
@@ -4555,7 +4602,7 @@ const applyPolityAndTerritoryImpacts = ({
       console.warn(`[character realm] refusing to dissolve the character polity "${code}" from a non-engine event.`);
       continue;
     }
-    if (holdsMappedTerritory(world, code)) {
+    if (holdsTerritory(world, code)) {
       console.warn(`[polity lifecycle] refusing to dissolve "${code}": it still holds or is sovereign over mapped territory; transfer or settle that territory in the same event first.`);
       continue;
     }
@@ -4674,6 +4721,7 @@ export const applyEventImpactsToWorld = ({
       regionControlOps: [...event.impacts.regionControlOps, ...normalizeArray(released.regionControlOps)],
       regionTransfers: [...event.impacts.regionTransfers, ...released.regionTransfers],
       resolveOwner,
+      seatChanges: normalizeArray(event.impacts.seatChanges),
       world: nextWorld,
     });
     if (renamedHere.length) renamedPolities.push(...renamedHere);

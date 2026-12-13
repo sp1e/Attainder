@@ -44,8 +44,11 @@ export const projectPreparedCharacterWorld = (world, state) => {
     return { ...unit, strength: projected };
   });
   const cities = effect.cityEffects ?? [];
+  // A city drawn as a marker is matched by its id alone: its region can span a continent (Copán's seat
+  // lies in a region covering the Americas), so a region match would tie unrelated markers to it.
   const markers = (world.markers ?? []).map((marker) => {
-    const city = cities.find((entry) => entry.id === marker.id || (entry.regionId && entry.regionId === marker.regionId));
+    const city = cities.find((entry) => entry.id === marker.id
+      || (entry.placement !== "marker" && entry.regionId && entry.regionId === marker.regionId));
     if (!city) return marker;
     const baseNote = String(marker.note ?? "").split(/\n?\[Familjepolitik\]/)[0];
     return { ...marker, note: `${baseNote}\n[Familjepolitik] Produktion ${Math.round(city.productionMultiplier * 100)} %, skatt ${city.taxIncome}, oro ${Math.round(city.unrest)} %.`.trim() };

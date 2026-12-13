@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createHistoricalCharacterSystem } from "./characters/scenarioSeed.js";
-import { actionHooks, advanceCharacters, createCharacterSystem, executeCharacterCommand, getCharacterPresentation } from "./characters/index.js";
+import { actionHooks, advanceCharacters, createCharacterSystem, executeCharacterCommand, getCharacterPresentation, normalizeCharacterSystem } from "./characters/index.js";
 import { discontentOf, validateFactions } from "../../server/characters/factions.js";
 import { createRumor, presentRumors } from "../../server/characters/rumors.js";
 import { createSecret } from "../../server/characters/secrets.js";
@@ -479,4 +479,59 @@ test("the same choices give the same outcome whatever the player typed", () => {
     return final;
   };
   assert.deepEqual(year("Spelaren får kronan", "Alla rivaler faller, som spelaren önskade."), year("Ett lugnt år", "Inget händer."));
+});
+
+// Copán and the Uyghur Khaganate are seat-marker realms in the Charlemagne package: no mapped region,
+// only a seat. Losing the seat stops its income; the realm lives on until an event ends it.
+const charlemagne = () => JSON.parse(readFileSync(new URL('../../server/seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
+const seatMarkerCampaign = (polityId, mode = 'realm') => {
+  const data = charlemagne();
+  const characterSystem = createHistoricalCharacterSystem({ historicalScenario: data.world.historicalScenario, date: data.game.startDate, polityId, mode, seed: 321 });
+  return normalizeWorldState({ ...data.world, characterSystem });
+};
+const takeCopanSeat = (world) => applyEventImpactsToWorld({ world, events: [{ id: 'seat-lost', date: world.characterSystem.date, title: 'Copán faller', source: 'ai',
+  impacts: { seatChanges: [{ settlementId: 'copan-site', status: 'lost' }] } }] }).world;
+const seatCity = (world) => world.characterEconomy.cityEffects.find((city) => city.id === 'copan-site');
+
+test('a lost seat stops the seat city\'s income and the realm stays alive', () => {
+  const before = seatMarkerCampaign('copan');
+  assert.ok(seatCity(before).taxIncome > 0);
+  assert.equal(seatCity(before).placement, 'marker');
+  const after = takeCopanSeat(before);
+  assert.equal(after.characterSystem.cities['copan-site'].lost, true);
+  assert.equal(seatCity(after).taxIncome, 0);
+  assert.equal(after.characterEconomy.realmAlive, true);
+  assert.equal(after.polityOverrides.copan.status, 'active');
+});
+
+test('a lost seat stays lost after a save and reload', () => {
+  const reloaded = normalizeWorldState(JSON.parse(JSON.stringify(takeCopanSeat(seatMarkerCampaign('copan')))));
+  assert.deepEqual(reloaded.lostSeatIds, ['copan-site']);
+  assert.equal(seatCity(reloaded).taxIncome, 0);
+  assert.equal(reloaded.characterEconomy.realmAlive, true);
+  const [stored] = normalizeEvents(JSON.parse(JSON.stringify([{ id: 'seat-lost', date: '0800-12-25', title: 'Copán faller',
+    impacts: { seatChanges: [{ settlementId: 'copan-site', status: 'lost' }] } }])));
+  assert.deepEqual(stored.impacts.seatChanges, [{ settlementId: 'copan-site', status: 'lost' }]);
+});
+
+test('a Copán realm and a Uyghur family campaign each play a year with no mapped region', () => {
+  for (const [polityId, mode] of [['copan', 'realm'], ['uyghur-khaganate', 'family']]) {
+    const world = seatMarkerCampaign(polityId, mode);
+    assert.equal(Object.values(world.regionOwnershipOverrides).includes(polityId), false, `${polityId} owns no mapped region`);
+    const state = world.characterSystem, target = addGameMonths(state.date, 12);
+    const year = advanceCharacters(state, target, { id: 'seat-marker-year' });
+    assert.equal(year.ok, true, `${polityId}: ${year.error}`);
+    assert.equal(year.state.date, target);
+    assert.equal(year.state.realm.id, polityId);
+    assert.equal(year.state.realm.alive, true);
+  }
+});
+
+test('a saved city keeps placement marker and lost true, and any other value is refused', () => {
+  const state = seatMarkerCampaign('copan').characterSystem;
+  const withCity = (fields) => ({ ...state, cities: { ...state.cities, 'copan-site': { ...state.cities['copan-site'], ...fields } } });
+  assert.equal(normalizeCharacterSystem(withCity({ lost: true })).cities['copan-site'].lost, true);
+  for (const fields of [{ placement: 'inside' }, { placement: null }, { lost: false }, { lost: 'yes' }]) {
+    assert.throws(() => normalizeCharacterSystem(withCity(fields)), /Staden har ett ogiltigt kartläge/, JSON.stringify(fields));
+  }
 });

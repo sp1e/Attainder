@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hasGettySeatSource, isSeatMarkerPolity, validTerritory } from './historicalTerritory.js';
+import { hasGettySeatSource, holdsSeat, isSeatMarkerPolity, seatMarkerSeat, validTerritory } from './historicalTerritory.js';
 
 test('a polity is a seat-marker realm only with territory mode seat-marker', () => {
   assert.equal(isSeatMarkerPolity({ territory: { mode: 'seat-marker' } }), true);
@@ -16,4 +16,22 @@ test('a Getty seat source is an https Getty TGN record', () => {
   assert.equal(hasGettySeatSource({ sourceIds: ['x', 'g'] }, sources), true);
   assert.equal(hasGettySeatSource({ sourceIds: ['h', 'x'] }, sources), false);
   assert.equal(hasGettySeatSource({ sourceIds: ['missing'] }, sources), false);
+});
+
+const world = (lostSeatIds) => ({
+  historicalScenario: { kind: 'historical',
+    polities: [{ id: 'frankia', nameSv: 'F' }, { id: 'copan', nameSv: 'Copán', territory: { mode: 'seat-marker' } }],
+    settlements: [{ id: 'aachen', polityId: 'frankia', placement: 'inside' }, { id: 'copan-site', polityId: 'copan', placement: 'marker' }] },
+  ...(lostSeatIds ? { lostSeatIds } : {}),
+});
+test('a seat-marker realm has its marker settlement as its seat; a mapped realm has none', () => {
+  assert.equal(seatMarkerSeat(world(), 'copan')?.id, 'copan-site');
+  assert.equal(seatMarkerSeat(world(), 'frankia'), null);
+  assert.equal(seatMarkerSeat(world(), 'nowhere'), null);
+  assert.equal(seatMarkerSeat({}, 'copan'), null);
+});
+test('a seat-marker realm holds its seat until the seat is lost', () => {
+  assert.equal(holdsSeat(world(), 'copan'), true);
+  assert.equal(holdsSeat(world(['copan-site']), 'copan'), false);
+  assert.equal(holdsSeat(world(), 'frankia'), false);
 });
