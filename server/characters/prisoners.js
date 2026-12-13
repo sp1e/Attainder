@@ -71,6 +71,9 @@ export function isImprisoned(state, personId) {
   return prisonerOf(state, personId) !== null;
 }
 
+/** Whether the person lives and is out of prison. It ignores age and incapacity; use canAct in representation.js to ask whether a person can act. Falsy, not false, for a missing person. */
+export const isFree = (state, person) => person && !person.diedAt && !isImprisoned(state, person.id);
+
 /** The held records a family keeps (captor), in the order they were taken. */
 export function heldPrisoners(state, captorFamilyId) {
   return list(state).filter((record) => record.status === 'held' && record.captorFamilyId === captorFamilyId);

@@ -18,22 +18,9 @@ function context(state) {
     return { actor: state.people[id], family: state.families[view.identity.familyId], canRule: canCharacterDirectRealm(state), stress: () => 0 };
   } };
 }
-function hooks(state) {
-  return { emit: () => {}, memory: (type, title, participants, options) => {
-    const m = { id: `chain-test-memory-${++state.sequence}`, type, title, participants, date: state.date, knownBy: 'public',
-      familyIds: [...new Set(participants.map((id) => state.people[id]?.familyId).filter(Boolean))], ...options };
-    state.memories.push(m); return m;
-  }, opinion: (from, to, amount, title, causeId) => {
-    const key = `${from}:${to}`; state.relations[key] ||= { fromId: from, toId: to, bonds: [], causes: [] };
-    state.relations[key].causes.push({ amount, title, causeId });
-  }, spend: (amount, pub) => {
-    const c = context(state).forScope(pub ? 'public' : 'family'); const wallet = pub ? state.realm : c.family;
-    assert.ok(c.actor); assert.ok(wallet.treasury >= amount); wallet.treasury -= amount; return c.actor;
-  } };
-}
-function start(state) { const story = scheduleEventChain(state, [], context(state), hooks(state)); assert.ok(story); assert.equal(state.eventChains.records[0].templateId, 'heir_margin'); return story; }
-function choose(state, story, id) { resolveEventChain(state, story, id, [], context(state), hooks(state)); validateEventChains(state); }
-function progress(state, date) { state.date = date; refreshEventChains(state, [], context(state), hooks(state)); validateEventChains(state); return state.stories.filter((s) => s.type === 'event_chain').at(-1); }
+function start(state) { const story = scheduleEventChain(state, [], context(state)); assert.ok(story); assert.equal(state.eventChains.records[0].templateId, 'heir_margin'); return story; }
+function choose(state, story, id) { resolveEventChain(state, story, id, [], context(state)); validateEventChains(state); }
+function progress(state, date) { state.date = date; refreshEventChains(state, [], context(state)); validateEventChains(state); return state.stories.filter((s) => s.type === 'event_chain').at(-1); }
 
 test('chain activation is neutral, saved, and does not consume existing random streams', () => {
   const raw = createCharacterSystem({ seed: 321 }); delete raw.eventChains; const before = structuredClone(raw);
@@ -136,7 +123,7 @@ test('a family letter origin must name its patronage memory as cause', () => {
   state.memories.push({ id: 'memory-patronage', type: 'story_patronage', title: 'Templets beskydd', participants: ['person-0-1', 'person-0-2'],
     date: state.date, causeId: null, knownBy: 'public' });
   // heir_margin is a candidate too (person-0-4 keeps the default mentor). The seeded draw picks the letter; the next assertion pins it.
-  assert.ok(scheduleEventChain(state, [], context(state), hooks(state)));
+  assert.ok(scheduleEventChain(state, [], context(state)));
   const record = state.eventChains.records[0];
   assert.equal(record.templateId, 'family_letter');
   assert.equal(record.sourceMemoryId, 'memory-patronage');

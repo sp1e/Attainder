@@ -1,6 +1,6 @@
 import { addGameMonths, compareGameDates } from '../gameDates.js';
 import { inflictInjury } from './health.js';
-import { isImprisoned } from './prisoners.js';
+import { isFree } from './prisoners.js';
 import { addPrestige } from './reign.js';
 import { bondBetween } from './bonds.js';
 import { isAdultCharacter } from './characterCapacity.js';
@@ -20,7 +20,6 @@ export const DUEL_EXPIRY = Object.freeze({ choiceId: 'allow', text: 'Ingen förb
 
 const byId = (a, b) => a.id.localeCompare(b.id);
 const prowess = (person) => person?.skills?.prowess ?? 0;
-const free = (state, person) => person && !person.diedAt && !isImprisoned(state, person.id);
 
 /** A number in [0, 1) fixed by the text (FNV-1a, 32 bits). */
 export function hashRoll(text) {
@@ -32,14 +31,14 @@ export function hashRoll(text) {
 /** The first candidate for the throne when an adult of the player's family, free and not the ruler; else null. */
 export function duelHeir(state, hooks) {
   const heir = hooks.rulerCandidates()[0], family = controlledFamily(state);
-  return free(state, heir) && isAdultCharacter(heir, state.date) && heir.familyId === family?.id && heir.id !== rulerOf(state)?.id ? heir : null;
+  return isFree(state, heir) && isAdultCharacter(heir, state.date) && heir.familyId === family?.id && heir.id !== rulerOf(state)?.id ? heir : null;
 }
 
 /** The free adult outside the heir's house whom the heir likes least, at DUEL_HATRED or lower or bound as rivals; never the ruler or the representative. */
 export function duelRival(state, heir) {
   const shielded = new Set([rulerOf(state)?.id, activeRepresentative(state)?.id]);
   return Object.values(state.people)
-    .filter((other) => free(state, other) && isAdultCharacter(other, state.date) && other.familyId !== heir.familyId && !shielded.has(other.id))
+    .filter((other) => isFree(state, other) && isAdultCharacter(other, state.date) && other.familyId !== heir.familyId && !shielded.has(other.id))
     .map((other) => ({ other, opinion: getPersonalOpinion(state, heir.id, other.id) }))
     .filter((item) => item.opinion <= DUEL_HATRED || bondBetween(state, heir.id, item.other.id) === 'rival')
     .sort((a, b) => a.opinion - b.opinion || byId(a.other, b.other))[0]?.other ?? null;
@@ -65,7 +64,7 @@ export function duelStep(state, events, hooks) {
 function championFor(state, story) {
   const heir = state.people[story.heirId], family = controlledFamily(state);
   return Object.values(state.people)
-    .filter((person) => free(state, person) && isAdultCharacter(person, state.date) && person.familyId === family?.id && ![story.heirId, story.actorId].includes(person.id) && prowess(person) > prowess(heir))
+    .filter((person) => isFree(state, person) && isAdultCharacter(person, state.date) && person.familyId === family?.id && ![story.heirId, story.actorId].includes(person.id) && prowess(person) > prowess(heir))
     .sort((a, b) => prowess(b) - prowess(a) || byId(a, b))[0] ?? null;
 }
 
@@ -113,6 +112,6 @@ export function resolveDuel(state, story, choiceId, events, hooks) {
 
 /** Why an open duel no longer stands, or '' while it does. Such a story closes with no effect. */
 export function duelClosedReason(state, story) {
-  if (![story.heirId, story.rivalId].every((id) => free(state, state.people[id]))) return CLOSED.gone;
+  if (![story.heirId, story.rivalId].every((id) => isFree(state, state.people[id]))) return CLOSED.gone;
   return activeRepresentative(state)?.id === story.actorId ? '' : CLOSED.replaced;
 }

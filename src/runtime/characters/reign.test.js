@@ -449,13 +449,13 @@ test('set_reign_goal needs an order and the mandate', () => {
 });
 
 test('goal refusals', () => {
-  const refusal = (state, goalType) => goalRefusal(state, goalType, actionHooks(state));
+  const refusal = (state, goalType) => goalRefusal(state, goalType);
   const fresh = base();
   assert.equal(refusal(fresh, 'strong_army'), '');
   for (const forged of ['Bli världshärskare', '', undefined, null, 7, '__proto__', 'constructor', ['strong_army'], { id: 'strong_army' }]) {
     assert.equal(refusal(fresh, forged), 'Målet finns inte.', String(forged));
     assert.equal(run(fresh, 'set_reign_goal', { goalType: forged }).error, 'Målet finns inte.', String(forged));
-    assert.throws(() => setReignGoal(fresh, forged, actionHooks(fresh)), { message: 'Målet finns inte.' });
+    assert.throws(() => setReignGoal(fresh, forged), { message: 'Målet finns inte.' });
   }
   assert.equal(run(fresh, 'set_reign_goal').error, 'Målet finns inte.');
   // Two goals fill the slots, and the first one back frees a slot.
@@ -478,7 +478,7 @@ test('goal refusals', () => {
 
 test('lasting_work needs someone who can give the build order, or a work still under way', () => {
   const NO_BUILDER = 'Härskaren kan inte bygga ett sådant verk.';
-  const refusal = (state) => goalRefusal(state, 'lasting_work', actionHooks(state));
+  const refusal = (state) => goalRefusal(state, 'lasting_work');
   const state = base();
   assert.equal(state.people[RULER].archetype, 'commander');
   assert.equal(refusal(state), NO_BUILDER);
@@ -525,7 +525,7 @@ test('lasting_work needs someone who can give the build order, or a work still u
 
 test('reconcile_houses needs another house in the realm', () => {
   const NO_HOUSES = 'Det finns inga andra hus att försona.';
-  const refusal = (state) => goalRefusal(state, 'reconcile_houses', actionHooks(state));
+  const refusal = (state) => goalRefusal(state, 'reconcile_houses');
   const offered = (state) => getAvailableCharacterActions(state).find((item) => item.type === 'set_reign_goal').fields[0].options.map((option) => option.value);
   const state = base();
   assert.equal(refusal(state), '');
@@ -535,9 +535,9 @@ test('reconcile_houses needs another house in the realm', () => {
   // The ruler's own house is no other house, and it stays the only one here.
   exile('family-eshmun')(state);
   assert.equal(refusal(state), NO_HOUSES, 'exiled and extinct');
-  assert.equal(goalRefusal(state, 'strong_army', actionHooks(state)), '', 'the other goals stay open');
+  assert.equal(goalRefusal(state, 'strong_army'), '', 'the other goals stay open');
   assert.equal(offered(state).includes('reconcile_houses'), false);
-  assert.throws(() => setReignGoal(state, 'reconcile_houses', actionHooks(state)), { message: NO_HOUSES });
+  assert.throws(() => setReignGoal(state, 'reconcile_houses'), { message: NO_HOUSES });
   const empty = base();
   combine(extinct(NAMARS), extinct('family-safra'), extinct('family-eshmun'))(empty);
   assert.equal(refusal(empty), NO_HOUSES, 'all extinct');
@@ -582,7 +582,7 @@ test('a successor inherits no goal and no penalty', () => {
   assert.equal(state.people[RULER].stress, 20);
   assert.equal(state.people[HEIR].stress, 20);
   // The new ruler can try the same goal again.
-  assert.equal(goalRefusal(state, 'strong_army', actionHooks(state)), '');
+  assert.equal(goalRefusal(state, 'strong_army'), '');
 });
 
 // A child on the throne and the old ruler as her regent, as in dread.test.js. The reign is the child's, as crown leaves it.
@@ -666,7 +666,7 @@ test('presentReign shows the goals in Swedish and leaves out the bookkeeping', (
   const [met, failed, late] = missed.reign.goals;
   const open = setGoal(base(), 'full_council');
   const before = plain(missed);
-  assert.deepEqual(presentReign(missed, actionHooks(missed)), {
+  assert.deepEqual(presentReign(missed), {
     rulerId: RULER, rulerName: 'Arel av Hadara', startedAt: '-0300-01-01',
     goals: [
       { id: met.id, type: 'strong_army', label: 'Stärk hären', description: 'Arméns styrka ska nå minst 70 och stiga med 15.', dueAt: '-0295-01-01', status: 'met', statusLabel: 'Uppnått' },
@@ -675,11 +675,11 @@ test('presentReign shows the goals in Swedish and leaves out the bookkeeping', (
     ],
   });
   assert.deepEqual(plain(missed), before, 'reading changes nothing');
-  assert.deepEqual(presentReign(open, actionHooks(open)).goals.map(({ label, description, statusLabel }) => [label, description, statusLabel]), [['Fyll rådet med trogna', 'Kansler, överbefälhavare och spionmästare ska alla tjäna väl.', 'Pågår']]);
-  assert.deepEqual(getCharacterPresentation(open).court.reign, presentReign(open, actionHooks(open)));
+  assert.deepEqual(presentReign(open).goals.map(({ label, description, statusLabel }) => [label, description, statusLabel]), [['Fyll rådet med trogna', 'Kansler, överbefälhavare och spionmästare ska alla tjäna väl.', 'Pågår']]);
+  assert.deepEqual(getCharacterPresentation(open).court.reign, presentReign(open));
   // A dissolved realm has nobody to name.
   const gone = dissolve(base());
-  assert.deepEqual(presentReign(gone, actionHooks(gone)), { rulerId: null, rulerName: null, startedAt: gone.date, goals: [] });
+  assert.deepEqual(presentReign(gone), { rulerId: null, rulerName: null, startedAt: gone.date, goals: [] });
 });
 
 test('the reign goal table holds every row with its Swedish text', () => {

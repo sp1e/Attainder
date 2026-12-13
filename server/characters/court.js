@@ -118,8 +118,8 @@ export function onAccession(state, person, { lawful, legitimacy }) {
 }
 
 /** The court as the player sees it. Reads only: draws nothing and spends nothing. */
-export function presentCourt(state, hooks) {
-  return { reign: presentReign(state, hooks), legitimacy: { value: Math.round(state.realm.legitimacy), sources: legitimacySources(state) }, prestige: state.realm.prestige, council: presentCouncil(state), dread: presentDread(state), demands: presentDemands(state), factions: presentFactions(state) };
+export function presentCourt(state) {
+  return { reign: presentReign(state), legitimacy: { value: Math.round(state.realm.legitimacy), sources: legitimacySources(state) }, prestige: state.realm.prestige, council: presentCouncil(state), dread: presentDread(state), demands: presentDemands(state), factions: presentFactions(state) };
 }
 
 /** Refuses forged court records. Called beside validatePrisoners when a save loads. */

@@ -105,3 +105,13 @@ export function charge(state, amount, { publicFunds = false, orders = 1, tag = '
   if (actor.id === state.reign.rulerId) recordDeed(state, tag);
   return actor;
 }
+
+/** Pays a story choice and returns the payer. A choice the engine makes on its own (`automatic`) takes the silver from the payer rule's account once the payer can act; a player's choice goes through charge with no order. */
+export function payStory(state, amount, publicFunds, tag = 'duty', automatic = false) {
+  if (!automatic) return charge(state, amount, { publicFunds, orders: 0, tag });
+  const { actor, account } = payer(state, publicFunds);
+  if (!canAct(state, actor)) throw new Error('Beslutet saknar en handlingsförmögen företrädare.');
+  if (account.treasury < amount) throw new Error('Otillräckliga medel.');
+  account.treasury -= amount;
+  return actor;
+}

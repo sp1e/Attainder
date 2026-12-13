@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { actionHooks, createCharacterSystem } from './index.js';
 import { activeRepresentative, canAct, canRule, charge, controlledFamily, householdRepresentative, payer, realmExecutive, rulerOf, stressFor } from './representation.js';
-import { imprisonPerson } from './prisoners.js';
+import { imprisonPerson, isFree } from './prisoners.js';
+import { addGameMonths } from '../gameDates.js';
 
 // Seed 321 opens in realm mode: Arel (person-0-0) rules and heads the controlled house Arel. Its family game plays
 // house Namar.
@@ -37,6 +38,14 @@ test('canAct asks for a living, capable, free adult', () => {
   assert.equal(canAct(state, state.people[KIN]), false, 'the dead');
   imprison(state, STRANGER);
   assert.equal(canAct(state, state.people[STRANGER]), false, 'a prisoner');
+});
+
+test('canAct refuses a living, free adult with an active severity-3 condition, which isFree lets through', () => {
+  const state = fresh(), ruler = state.people[RULER];
+  ruler.healthConditions.push({ id: 'representation-fever', kind: 'fever', severity: 3, stage: 'active', startedAt: state.date, nextTransitionAt: addGameMonths(state.date, 1), nextExposureAt: null,
+    stageHistory: [{ stage: 'active', date: state.date }], treatment: null, causeId: null, sourceKind: 'calendar', relatedPersonId: null, scarRoll: 0.99, outcomeRoll: 0.99, endedAt: null });
+  assert.ok(isFree(state, ruler), 'alive and out of prison');
+  assert.equal(canAct(state, ruler), false, 'incapacitated');
 });
 
 test('an imprisoned head leaves the household without a representative', () => {

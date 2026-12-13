@@ -15,9 +15,9 @@ Pure ESM exports from `index.js`; no I/O, browser globals or external dependenci
 
 ## Engine modules and the transition bag
 
-Feature modules import the campaign's shared rules from the module that owns them. Only `reign.js` still reads a few of them through `hooks`, for the reason given below.
+Feature modules import the campaign's shared rules from the module that owns them. Only `reign.js` still reads one of them, `councilService`, through `hooks`, for the reason given below.
 
-- `representation.js` owns Kampanjidentitet, Företrädare and Mandat: `rulerOf`, `controlledFamily`, `householdRepresentative`, `realmExecutive`, `activeRepresentative`, `canRule`, `royalDecisionReason(state, type)` and `consumeRoyalConsent`, the command sets (`isCommandAction`, `commandActor`), the payer rule (`payer(state, publicFunds)`, which `charge` and `resolve_story`'s spending both use), `charge`, and the nature and stress costs (`fitsNature`, `natureStress`, `stressFor`). `canAct(state, person)` is the one capacity query that includes imprisonment: adult, alive, not incapacitated (`canExerciseMandate` in `characterCapacity.js`) and not in prison.
+- `representation.js` owns Kampanjidentitet, Företrädare and Mandat: `rulerOf`, `controlledFamily`, `householdRepresentative`, `realmExecutive`, `activeRepresentative`, `canRule`, `royalDecisionReason(state, type)` and `consumeRoyalConsent`, the command sets (`isCommandAction`, `commandActor`), the payer rule (`payer(state, publicFunds)`, which `charge` and `payStory` both use), `charge`, `payStory(state, amount, publicFunds, tag, automatic)` for a story choice (through `charge` with no order, or straight from the payer's account when the engine chooses on its own), and the nature and stress costs (`fitsNature`, `natureStress`, `stressFor`). `canAct(state, person)` is the one capacity query that includes imprisonment: adult, alive, not incapacitated (`canExerciseMandate` in `characterCapacity.js`) and not in prison.
 - `ledger.js` owns the writes to the event log, Minne and opinion: `logEvent`, `remember`, `relation`, `opinionCause`, `getPersonalOpinion`, `opinionReasons`, `addBond` and `openStory`.
 - `kinship.js` owns `related` and `closeKin`.
 - `actionContext.js` owns the estimate contexts: `actionContext(state)` for the player and `npcActionContext(state, actorId)` for an NPC.
@@ -26,9 +26,11 @@ Feature modules import the campaign's shared rules from the module that owns the
 `actionHooks(state)` in `index.js` is the transition bag. It holds the transitions a feature module calls back into the engine for, `kill`, `crown` and `assignOffice`, and the queries that cannot move without an import cycle:
 
 - `familySupport`, `rulerCandidates` and `militaryReadiness` are rules of `index.js` itself. A feature module that imported them would import `index.js`, which imports every feature module.
-- `ruler`, `activeRepresentative`, `charge`, `councilService` and `dreadOf` are read by `reign.js`. `extensions.js` imports `reign.js`, so `reign.js` imports only `gameDates.js`, `content.js` and `ledger.js`: importing `representation.js` would close `reign → representation → reign` (a deed is recorded through `reign.js`) and `reign → representation → prisoners → extensions → reign`.
+- `councilService` is read by `reign.js`. `reign.js` imports `representation.js` and `dread.js` directly, but not `council.js`: with that import, 34 of the 68 engine modules fail to load first in a fresh process with `ReferenceError: Cannot access 'IMPRISONED' before initialization`, because `actionOdds.js` reads `IMPRISONED` at module top level.
 
-Event chains (`chainHooks`) and the story director receive their own bags from `index.js`, built from the modules above; they are outside the transition bag.
+`eventChains.js` imports `logEvent`, `remember` and `opinionCause` from `ledger.js` and `charge` from `representation.js`; its functions take no `hooks`. `storyDirector.js` imports the same ledger functions and `payStory`. `refreshDirectedStories` still receives `{ resolve }`, the callback into `index.js`'s `resolveStory` that lets an overdue story take its `ignore` choice. `resolveStory` is a rule of `index.js`, so the director cannot import it.
+
+`crimes.js`, `dread.js`, `extensions.js`, `governance.js`, `prisoners.js`, `reign.js` and `representation.js` import each other. None of them may read another's export at module top level: they read imports inside functions only. `actionOdds.js` reads `IMPRISONED` at top level and must stay outside that group; no module in the group may import it, directly or through another module.
 
 Action descriptor: `{ type, label, description, cost, stress, disabledReason, fields: [{ key, label, type: 'select', options: [{value,label}] }] }`. Payload keys are declared in each action's fields. Actions may be rendered generically. Selection-specific checks occur again when submitted. `cost` and `stress` are display strings; `disabledReason` is empty when broadly available. All selectable entities have stable IDs.
 

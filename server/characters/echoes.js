@@ -1,5 +1,5 @@
 import { addGameMonths, compareGameDates, parseGameDate } from '../gameDates.js';
-import { isImprisoned } from './prisoners.js';
+import { isFree } from './prisoners.js';
 import { byAge, childrenIndex } from './cadetBranches.js';
 import { isAdultCharacter } from './characterCapacity.js';
 import { logEvent, opinionCause } from './ledger.js';
@@ -24,7 +24,6 @@ export const ECHO_EXPIRY = Object.freeze({ choiceId: 'embrace', text: 'Ingen sva
 const HARSH_EXPIRY = Object.freeze({ choiceId: 'stand', text: 'Ingen svarade, och agget bestod.' });
 export const echoExpiry = (story) => (story.tone === 'harsh' ? HARSH_EXPIRY : ECHO_EXPIRY);
 
-const free = (state, person) => person && !person.diedAt && !isImprisoned(state, person.id);
 const clamp = (n) => Math.min(100, Math.max(0, n));
 
 /** Memory id → every opinion cause that names it, expired or not, as { fromId, toId, amount }. A chain choice can leave one per role. */
@@ -40,7 +39,7 @@ function causesByMemory(state) {
 
 /** The witness when free, adult and unshielded, else the witness's eldest such legal child; null when neither. */
 function carrierFor(state, witnessId, index, shielded) {
-  const fit = (person) => free(state, person) && isAdultCharacter(person, state.date) && !shielded.has(person.id);
+  const fit = (person) => isFree(state, person) && isAdultCharacter(person, state.date) && !shielded.has(person.id);
   const witness = state.people[witnessId];
   if (fit(witness)) return witness;
   return (index.get(witnessId) || []).map((id) => state.people[id]).filter(fit).sort(byAge)[0] ?? null;
@@ -110,7 +109,7 @@ export function resolveEcho(state, story, choiceId, events) {
 
 /** Why an open echo no longer stands, or '' while it does. Such a story closes with no effect. */
 export function echoClosedReason(state, story) {
-  if (!free(state, state.people[story.carrierId])) return CLOSED.gone;
+  if (!isFree(state, state.people[story.carrierId])) return CLOSED.gone;
   if (controlledFamily(state)?.id !== story.familyId) return CLOSED.family;
   return activeRepresentative(state)?.id === story.actorId ? '' : CLOSED.replaced;
 }

@@ -51,7 +51,7 @@ test('validateCourt refuses what validateReign refuses, and loading goes through
 
 test('presentCourt draws nothing and spends nothing', () => {
   const state = base(), before = plain(state);
-  const court = presentCourt(state, actionHooks(state));
+  const court = presentCourt(state);
   assert.deepEqual(court, {
     reign: { rulerId: 'person-0-0', rulerName: 'Arel av Hadara', startedAt: state.date, goals: [] },
     legitimacy: { value: 65, sources: [{ label: 'Tronföljd', value: 65 }] },
@@ -70,7 +70,7 @@ test('presentCourt draws nothing and spends nothing', () => {
   assert.deepEqual(plain(state), before);
   // The presented value follows the rounded legitimacy, as the rows do.
   state.realm.legitimacy = 65.5;
-  assert.equal(presentCourt(state, actionHooks(state)).legitimacy.value, 66);
+  assert.equal(presentCourt(state).legitimacy.value, 66);
 });
 
 const withGoal = (state, goalType) => {
