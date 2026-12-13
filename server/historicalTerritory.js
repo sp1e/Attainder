@@ -28,3 +28,19 @@ export const holdsSeat = (world, polityId) => {
   const seat = seatMarkerSeat(world, polityId);
   return Boolean(seat) && !(Array.isArray(world?.lostSeatIds) && world.lostSeatIds.includes(seat.id));
 };
+// How a prompt names a marker seat: its name and the id an event's seatChanges entry must carry, so the model can
+// take the seat by that id.
+export const seatPromptLabel = seat => {
+  const id = String(seat?.id ?? '');
+  const name = typeof seat?.nameSv === 'string' && seat.nameSv.trim() ? seat.nameSv.trim() : id;
+  return `${name} (seat id "${id}")`;
+};
+// A dossier's territory line for a seat-marker realm; '' for any other polity. Shared by the dossier in
+// gameplay.js and the stats worker's kernel.
+export const seatMarkerTerritoryLine = (world, polityId) => {
+  const seat = seatMarkerSeat(world, polityId);
+  if (!seat) return '';
+  return holdsSeat(world, polityId)
+    ? `Territory: SEAT-MARKER realm. It holds no mapped region and rules from its seat at ${seatPromptLabel(seat)}. Count only that city and the people it directly rules; do not invent provinces.`
+    : `Territory: SEAT-MARKER realm that has lost its seat at ${seatPromptLabel(seat)}. It holds no land; do not invent provinces or population for it.`;
+};

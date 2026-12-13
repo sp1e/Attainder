@@ -1,5 +1,5 @@
 import { buildPromptRegionCatalog } from "./promptRegionCatalog.js";
-import { holdsSeat, seatMarkerSeat } from "../../../server/historicalTerritory.js";
+import { holdsSeat, seatMarkerSeat, seatPromptLabel } from "../../../server/historicalTerritory.js";
 import dayjs from "dayjs";
 import { ASSETS_BASE } from "../../runtime/assetsBase.js";
 import { JSON_URLS, getNationTags, readJson } from "../../runtime/assets.js";
@@ -1448,7 +1448,7 @@ export const buildPlayerPolityRegionsText = async (bundle, regionCatalog = null)
   // isPolityLandless is the shared source of truth for that line (see gameState).
   if (!owns) {
     const seat = seatMarkerSeat(world, playerCode);
-    if (seat) return seatMarkerPlayerText(seat.nameSv || seat.id, { lost: !holdsSeat(world, playerCode) });
+    if (seat) return seatMarkerPlayerText(seatPromptLabel(seat), { lost: !holdsSeat(world, playerCode) });
     return isPolityLandless(world, playerCode)
       ? LANDLESS_PLAYER_TEXT
       : "No explicit player region override list is currently recorded.";

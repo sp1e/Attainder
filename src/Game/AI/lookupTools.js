@@ -17,6 +17,7 @@ import { foldRegionKey, matchRegionName, stripRegionAffixes, editDistance } from
 import { readNameRef } from "./nameRefs.js";
 import { baseCountryOf, buildAreaIndex, findArea, splitTerritories } from "./namedAreas.js";
 import { toCountryName } from "../../runtime/ownerNames.js";
+import { holdsSeat, seatMarkerSeat } from "../../../server/historicalTerritory.js";
 import { findGroupKey, groupRegions, normalizeGroupAreas, normalizeGroups } from "../../runtime/groups.js";
 import {
   SIMULATION_AUDIENCE,
@@ -73,7 +74,8 @@ export const LOOKUP_TOOLS = Object.freeze([
     name: "list_powers",
     description:
       "Every power on the map, by its EXACT name (the only spelling any owner field accepts), with how many "
-      + "regions it holds. Call this before naming a power you have not seen spelled in this conversation.",
+      + "regions it holds. Call this before naming a power you have not seen spelled in this conversation. "
+      + "A seat-marker realm also carries its seat: the seat id is the settlementId a seatChanges entry names.",
     schema: object("Optional filter.", { query: text("Optional substring to filter names by (case-insensitive).") }),
   },
   {
@@ -419,6 +421,16 @@ export const buildLookupContext = ({ regions = [], world = {}, cities = [], even
     const label = resolveOwner(token);
     if (label && !ownerRows.has(label) && !landless.includes(label)) landless.push(label);
   }
+  // Seat-marker realms (server/historicalTerritory.js): each by its label with its seat, held region or not. A
+  // realm with no region is no owner of a row, and its seat id is what an event's seatChanges entry names.
+  const seats = new Map();
+  for (const polity of array(world?.historicalScenario?.polities)) {
+    const seat = seatMarkerSeat(world, polity?.id);
+    const label = seat ? resolveOwner(polity.id) || clean(polity.id) : "";
+    if (label && !seats.has(label)) {
+      seats.set(label, { id: seat.id, name: clean(seat.nameSv) || seat.id, ...(holdsSeat(world, polity.id) ? {} : { lost: true }) });
+    }
+  }
 
   // Neighbours: the map author's declared adjacencies when the catalog carries
   // them (either direction counts), else bounding-box adjacency from geometry —
@@ -486,7 +498,7 @@ export const buildLookupContext = ({ regions = [], world = {}, cities = [], even
     .filter((event) => event && typeof event === "object");
 
   return {
-    rows, byId, ownerRows, resolveOwner, areaNamed, territoriesOf, neighboursOf, cityRows, regionOfCity, placeCity, citiesInRegion,
+    rows, byId, ownerRows, seats, resolveOwner, areaNamed, territoriesOf, neighboursOf, cityRows, regionOfCity, placeCity, citiesInRegion,
     world, polities, claimants, sovereignty, events: eventList, chats: array(chats), units: array(units), player: clean(player),
     audience: normalizeAudience(audience),
   };
@@ -749,8 +761,10 @@ export const executeLookup = (context, name, args = {}) => {
   switch (name) {
     case "list_powers": {
       const query = foldRegionKey(a.query);
-      const powers = [...context.ownerRows.entries()]
-        .map(([label, rows]) => ({ name: label, regions: rows.length, ...(label === context.player ? { player: true } : {}) }))
+      const seats = context.seats ?? new Map();
+      const seatless = [...seats.keys()].filter((label) => !context.ownerRows.has(label)).map((label) => [label, []]);
+      const powers = [...context.ownerRows.entries(), ...seatless]
+        .map(([label, rows]) => ({ name: label, regions: rows.length, ...(seats.has(label) ? { seat: seats.get(label) } : {}), ...(label === context.player ? { player: true } : {}) }))
         .filter((power) => !query || foldRegionKey(power.name).includes(query))
         .sort((x, y) => y.regions - x.regions || x.name.localeCompare(y.name));
       return { count: powers.length, powers: powers.slice(0, 250) };
@@ -877,6 +891,7 @@ export const executeLookup = (context, name, args = {}) => {
       return {
         name: owner,
         regions: held.length,
+        ...(context.seats?.has(owner) ? { seat: context.seats.get(owner) } : {}),
         ...(record?.note ? { description: clean(record.note).slice(0, 600) } : {}),
         ...(array(record?.tags).length ? { tags: array(record.tags).map(clean) } : {}),
         ...(Number.isFinite(Number(world.internationalReputation?.[owner])) ? { reputation: Number(world.internationalReputation[owner]) } : {}),

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hasGettySeatSource, holdsSeat, isSeatMarkerPolity, seatMarkerSeat, validTerritory } from './historicalTerritory.js';
+import { hasGettySeatSource, holdsSeat, isSeatMarkerPolity, seatMarkerSeat, seatMarkerTerritoryLine, seatPromptLabel, validTerritory } from './historicalTerritory.js';
 
 test('a polity is a seat-marker realm only with territory mode seat-marker', () => {
   assert.equal(isSeatMarkerPolity({ territory: { mode: 'seat-marker' } }), true);
@@ -34,4 +34,16 @@ test('a seat-marker realm holds its seat until the seat is lost', () => {
   assert.equal(holdsSeat(world(), 'copan'), true);
   assert.equal(holdsSeat(world(['copan-site']), 'copan'), false);
   assert.equal(holdsSeat(world(), 'frankia'), false);
+});
+test('a prompt names a marker seat with the id a seatChanges entry carries', () => {
+  assert.equal(seatPromptLabel({ id: 'copan-site', nameSv: 'Copán' }), 'Copán (seat id "copan-site")');
+  assert.equal(seatPromptLabel({ id: 'copan-site' }), 'copan-site (seat id "copan-site")');
+});
+test('the dossier territory line of a seat-marker realm names its seat and seat id, held or lost', () => {
+  const named = lost => { const w = world(lost); w.historicalScenario.settlements[1].nameSv = 'Copán'; return w; };
+  assert.equal(seatMarkerTerritoryLine(named(), 'copan'),
+    'Territory: SEAT-MARKER realm. It holds no mapped region and rules from its seat at Copán (seat id "copan-site"). Count only that city and the people it directly rules; do not invent provinces.');
+  assert.equal(seatMarkerTerritoryLine(named(['copan-site']), 'copan'),
+    'Territory: SEAT-MARKER realm that has lost its seat at Copán (seat id "copan-site"). It holds no land; do not invent provinces or population for it.');
+  assert.equal(seatMarkerTerritoryLine(world(), 'frankia'), '');
 });

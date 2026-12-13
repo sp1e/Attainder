@@ -223,3 +223,15 @@ test("an event without seatChanges stores impacts without the key", () => {
   assert.equal(Object.hasOwn(normalizeEvents([event({ seatChanges: [{ settlementId: "x", status: "taken" }] })])[0].impacts, "seatChanges"), false);
   assert.deepEqual(normalizeEvents([event(TAKE_COPAN_SEAT)])[0].impacts.seatChanges, TAKE_COPAN_SEAT.seatChanges);
 });
+
+// A model that names the seat by its name or by the realm's id still takes that realm's unlost marker seat.
+test("a seatChanges entry that names the seat's name or the realm's id takes that realm's seat", () => {
+  const named = () => { const start = historicalWorld(); start.historicalScenario.settlements[1].nameSv = "Copán"; return start; };
+  assert.deepEqual(applyHistorical({ seatChanges: [{ settlementId: "Copán", status: "lost" }] }, named()).lostSeatIds, ["copan-site"]);
+  assert.deepEqual(applyHistorical({ seatChanges: [{ settlementId: "copan", status: "lost" }] }, named()).lostSeatIds, ["copan-site"]);
+  assert.deepEqual(applyHistorical({ seatChanges: [{ settlementId: "uyghur-khaganate", status: "lost" }] }).lostSeatIds, ["ordu-baliq"]);
+  // A mapped realm's id or a seat already lost resolves to nothing.
+  assert.equal(Object.hasOwn(applyHistorical({ seatChanges: [{ settlementId: "frankia", status: "lost" }] }), "lostSeatIds"), false);
+  const once = applyHistorical(TAKE_COPAN_SEAT, named());
+  assert.deepEqual(applyHistorical({ seatChanges: [{ settlementId: "Copán", status: "lost" }] }, once).lostSeatIds, ["copan-site"]);
+});

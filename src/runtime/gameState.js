@@ -4281,14 +4281,26 @@ const holdsMappedTerritory = (world, code) => [
 // (server/historicalTerritory.js). Gaining and losing a region leaves the seat.
 const holdsTerritory = (world, code) => holdsMappedTerritory(world, code) || holdsSeat(world, code);
 
+// The settlement id a seatChanges entry means: the id itself, else a marker
+// seat's name (nameSv), else a seat-marker realm's polity id for its seat.
+const resolveSeatSettlementId = (world, reference) => {
+  const settlements = normalizeArray(world.historicalScenario?.settlements);
+  if (settlements.some((settlement) => settlement?.id === reference)) return reference;
+  const folded = reference.trim().toLowerCase();
+  const named = settlements.find((settlement) => settlement?.placement === "marker"
+    && typeof settlement.nameSv === "string" && settlement.nameSv.trim().toLowerCase() === folded);
+  return named?.id ?? seatMarkerSeat(world, reference)?.id ?? reference;
+};
+
 // An entry of an event's seatChanges, applied: the seat of a seat-marker realm
 // that is not lost yet becomes lost. Anything else changes nothing.
-const applySeatChange = (world, { settlementId }) => {
+const applySeatChange = (world, { settlementId: reference }) => {
+  const settlementId = resolveSeatSettlementId(world, reference);
   const settlements = normalizeArray(world.historicalScenario?.settlements);
   const polityId = settlements.find((settlement) => settlement?.id === settlementId)?.polityId;
   const lost = normalizeArray(world.lostSeatIds);
   if (seatMarkerSeat(world, polityId)?.id !== settlementId || lost.includes(settlementId)) {
-    console.warn(`[seat change] ignoring "${settlementId}": not the unlost seat of a seat-marker realm.`);
+    console.warn(`[seat change] ignoring "${reference}": not the unlost seat of a seat-marker realm.`);
     return;
   }
   world.lostSeatIds = [...lost, settlementId].sort();

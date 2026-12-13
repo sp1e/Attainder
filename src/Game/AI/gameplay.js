@@ -311,7 +311,7 @@ import {
   scriptedBeatsInSpan,
   worldShareShortfall,
 } from "./worldDirection.js";
-import { holdsSeat, seatMarkerSeat } from "../../../server/historicalTerritory.js";
+import { seatMarkerSeat, seatMarkerTerritoryLine } from "../../../server/historicalTerritory.js";
 import { addGameDays, compareGameDates, diffGameDays, gameDateDayNumber, normalizeGameDate, parseGameDate } from "../../runtime/gameDates.js";
 import { readCharacterWatches } from "../../runtime/characterWatchSettings.js";
 import {
@@ -8738,13 +8738,7 @@ const buildTargetDossier = async (bundle, code, normalizedWorld = null) => {
       }`,
     );
   } else if (code && seatMarkerSeat(world, code)) {
-    const seat = seatMarkerSeat(world, code);
-    const seatName = seat.nameSv || seat.id;
-    lines.push(
-      holdsSeat(world, code)
-        ? `Territory: SEAT-MARKER realm. It holds no mapped region and rules from its seat at ${seatName}. Count only that city and the people it directly rules; do not invent provinces.`
-        : `Territory: SEAT-MARKER realm that has lost its seat at ${seatName}. It holds no land; do not invent provinces or population for it.`,
-    );
+    lines.push(seatMarkerTerritoryLine(world, code));
   } else if (code) {
     lines.push(
       overrides.length > 0

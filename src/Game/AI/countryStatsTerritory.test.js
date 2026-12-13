@@ -148,7 +148,7 @@ test("a seat-marker realm's territory line names its seat", async () => {
     code: "copan",
     scenarioCatalog: regionsOf("Borduria", 3, "b"),
   });
-  assert.match(context, /Territory: SEAT-MARKER realm\. It holds no mapped region and rules from its seat at Copán\./);
+  assert.match(context, /Territory: SEAT-MARKER realm\. It holds no mapped region and rules from its seat at Copán \(seat id "copan-site"\)\./);
   assert.doesNotMatch(context, /no regions on the current map are recorded/);
 });
 
@@ -164,13 +164,13 @@ const seatBundle = (world) => ({ world, events: [], game: {} });
 
 test("a seat-marker realm that lost its seat says it holds no land", () => {
   const context = buildTargetDossierKernel({ bundle: seatBundle(seatWorld({ lostSeatIds: ["copan-site"] })), code: "copan", scenarioCatalog: regionsOf("Borduria", 3, "b") });
-  assert.match(context, /Territory: SEAT-MARKER realm that has lost its seat at Copán\. It holds no land; do not invent provinces or population for it\./);
+  assert.match(context, /Territory: SEAT-MARKER realm that has lost its seat at Copán \(seat id "copan-site"\)\. It holds no land; do not invent provinces or population for it\./);
   assert.doesNotMatch(context, /modern-day territory|no regions on the current map/);
 });
 
 test("a seat without nameSv falls back to its id, never undefined", () => {
   const context = buildTargetDossierKernel({ bundle: seatBundle(seatWorld({}, { id: "copan-site" })), code: "copan" });
-  assert.match(context, /seat at copan-site\./);
+  assert.match(context, /seat at copan-site \(seat id "copan-site"\)\./);
   assert.doesNotMatch(context, /undefined/);
 });
 
