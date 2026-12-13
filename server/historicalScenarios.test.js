@@ -406,6 +406,11 @@ test('a seat-marker playable with a Getty seat in unowned land passes the valida
   const result = validateAs(asSeatMarker(loadPackage()),ASTURIAS);
   assert.equal(result.ok,true,result.code);
 });
+test('a seat-marker polity record must have an uncertain boundary',() => {
+  const input = asSeatMarker(loadPackage());
+  input.h.polities.find(p => p.id === ASTURIAS).boundary = 'approximate';
+  assert.equal(validateAs(input,ASTURIAS).code,'invalidPolities');
+});
 test('a playable that owns no region still needs the seat-marker mode',() => {
   const input = asSeatMarker(loadPackage());
   delete input.h.polities.find(p => p.id === ASTURIAS).territory;
@@ -445,7 +450,7 @@ test('a polity record with an unknown territory mode is refused',() => {
 });
 test('a seat-marker polity may not own a region feature',() => {
   const input = loadPackage();
-  input.h.polities.find(p => p.id === ASTURIAS).territory = { mode: 'seat-marker' };
+  Object.assign(input.h.polities.find(p => p.id === ASTURIAS),{ territory: { mode: 'seat-marker' },boundary: 'uncertain' });
   assert.equal(validateAs(input,ASTURIAS).code,'invalidOwnership');
 });
 

@@ -79,7 +79,8 @@ export function validateHistoricalScenario(input, options = {}) {
       || (game?.gameDate !== undefined && game.gameDate !== date)) return failure('dateMismatch');
     if (!validSources(h.sources)) return failure('invalidSources');
     if (!validIds(h.polities) || !h.polities.every(p => text(p.nameSv) && sourceRefs(p.sourceIds,h.sources)
-      && ['approximate','uncertain'].includes(p.boundary) && validPolityKind(p) && validTerritory(p))) return failure('invalidPolities');
+      && ['approximate','uncertain'].includes(p.boundary) && validPolityKind(p) && validTerritory(p)
+      && (!isSeatMarkerPolity(p) || p.boundary === 'uncertain'))) return failure('invalidPolities');
     const polityIds = new Set(ids(h.polities)), seatMarkerIds = new Set(ids(h.polities.filter(isSeatMarkerPolity)));
     if (!Object.keys(world.polityOverrides ?? {}).every(id => polityIds.has(id))) return failure('invalidPolities');
     const playable = id => polityIds.has(id) && safeId(id) && playablePolityKind(h.polities.find(p => p.id === id));
