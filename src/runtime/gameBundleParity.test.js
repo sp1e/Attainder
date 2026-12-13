@@ -6,9 +6,11 @@
 // that bundle: server/libraryStore.js for desktop and Android, and
 // src/runtime/web/libraryStore.js for the web build's IndexedDB.
 //
-// They cannot share code (one is Node with a filesystem, the other is a browser
-// with an object store), so they share a contract instead, and this is what
-// holds them to it. A key added to one list and not the other is silent: the
+// They cannot share their storage code (one is Node with a filesystem, the other
+// is a browser with an object store). The rules that need no storage (names, meta
+// records, the bundle's own shape) live once in server/library/libraryPolicy.js;
+// the constants below are the contract for the rest, and this is what holds
+// them to it. A key added to one list and not the other is silent: the
 // export still succeeds, the import still succeeds, and one file quietly stops
 // carrying a piece of the campaign.
 //
@@ -32,6 +34,7 @@ import {
   TEMPLATE_WORLD_OVERRIDE_KEYS,
   isScenarioBundleSchema,
 } from "./web/storeConstants.js";
+import { SCENARIO_EDIT_KEYS } from "../../server/library/libraryPolicy.js";
 
 const HERE = path.dirname(url.fileURLToPath(import.meta.url));
 const SERVER_STORE = readFileSync(path.join(HERE, "..", "..", "server", "libraryStore.js"), "utf-8");
@@ -83,6 +86,17 @@ test("both stores carry the same set of game data keys", () => {
     GAME_BUNDLE_DATA_KEYS,
     "a key on one side only means an exported game silently loses it in one direction",
   );
+});
+
+test("every meta key the web store writes counts as a scenario edit", () => {
+  // The web store cannot load under node (idb.js), so read its list as text. The
+  // policy's SCENARIO_EDIT_KEYS used to be built from it; now they can drift.
+  const web = readFileSync(path.join(HERE, "web", "libraryStore.js"), "utf-8");
+  const match = web.match(/const META_KEYS = \[([^\]]+)\];/);
+  assert.ok(match, "web/libraryStore.js still declares META_KEYS");
+  const metaKeys = [...match[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(metaKeys.length > 0);
+  for (const key of metaKeys) assert.ok(SCENARIO_EDIT_KEYS.includes(key), `${key} is a web meta key but not a SCENARIO_EDIT_KEYS entry`);
 });
 
 test("both stores agree on which entries may simply be absent", () => {

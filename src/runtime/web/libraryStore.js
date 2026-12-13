@@ -1,6 +1,10 @@
 import { prepareHistoricalCampaignStart, validatePlayableScenario, validateRawStartFields, validateSavedGameBundle, validateCompanion, companionMap, companionCoverType, requirePrepared, sameJson } from "../../../server/historicalPreparation.js";
 import { HISTORICAL_BOOKMARKS, HISTORICAL_START_ORDER, contentFingerprint, keptEditedCopyMeta, orderWithAfter,
-  shippedStartEdited, shippedStartNeedsUpgrade, shippedStartUntracked, withLibraryFields } from "../../../server/historicalStarts.js";
+  shippedStartEdited, withLibraryFields } from "../../../server/historicalStarts.js";
+import {
+  SCENARIO_EDIT_KEYS, exportedGameBundle, gameOrderWithFirst, hasScenarioEdits, importedGameMeta, newGameMeta, pickHubProvenance,
+  planShippedStartUpgrade, readGameBundleParts, shippedStartPackageCurrent, uniqueGameName as policyUniqueGameName,
+} from "../../../server/library/libraryPolicy.js";
 import { HISTORICAL_SUMMARY_SCHEMA, historicalStartFromSummary, historicalStartSummary } from "../../../server/historicalStartSummary.js";
 import { checkedHistoricalStartSummary } from "../../../server/historicalSummaryCheck.js";
 import { withScenarioLicense, preserveComponentProvenance } from "../scenarioLicense.js";
@@ -34,7 +38,7 @@ import {
   readScenarioMeta, readGameMeta, readStoredImageContentType, resolveOrderedIds, normalizeId, normalizePlayCount,
   scenarioLooksLikeRuntimeSnapshot, buildFreshGameSeedFromScenario, buildFreshWorldSeedFromScenario,
   normalizeRuntimeWorld, COUNTRY_NAME_REGISTRY, normalizeHubOrigin,
-  fetchableHubOrigin, hubOriginAfterWrite, normalizeHubPublished, normalizeHubReviews,
+  hubOriginAfterWrite, normalizeHubPublished, normalizeHubReviews,
   GAME_BUNDLE_SCHEMA, ACCEPTED_GAME_BUNDLE_SCHEMAS, GAME_BUNDLE_DATA_KEYS,
   OPTIONAL_GAME_BUNDLE_KEYS, BUILT_IN_SCENARIO_IDS,
 } from "./models.js";
@@ -924,13 +928,8 @@ const createScenario = async (body = {}) => {
   return getScenarioDetails(id);
 };
 
-// The hub bookkeeping a scenario write may carry (server/hubProvenance.js), and
-// what counts as an edit next to it; the server twin draws the same line.
-const HUB_PROVENANCE_KEYS = ["hubOrigin", "hubPublished", "hubReviews"];
-const SCENARIO_EDIT_KEYS = [...META_KEYS, "game", "gamePatch", "prompts", "promptsPatch", "storage", "world", "worldPatch"];
-const pickHubProvenance = (body) => Object.fromEntries(
-  HUB_PROVENANCE_KEYS.filter((key) => Object.prototype.hasOwnProperty.call(body ?? {}, key)).map((key) => [key, body[key]]),
-);
+// Which keys are hub bookkeeping and which count as an edit is decided in
+// server/library/libraryPolicy.js (pickHubProvenance, hasScenarioEdits).
 
 const updateScenario = async (id, body = {}) => {
   const record = await getScenario(id);
@@ -945,7 +944,7 @@ const updateScenario = async (id, body = {}) => {
   // A write that only records hub bookkeeping is not an edit: no updatedAt, and
   // a downloaded copy is not marked as changed.
   const provenance = pickHubProvenance(body);
-  const edits = SCENARIO_EDIT_KEYS.some((key) => body[key] !== undefined);
+  const edits = hasScenarioEdits(body);
   if (edits || !Object.keys(provenance).length) {
     writeScenarioMeta(record, pickMetaUpdates(body));
     applyJsonMutations(record, body, /*canonicalizeCountry*/ true, "scenario");
@@ -1041,30 +1040,10 @@ const createGame = async (body = {}) => {
   // Meta cascade + seed inheritance, byte-faithful to server createGame (:1343).
   const createdAt = nowIso();
   const scenarioSummary = sourceScenarioSummary ?? await getScenarioSummary(sourceGameSummary?.scenarioId ?? DEFAULT_SCENARIO_ID);
-  const seedName = sourceGameSummary?.name ?? scenarioSummary.name;
-  record.meta = {
-    accentColor: trimmed(body.accentColor) || sourceGameSummary?.accentColor || scenarioSummary.accentColor || DEFAULT_GAME_META.accentColor,
-    createdAt,
-    description: trimmed(body.description) || sourceGameSummary?.description || scenarioSummary.description || DEFAULT_GAME_META.description,
-    eyebrow: trimmed(body.eyebrow) || sourceGameSummary?.eyebrow || DEFAULT_GAME_META.eyebrow,
-    heroSubtitle: trimmed(body.heroSubtitle) || sourceGameSummary?.heroSubtitle || scenarioSummary.heroSubtitle || DEFAULT_GAME_META.heroSubtitle,
-    heroTitle: trimmed(body.heroTitle) || sourceGameSummary?.heroTitle || scenarioSummary.heroTitle || DEFAULT_GAME_META.heroTitle,
-    id,
-    name: trimmed(body.name) || `${seedName} Session`,
-    scenarioId: scenarioSummary.id,
-    coverImageContentType: sourceGameSummary?.coverImageContentType ?? null,
-    features: normalizeFeatureOverrides(body.features ?? sourceGameSummary?.features),
-    importedOriginalScenarioId: sourceGameSummary?.importedOriginalScenarioId ?? null,
-    importedScenarioUnbound: sourceGameSummary?.importedScenarioUnbound === true,
-    importedScenarioName: sourceGameSummary?.importedScenarioName ?? null,
-    importedScenarioOrigin: sourceGameSummary?.importedScenarioOrigin ?? null,
-    subtitle: trimmed(body.subtitle) || sourceGameSummary?.subtitle || scenarioSummary.subtitle || DEFAULT_GAME_META.subtitle,
-    updatedAt: createdAt,
-  };
+  record.meta = { ...newGameMeta({ request: body, sourceGame: sourceGameSummary, scenarioSummary, createdAt, defaults: DEFAULT_GAME_META }), id };
   await putGame(record);
   const manifest = await getGameManifest();
-  const order = resolveOrderedIds(manifest.order, await listGameIds(), DEFAULT_GAME_ID).filter((e) => e !== id);
-  order.unshift(id);
+  const order = gameOrderWithFirst(resolveOrderedIds(manifest.order, await listGameIds(), DEFAULT_GAME_ID), id);
   await saveGameManifest({ activeGameId: body.setActive ? id : manifest.activeGameId, order });
   if (body.setActive) await recordGamePlayed(id);
   return getGameDetails(id);
@@ -1558,20 +1537,21 @@ const keepEditedShippedStart = async (stored) => {
 // A current copy without a fingerprint gets the shipped package's (shippedStartUntracked).
 const trackShippedStart = async (entry, stored) => {
   const bundle=await loadShippedStart(entry.id);
-  if (bundle?.data?.world?.historicalScenario?.contentVersion !== entry.contentVersion) return;
+  if (!shippedStartPackageCurrent(bundle, entry)) return;
   const { shippedContentFingerprint } = withShippedFingerprint(bundleScenarioRecord(bundle,entry.id)).meta;
   await putScenario({ ...stored, meta: { ...stored.meta, shippedContentFingerprint } });
 };
 
 const upgradeShippedStart = async (entry) => {
-  if (!(await getScenarioManifest()).order.includes(entry.id)) return;
-  const stored=await getScenario(entry.id);
-  if (stored && shippedStartUntracked({ meta: stored.meta, data: stored.json },entry)) { await trackShippedStart(entry,stored); return; }
-  if (!stored || !shippedStartNeedsUpgrade({ meta: stored.meta, data: stored.json },entry)) return;
+  const inManifest=(await getScenarioManifest()).order.includes(entry.id);
+  const stored=inManifest ? await getScenario(entry.id) : null;
+  const plan=planShippedStartUpgrade({ inManifest, stored: stored && { meta: stored.meta, data: stored.json }, entry });
+  if (plan === "track") { await trackShippedStart(entry,stored); return; }
+  if (plan !== "replace") return;
   const bundle=await loadShippedStart(entry.id);
   if (!bundle) return;
   // A bundle at another version than the list names would be replaced again on every start.
-  if (bundle.data?.world?.historicalScenario?.contentVersion !== entry.contentVersion) {
+  if (!shippedStartPackageCurrent(bundle, entry)) {
     console.warn(`[historical start] ${entry.id}: the generated bookmark is not ${entry.contentVersion}, so the installed copy stays`);
     return;
   }
@@ -1687,75 +1667,34 @@ const exportGameBundle = async (id) => {
     else delete data.stats;
   }
 
-  return {
+  return exportedGameBundle({
+    schema: GAME_BUNDLE_SCHEMA,
+    builtInIds: BUILT_IN_SCENARIO_IDS,
+    game: {
+      ...meta,
+      accentColor: game.accentColor, features: game.features, description: game.description, eyebrow: game.eyebrow,
+      heroSubtitle: game.heroSubtitle, heroTitle: game.heroTitle, name: game.name, subtitle: game.subtitle,
+    },
+    scenario,
+    // This store holds the scenario as an object rather than files, so measure
+    // what a bundle of it would serialise to.
+    scenarioBytes: scenario?.missing ? 0 : await scenarioBundleBytes(meta.scenarioId),
     data,
     exportedAt: nowIso(),
-    game: {
-      accentColor: game.accentColor,
-      features: game.features,
-      // Server twin: the sender's dates travel with the record.
-      createdAt: meta.createdAt,
-      description: game.description,
-      eyebrow: game.eyebrow,
-      heroSubtitle: game.heroSubtitle,
-      heroTitle: game.heroTitle,
-      name: game.name,
-      subtitle: game.subtitle,
-      updatedAt: meta.updatedAt,
-    },
-    schema: GAME_BUNDLE_SCHEMA,
-    scenarioRef: {
-      builtIn: BUILT_IN_SCENARIO_IDS.has(meta.scenarioId),
-      // Server twin: only an unedited copy can be fetched from the hub again.
-      hubOrigin: fetchableHubOrigin(scenario?.missing ? meta.importedScenarioOrigin : scenario?.hubOrigin),
-      // Server twin: nothing to embed when this store lacks the map either.
-      missing: Boolean(scenario?.missing),
-      scenarioId: meta.importedScenarioUnbound ? null : scenario?.missing ? meta.importedOriginalScenarioId || meta.scenarioId : meta.scenarioId,
-      // Server twin. This store holds the scenario as an object rather than files,
-      // so measure what a bundle of it would serialise to.
-      scenarioBytes:
-        scenario?.missing
-          ? 0
-          : await scenarioBundleBytes(meta.scenarioId),
-      // Server twin: a map's name must not decay to an id when a game carrying no
-      // map is handed on again.
-      scenarioName: scenario?.missing
-        ? meta.importedScenarioName || meta.scenarioId
-        : scenario?.name || meta.scenarioId,
-    },
-  };
+  });
 };
 
-// Keep the sender's name; disambiguate only on an exact match. Server twin:
-// uniqueGameName in server/libraryStore.js.
-const uniqueGameName = async (requested) => {
-  const name = trimmed(requested) || "Imported Game";
-  const catalog = await getGameCatalog();
-  const taken = new Set(catalog.games.map((entry) => entry.name));
-
-  if (!taken.has(name)) return name;
-
-  let candidate = `${name} (Imported)`;
-  let attempt = 2;
-  while (taken.has(candidate)) {
-    candidate = `${name} (Imported ${attempt})`;
-    attempt += 1;
-  }
-  return candidate;
-};
+// The rule is in server/library/libraryPolicy.js; this reads the names it has to avoid.
+const uniqueGameName = async (requested) =>
+  policyUniqueGameName(requested, (await getGameCatalog()).games.map((entry) => entry.name));
 
 // Not createGame: that seeds from a scenario and throws on an unknown id, and an
 // imported game brings its own data and may name a scenario this browser has
 // never held. Never activates, for the same reason the server twin does not.
 const persistImportedGameBundle = async (bundle, trustedScenarioId = null) => {
-  if (!bundle || typeof bundle !== "object") throw new Error("Game bundle must be a JSON object.");
-  if (!ACCEPTED_GAME_BUNDLE_SCHEMAS.has(bundle.schema)) throw new Error("Unsupported game bundle schema.");
+  const { meta: metaIn, data, ref, originalScenarioId } = readGameBundleParts(bundle, ACCEPTED_GAME_BUNDLE_SCHEMAS);
   requirePrepared(validateSavedGameBundle(bundle));
 
-  const metaIn = bundle.game && typeof bundle.game === "object" ? bundle.game : {};
-  const data = bundle.data && typeof bundle.data === "object" ? bundle.data : {};
-  const ref = bundle.scenarioRef && typeof bundle.scenarioRef === "object" ? bundle.scenarioRef : {};
-  const originalScenarioId = trimmed(ref.scenarioId);
   const unresolved = !trustedScenarioId;
   const scenarioId = unresolved ? await ensureUniqueId('unresolved-map','scenario') : originalScenarioId;
 
@@ -1771,33 +1710,14 @@ const persistImportedGameBundle = async (bundle, trustedScenarioId = null) => {
   }
 
   const arrivedAt = nowIso();
-  // Server twin: the sender's dates travel, so an imported campaign does not
-  // report itself as having begun the moment it arrived. importedAt is arrival.
-  const createdAt = trimmed(metaIn.createdAt) || arrivedAt;
-  record.meta = {
-    accentColor: trimmed(metaIn.accentColor) || DEFAULT_GAME_META.accentColor,
-    features: normalizeFeatureOverrides(metaIn.features),
-    createdAt,
-    description: trimmed(metaIn.description) || DEFAULT_GAME_META.description,
-    eyebrow: trimmed(metaIn.eyebrow) || DEFAULT_GAME_META.eyebrow,
-    heroSubtitle: trimmed(metaIn.heroSubtitle) || DEFAULT_GAME_META.heroSubtitle,
-    heroTitle: trimmed(metaIn.heroTitle) || DEFAULT_GAME_META.heroTitle,
-    id,
-    importedScenarioName: trimmed(ref.scenarioName) || null,
-    importedOriginalScenarioId: unresolved ? originalScenarioId || null : null,
-    importedScenarioUnbound: !originalScenarioId,
-    importedScenarioOrigin: normalizeHubOrigin(ref.hubOrigin),
-    importedAt: arrivedAt,
-    name: await uniqueGameName(metaIn.name),
-    scenarioId,
-    subtitle: trimmed(metaIn.subtitle) || DEFAULT_GAME_META.subtitle,
-    updatedAt: trimmed(metaIn.updatedAt) || arrivedAt,
-  };
+  record.meta = { ...importedGameMeta({
+    meta: metaIn, ref, originalScenarioId, scenarioId, unresolved, name: await uniqueGameName(metaIn.name),
+    arrivedAt, defaults: DEFAULT_GAME_META,
+  }), id };
 
   await putGame(record);
   const manifest = await getGameManifest();
-  const order = resolveOrderedIds(manifest.order, await listGameIds(), DEFAULT_GAME_ID).filter((e) => e !== id);
-  order.unshift(id);
+  const order = gameOrderWithFirst(resolveOrderedIds(manifest.order, await listGameIds(), DEFAULT_GAME_ID), id);
   await saveGameManifest({ activeGameId: manifest.activeGameId, order });
   return getGameDetails(id);
 };
