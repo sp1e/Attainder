@@ -26,7 +26,10 @@ export const SWEDISH_WORDS = Object.freeze([
   "från", "år", "är", "ett", "på", "av", "om", "vid", "blir", "får", "sitt", "sina",
   "mot", "utan", "efter", "ingen", "inget", "inga", "enligt", "redan", "detta", "denna",
   "dessa", "deras", "saknar", "saknas", "hos", "igen", "kunde",
-  "hov", "hovet", "rike", "riket", "kung", "kungen", "drottning", "drottningen", "genererad", "genererat", "genererade", "orolig", "oroligt",
+  "hov", "hovet", "rike", "riket", "riken", "kung", "kungen", "drottning", "drottningen", "genererad", "genererat", "genererade", "orolig", "oroligt",
+  "historiska", "kampanj", "kampanjen", "scenarier", "spela", "spelet", "spelade", "spelat", "senast", "senaste", "mest", "runda", "sparade", "sortering",
+  "aktuellt", "arbetar", "arkivera", "arkiverade", "arkiverat", "avarkivera", "exportera", "exporterar", "importera", "flytta", "klona", "redigera",
+  "uppdatera", "kontrollerar",
 ]);
 
 // Swedish function words that are English words too, or sit inside names an

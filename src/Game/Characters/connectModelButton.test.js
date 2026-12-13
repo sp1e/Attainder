@@ -51,3 +51,31 @@ test("the button and the connection list read the same choice, and follow a chan
   assert.match(panel, /<ConnectModelButton open=\{modelConnectOpen\} onToggle=\{\(\) => setModelConnectOpen\(\(current\) => !current\)\} \/>/);
   assert.doesNotMatch(panel, />Anslut modell</);
 });
+
+test("in the Atlas layout the arrows move between the narrators without choosing; a press chooses, and one region speaks", async () => {
+  const { createHookDriver, findAll, settle } = await import("../testing/hookDriver.js");
+  const driver = createHookDriver(), chosen = [];
+  const module = { exports: {} };
+  const modules = {
+    react: driver.react,
+    "../AI/providerConfig.js": { applyQuickAiSetup: (setup) => { chosen.push(setup.provider); return {}; }, getResolvedFallbackList: () => [] },
+    "./characters.css": {},
+  };
+  const window = { addEventListener: () => {}, removeEventListener: () => {} };
+  const ready = { available: true, authenticated: true, outdated: false };
+  const fetch = async () => ({ ok: true, json: async () => ({ providers: [{ provider: "codex-cli", ...ready }, { provider: "claude-cli", ...ready }] }) });
+  vm.runInNewContext(compiled, { module, exports: module.exports, console, window, fetch, AbortController, setTimeout, clearTimeout,
+    require: (id) => { assert.ok(id in modules, `Unexpected import: ${id}`); return modules[id]; } });
+  const render = () => driver.render(React.createElement(module.exports.default, { layout: "atlas" }));
+  render(); await settle(); let tree = render();
+  const group = findAll(tree, (node) => node.props?.role === "radiogroup")[0];
+  const rows = () => findAll(tree, (node) => node.props?.role === "radio");
+  assert.deepEqual(rows().map((row) => row.props.tabIndex), [0, -1]);
+  const focused = [];
+  group.props.onKeyDown({ key: "ArrowDown", target: { dataset: { provider: "codex-cli" } }, preventDefault() {}, currentTarget: { querySelector: (selector) => ({ focus: () => focused.push(selector) }) } });
+  assert.deepEqual(chosen, [], "an arrow key chooses nothing");
+  assert.ok(focused[0].includes("claude-cli"), "it moves the focus");
+  await rows()[1].props.onClick(); tree = render();
+  assert.deepEqual(chosen, ["claude-cli"]);
+  assert.equal(findAll(tree, (node) => node.props?.role === "status").length, 1);
+});

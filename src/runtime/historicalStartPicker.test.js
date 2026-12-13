@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { groupHistoricalStartRows, historicalStartRows } from './historicalStartPicker.js';
+import { groupHistoricalStartRows, groupStartRowsByStart, historicalStartRows } from './historicalStartPicker.js';
 import { historicalStartOptionFromSummary, orderHistoricalStarts } from './historicalStartOptions.js';
 import { historicalStartSummary } from '../../server/historicalStartSummary.js';
 
@@ -113,4 +113,29 @@ test('without a translate function, or with one that answers nothing, the search
   for (const translate of [() => null, () => undefined, () => '', () => 7]) {
     assert.deepEqual(historicalStartRows(options, translate).map(r => r.searchText), plain.map(r => r.searchText));
   }
+});
+
+// The Atlas list: a start, then its regions, then its realms by name; the starts in date order.
+test('the Atlas grouping puts each start in date order over its regions, and the search filters it the same way', () => {
+  const options = shippedOptions();
+  const rows = historicalStartRows(options);
+  const atlas = groupStartRowsByStart(rows, '');
+  assert.deepEqual(atlas.map(s => [s.scenarioId, s.labelSv, s.eraLabelSv]), [
+    ['egypt-3000bc', options.find(o => o.scenarioId === 'egypt-3000bc').label, 'Bronsålder'],
+    ['charlemagne-800', '800 e.Kr.', 'Tidig medeltid'],
+    ['default', '1200 e.Kr.', 'Högmedeltid'],
+  ]);
+  assert.deepEqual(atlas[1].regions.map(r => [r.labelSv, r.rows.map(row => row.polityName)]), [
+    ['Europa', ['Bysantinska riket', 'Emiratet Córdoba', 'Furstendömet Benevento', 'Karls rike (karolingiska riket)', 'Kungariket Asturien', 'Kyrkostaten']],
+    ['Mellanöstern och Nordafrika', ['Abbasidiska kalifatet', 'Aghlabidiska emiratet']],
+    ['Centralasien', ['Uiguriska khaganatet']],
+    ['Östasien', ['Silla', 'Tangriket']],
+    ['Amerika', ['Aguateca', 'Copán']],
+  ]);
+  const atlasKeys = groups => groups.flatMap(s => s.regions.flatMap(r => r.rows.map(row => row.key)));
+  assert.equal(atlasKeys(atlas).length, rows.length);
+  for (const query of ['leo', 'Högmedeltid', 'bronsalder', 'zzz']) {
+    assert.deepEqual(atlasKeys(groupStartRowsByStart(rows, query)).sort(), keys(groupHistoricalStartRows(rows, query)).sort(), query);
+  }
+  assert.deepEqual(groupStartRowsByStart(rows, 'zzz'), []);
 });
