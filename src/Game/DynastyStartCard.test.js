@@ -233,7 +233,7 @@ test('the sources block says what the chosen start covers', async () => {
   startRows(tree).find(r=>r.props['data-start-key']==='default/johns-realms').props.onClick(); tree=render();
   assert.ok(paragraphs(tree).includes('Spelbara riken i starten: 4. På kartan utan spelbart hov: Västra Xia, Chimú. Kartområden utan granskad ägare: 280.'));
   startRows(tree).find(r=>r.props['data-start-key']==='charlemagne-800/carolingian-realm').props.onClick(); tree=render();
-  assert.ok(paragraphs(tree).includes('Spelbara riken i starten: 13. På kartan utan spelbart hov: Tikal, Calakmul, Palenque. Kartområden utan granskad ägare: 214.'));
+  assert.ok(paragraphs(tree).includes('Spelbara riken i starten: 13. Av dem har 3 bara ett säte på kartan. På kartan utan spelbart hov: Tikal, Calakmul, Palenque. Kartområden utan granskad ägare: 214.'));
   // The chosen court's note on what the game simplifies follows the coverage line and changes with the court.
   const noteOf=(scenarioId,polityId)=>options.find(o=>o.scenarioId===scenarioId).polities.find(p=>p.id===polityId).mechanicsNote;
   for (const key of ['world-1500/aztec-empire','world-1500/inca-empire','charlemagne-800/byzantine-empire']) {

@@ -823,7 +823,7 @@ test('the web catalog carries each historical start summary and derives historic
   await reset();
   const entry = catalogEntry(await library(),'charlemagne-800');
   assert.deepEqual(entry.historicalSummary.polities.map(p => p.id),['carolingian-realm','papal-states','tang-empire','abbasid-caliphate','byzantine-empire','silla','emirate-of-cordoba','aghlabid-emirate','kingdom-of-asturias','duchy-of-benevento','copan','aguateca','uyghur-khaganate']);
-  assert.equal(entry.historicalSummary.schema,5);
+  assert.equal(entry.historicalSummary.schema,6);
   assert.equal(entry.historicalSummary.sourceStamp,null);
   assert.equal(entry.historicalSummary.name,entry.name);
   assert.deepEqual(entry.historicalStart,{ date: '0800-12-25', contentId: entry.historicalSummary.contentId });
@@ -847,7 +847,7 @@ test('a scenario meta stored without a summary gains one on the next catalog rea
   metas.get(id).historicalSummary = { ...historicalSummary, schema: 1, polities: historicalSummary.polities.map(polity => { const old = { ...polity }; delete old.contextSv; return old; }) };
   globalThis.__ohWebStoreReads = [];
   await library();
-  assert.equal(metas.get(id).historicalSummary.schema,5);
+  assert.equal(metas.get(id).historicalSummary.schema,6);
   // Every AD 800 court ships its own start text, and the projection carries each one.
   const { courtSeeds,playablePolityIds } = db.get('scenarios').get(id).json.world.historicalScenario;
   assert.deepEqual(metas.get(id).historicalSummary.polities.map(p => p.contextSv),playablePolityIds.map(polityId => courtSeeds[polityId].contextSv));
@@ -860,7 +860,7 @@ test('a scenario meta stored without a summary gains one on the next catalog rea
   metas.get(id).historicalSummary = { ...historicalSummary, schema: 2, polities: historicalSummary.polities.map(polity => { const old = { ...polity }; delete old.kind; return old; }) };
   globalThis.__ohWebStoreReads = [];
   await library();
-  assert.equal(metas.get(id).historicalSummary.schema,5);
+  assert.equal(metas.get(id).historicalSummary.schema,6);
   assert.deepEqual(metas.get(id).historicalSummary.polities.map(p => p.kind),historicalSummary.polities.map(p => p.kind));
   assert.deepEqual(globalThis.__ohWebStoreReads.filter(read => read.startsWith('scenarios:')),[`scenarios:${id}`]);
   // A summary stored under schema 3, without map coverage, is projected again with it.
@@ -868,7 +868,7 @@ test('a scenario meta stored without a summary gains one on the next catalog rea
   metas.get(id).historicalSummary = schema3;
   globalThis.__ohWebStoreReads = [];
   await library();
-  assert.equal(metas.get(id).historicalSummary.schema,5);
+  assert.equal(metas.get(id).historicalSummary.schema,6);
   assert.equal(metas.get(id).historicalSummary.mapCoverage.unownedFeatureCount,214);
   assert.deepEqual(globalThis.__ohWebStoreReads.filter(read => read.startsWith('scenarios:')),[`scenarios:${id}`]);
   // A summary stored under schema 4, without mechanics notes, is projected again with each court's note.
@@ -876,8 +876,17 @@ test('a scenario meta stored without a summary gains one on the next catalog rea
   metas.get(id).historicalSummary = schema4;
   globalThis.__ohWebStoreReads = [];
   await library();
-  assert.equal(metas.get(id).historicalSummary.schema,5);
+  assert.equal(metas.get(id).historicalSummary.schema,6);
   assert.deepEqual(metas.get(id).historicalSummary.polities.map(p => p.mechanicsNoteSv),playablePolityIds.map(polityId => courtSeeds[polityId].mechanics.noteSv));
+  assert.deepEqual(globalThis.__ohWebStoreReads.filter(read => read.startsWith('scenarios:')),[`scenarios:${id}`]);
+  // A summary stored under schema 5, without territory modes, is projected again with each polity's mode.
+  const schema5 = { ...historicalSummary, schema: 5, polities: historicalSummary.polities.map(polity => { const old = { ...polity }; delete old.territoryMode; return old; }) };
+  metas.get(id).historicalSummary = schema5;
+  globalThis.__ohWebStoreReads = [];
+  await library();
+  assert.equal(metas.get(id).historicalSummary.schema,6);
+  assert.deepEqual(metas.get(id).historicalSummary.polities.map(p => p.territoryMode),historicalSummary.polities.map(p => p.territoryMode));
+  assert.equal(metas.get(id).historicalSummary.polities.find(p => p.id === 'copan').territoryMode,'seat-marker');
   assert.deepEqual(globalThis.__ohWebStoreReads.filter(read => read.startsWith('scenarios:')),[`scenarios:${id}`]);
 });
 

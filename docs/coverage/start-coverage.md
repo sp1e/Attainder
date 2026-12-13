@@ -5,12 +5,12 @@ Counts only. Each start's numbers come from its built package and court dossier.
 
 ## Summary
 
-| Start | Date | Content version | Playable | Map-only | Review features | Withheld control | Sources |
-| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| egypt-3000bc | -3000-01-01 | 1.1.0 | 1 | 0 | 138 | 137 | 57 |
-| charlemagne-800 | 0800-12-25 | 1.5.0 | 13 | 3 | 225 | 214 | 144 |
-| world-1500 | 1500-12-31 | 1.2.0 | 2 | 0 | 291 | 289 | 36 |
-| john-1200 | 1200-12-31 | 1.3.0 | 4 | 2 | 286 | 280 | 74 |
+| Start | Date | Content version | Playable | Seat-only | Map-only | Review features | Withheld control | Sources |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| egypt-3000bc | -3000-01-01 | 1.1.0 | 1 | 0 | 0 | 138 | 137 | 57 |
+| charlemagne-800 | 0800-12-25 | 1.5.0 | 13 | 3 | 3 | 225 | 214 | 144 |
+| world-1500 | 1500-12-31 | 1.2.0 | 2 | 0 | 0 | 291 | 289 | 36 |
+| john-1200 | 1200-12-31 | 1.3.0 | 4 | 0 | 2 | 286 | 280 | 74 |
 
 ## egypt-3000bc
 
@@ -20,9 +20,9 @@ Counts only. Each start's numbers come from its built package and court dossier.
 
 ### Playable polities
 
-| Id | Swedish name | Kind | Region | Seat | Sources |
-| --- | --- | --- | --- | --- | ---: |
-| egypt-early-dynastic | Egypten | state | mena | Ineb-Hedj (Memfis) | 6 |
+| Id | Swedish name | Kind | Territory | Region | Seat | Sources |
+| --- | --- | --- | --- | --- | --- | ---: |
+| egypt-early-dynastic | Egypten | state | mapped | mena | Ineb-Hedj (Memfis) | 6 |
 
 ### Map-only polities
 
@@ -63,21 +63,21 @@ None.
 
 ### Playable polities
 
-| Id | Swedish name | Kind | Region | Seat | Sources |
-| --- | --- | --- | --- | --- | ---: |
-| abbasid-caliphate | Abbasidiska kalifatet | state | mena | Raqqa och Rafiqa | 5 |
-| aghlabid-emirate | Aghlabidiska emiratet | state | mena | Kairouan | 3 |
-| aguateca | Aguateca | city-state | americas | Aguateca | 1 |
-| byzantine-empire | Bysantinska riket | state | europe | Konstantinopel | 4 |
-| carolingian-realm | Karls rike (karolingiska riket) | state | europe | Aachen | 13 |
-| copan | Copán | city-state | americas | Copán | 1 |
-| duchy-of-benevento | Furstendömet Benevento | state | europe | Benevento | 6 |
-| emirate-of-cordoba | Emiratet Córdoba | state | europe | Córdoba | 5 |
-| kingdom-of-asturias | Kungariket Asturien | state | europe | Oviedo | 3 |
-| papal-states | Kyrkostaten | state | europe | Rom | 5 |
-| silla | Silla | state | east-asia | Gyeongju | 2 |
-| tang-empire | Tangriket | state | east-asia | Chang'an | 4 |
-| uyghur-khaganate | Uiguriska khaganatet | confederation | central-asia | Ordu-Baliq | 7 |
+| Id | Swedish name | Kind | Territory | Region | Seat | Sources |
+| --- | --- | --- | --- | --- | --- | ---: |
+| abbasid-caliphate | Abbasidiska kalifatet | state | mapped | mena | Raqqa och Rafiqa | 5 |
+| aghlabid-emirate | Aghlabidiska emiratet | state | mapped | mena | Kairouan | 3 |
+| aguateca | Aguateca | city-state | seat-marker | americas | Aguateca | 1 |
+| byzantine-empire | Bysantinska riket | state | mapped | europe | Konstantinopel | 4 |
+| carolingian-realm | Karls rike (karolingiska riket) | state | mapped | europe | Aachen | 13 |
+| copan | Copán | city-state | seat-marker | americas | Copán | 1 |
+| duchy-of-benevento | Furstendömet Benevento | state | mapped | europe | Benevento | 6 |
+| emirate-of-cordoba | Emiratet Córdoba | state | mapped | europe | Córdoba | 5 |
+| kingdom-of-asturias | Kungariket Asturien | state | mapped | europe | Oviedo | 3 |
+| papal-states | Kyrkostaten | state | mapped | europe | Rom | 5 |
+| silla | Silla | state | mapped | east-asia | Gyeongju | 2 |
+| tang-empire | Tangriket | state | mapped | east-asia | Chang'an | 4 |
+| uyghur-khaganate | Uiguriska khaganatet | confederation | seat-marker | central-asia | Ordu-Baliq | 7 |
 
 ### Map-only polities
 
@@ -122,10 +122,10 @@ None.
 
 ### Playable polities
 
-| Id | Swedish name | Kind | Region | Seat | Sources |
-| --- | --- | --- | --- | --- | ---: |
-| aztec-empire | Aztekriket | state | americas | Tenochtitlan | 5 |
-| inca-empire | Inkariket | state | americas | Cusco | 6 |
+| Id | Swedish name | Kind | Territory | Region | Seat | Sources |
+| --- | --- | --- | --- | --- | --- | ---: |
+| aztec-empire | Aztekriket | state | mapped | americas | Tenochtitlan | 5 |
+| inca-empire | Inkariket | state | mapped | americas | Cusco | 6 |
 
 ### Map-only polities
 
@@ -165,12 +165,12 @@ None.
 
 ### Playable polities
 
-| Id | Swedish name | Kind | Region | Seat | Sources |
-| --- | --- | --- | --- | --- | ---: |
-| almohad | Almohaderna | state | mena | Marrakech | 2 |
-| france-capetian | Frankrike | state | europe | Paris | 2 |
-| johns-realms | Johns riken (angevinskt välde) | state | europe | Windsor | 4 |
-| khmer-angkor | Khmerriket | state | southeast-asia | Angkor Thom | 2 |
+| Id | Swedish name | Kind | Territory | Region | Seat | Sources |
+| --- | --- | --- | --- | --- | --- | ---: |
+| almohad | Almohaderna | state | mapped | mena | Marrakech | 2 |
+| france-capetian | Frankrike | state | mapped | europe | Paris | 2 |
+| johns-realms | Johns riken (angevinskt välde) | state | mapped | europe | Windsor | 4 |
+| khmer-angkor | Khmerriket | state | mapped | southeast-asia | Angkor Thom | 2 |
 
 ### Map-only polities
 
