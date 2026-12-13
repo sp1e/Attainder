@@ -151,7 +151,12 @@ test('the start card lists the shipped starts under start and region headings wi
   const papal=startRows(tree).find(r=>r.props['data-start-key']==='charlemagne-800/papal-states');
   assert.equal(rowName(papal),'Kyrkostaten');
   assert.ok(rowSub(papal).startsWith('800 e.Kr. · Leo III'));
-  assert.equal(findAll(tree,n=>n.props?.role==='radiogroup' && startRows(n).length).length,1);
+  // One radio group per region under a start, named by both headings; the headings stand outside the groups.
+  const groups=findAll(list,n=>n.props?.role==='radiogroup');
+  assert.equal(groups.length,8);
+  assert.ok(groups.every(g=>/^atlas-start-\S+-heading atlas-start-\S+$/.test(g.props['aria-labelledby'])));
+  assert.ok(groups.every(g=>findAll(g.props.children,n=>n.type==='h2'||n.type==='h3').length===0));
+  assert.equal(groups.flatMap(startRows).length,17);
 });
 
 test('a row names the polity kind after the start, and a state row names none', async () => {
@@ -320,7 +325,7 @@ test('choosing the chosen start again keeps the family picked in family mode', a
   assert.deepEqual(pickedFamily(),[picked],'a click on the chosen row');
   searchField(tree).props.onChange({target:{value:'karl den store'}}); tree=render();
   assert.equal(startRows(tree).length,1);
-  findAll(tree,n=>n.props?.role==='radiogroup' && startRows(n).length)[0].props.onKeyDown({key:'ArrowDown',preventDefault(){},currentTarget:{querySelector:()=>null}});
+  findAll(tree,n=>n.props?.className==='atlas-list')[0].props.onKeyDown({key:'ArrowDown',preventDefault(){},currentTarget:{querySelector:()=>null}});
   tree=render(); assert.deepEqual(pickedFamily(),[picked],'an arrow key on the only shown row');
   await buttonNamed(tree,'Starta som familjen').props.onClick();
   assert.equal(started[0].polityId,'carolingian-realm'); assert.equal(started[0].familyId,picked);
@@ -331,7 +336,7 @@ test('arrow keys move the chosen start with a roving tab stop', async () => {
   const card=loadCard(driver,{'../runtime/startDynastyCampaign.js':{loadHistoricalStartOptions:async()=>options,startDynastyCampaign:async()=>{}}});
   const render=()=>driver.render(React.createElement(card.default,{}));
   render(); await settle(); let tree=render();
-  const group=()=>findAll(tree,n=>n.props?.role==='radiogroup' && startRows(n).length)[0];
+  const group=()=>findAll(tree,n=>n.props?.className==='atlas-list')[0];
   const press=key=>group().props.onKeyDown({key,preventDefault(){},currentTarget:{querySelector:sel=>({focus:()=>focused.push(sel)})}});
   const checked=()=>startRows(tree).filter(r=>r.props['aria-checked']).map(r=>r.props['data-start-key']);
   const tabStops=()=>startRows(tree).filter(r=>r.props.tabIndex===0).map(r=>r.props['data-start-key']);
@@ -401,12 +406,13 @@ test('the card and its picker are marked as Swedish-native text, and the card no
   const card=readFileSync(new URL('./DynastyStartCard.jsx',import.meta.url),'utf8');
   assert.match(card,/<section className="atlas"[^>]* data-native-text>/);
   assert.doesNotMatch(card,/<section className="atlas"[^>]*data-no-translate/);
-  // The language buttons name a language in that language; the era chip is split into letters, so it is read through the native book first.
-  assert.equal(card.match(/data-no-translate/g).length,2,'the language buttons and the era chip');
+  // The language buttons name a language in that language; the era chip is split into letters and the realm heading
+  // into name and parenthesis, so both are read through the native book first; the seat is written per language.
+  assert.equal(card.match(/data-no-translate/g).length,4,'the language buttons, the era chip, the realm heading and the seat');
   assert.match(readFileSync(new URL('./HistoricalStartPicker.jsx',import.meta.url),'utf8'),/return <div className="historical-start-picker" data-native-text>/);
 });
 
-test('a press on a start in the time strip chooses its first realm and clears the search', async () => {
+test('a press on a start in the time strip chooses its first realm, and clears the search only when that start has no hit', async () => {
   const driver=createHookDriver(), options=shippedOptions();
   const card=loadCard(driver,{'../runtime/startDynastyCampaign.js':{loadHistoricalStartOptions:async()=>options,startDynastyCampaign:async()=>{}}});
   const render=()=>driver.render(React.createElement(card.default,{}));
@@ -415,6 +421,9 @@ test('a press on a start in the time strip chooses its first realm and clears th
   assert.deepEqual(JSON.parse(JSON.stringify(strip().starts.map(s=>[s.scenarioId,s.label,s.count]))),[['egypt-3000bc','Cirka 3000 f.Kr.',1],['charlemagne-800','800 e.Kr.',10],['default','1200 e.Kr.',4],['world-1500','1500 e.Kr.',2]]);
   assert.equal(strip().value,'charlemagne-800');
   searchField(tree).props.onChange({target:{value:'leo'}}); tree=render();
+  strip().onChoose('charlemagne-800'); tree=render();
+  assert.equal(card.drawn.map.selectedKey,'charlemagne-800/carolingian-realm','the chosen start keeps its realm');
+  assert.equal(searchField(tree).props.value,'leo','a start with a hit keeps the search');
   strip().onChoose('world-1500'); tree=render();
   assert.equal(strip().value,'world-1500');
   assert.deepEqual(startRows(tree).filter(r=>r.props['aria-checked']).map(r=>r.props['data-start-key']),['world-1500/aztec-empire']);
@@ -434,6 +443,11 @@ test('the map pins every realm, lights the chosen start, and follows the search'
   assert.equal(map().selectedKey,'charlemagne-800/carolingian-realm');
   assert.equal(active().length,10); assert.ok(active().every(key=>key.startsWith('charlemagne-800/')));
   assert.equal(map().pins.find(p=>p.key==='charlemagne-800/papal-states').pin.ort,'Rom');
+  const papalRow=()=>startRows(tree).find(r=>r.props['data-start-key']==='charlemagne-800/papal-states');
+  papalRow().props.onFocus(); tree=render();
+  assert.equal(map().hoverKey,'charlemagne-800/papal-states','keyboard focus on a row lights its pin');
+  papalRow().props.onBlur(); tree=render();
+  assert.equal(map().hoverKey,null);
   searchField(tree).props.onChange({target:{value:'leo'}}); tree=render();
   assert.deepEqual(active(),['charlemagne-800/papal-states']);
   assert.equal(map().pins.filter(p=>p.hidden).length,16,'the pins the search leaves out are hidden');
@@ -503,6 +517,71 @@ test('Fortsätt with an empty library says so and leads to a new campaign', asyn
   assert.ok(textOf(empty).startsWith('Du har inga sparade spel än.'));
   assert.equal(gameRows(tree).length,0);
   findAll(empty,n=>n.type==='button')[0].props.onClick(); tree=render();
-  assert.equal(findAll(tree,n=>n.props?.role==='tab' && n.props['aria-selected'])[0].props.children,'Ny kampanj');
+  assert.equal(textOf(findAll(tree,n=>n.props?.role==='tab' && n.props['aria-selected'])[0]),'Ny kampanj');
   assert.equal(startRows(tree).length,1);
+});
+
+test('the detail names the realm, its parenthesis apart, its region and its seat', async () => {
+  const driver=createHookDriver(), options=shippedOptions();
+  const card=loadCard(driver,{'../runtime/startDynastyCampaign.js':{loadHistoricalStartOptions:async()=>options,startDynastyCampaign:async()=>{}}});
+  const render=()=>driver.render(React.createElement(card.default,{}));
+  render(); await settle(); const tree=render();
+  const heading=findAll(tree,n=>n.type==='h2' && n.props.className==='atlas-realm')[0];
+  assert.equal(heading.props.children[0],'Karls rike');
+  assert.equal(textOf(findAll(heading,n=>n.props?.className==='atlas-realm-aside')[0]),'(karolingiska riket)');
+  const meta=findAll(tree,n=>n.props?.className==='atlas-meta')[0];
+  assert.match(textOf(meta),/Europa/);
+  assert.equal(textOf(findAll(meta,n=>n.props?.className==='atlas-seat')[0]),'Säte Aachen');
+  const chip=findAll(meta,n=>n.props?.className==='atlas-era-chip atlas-num')[0];
+  assert.equal(textOf(findAll(chip,n=>n.props?.className==='atlas-vh')[0]),'800 e.Kr.','the era chip is read whole');
+  assert.ok(findAll(chip,n=>n.type==='span' && n.props.style).every(n=>n.props['aria-hidden']==='true'));
+});
+
+test('the family chips keep one tab stop and follow the arrow keys', async () => {
+  const driver=createHookDriver(), options=shippedOptions();
+  const card=loadCard(driver,{'../runtime/startDynastyCampaign.js':{loadHistoricalStartOptions:async()=>options,startDynastyCampaign:async()=>{}}});
+  const render=()=>driver.render(React.createElement(card.default,{}));
+  render(); await settle(); let tree=render();
+  findAll(tree,n=>n.props?.['data-mode']==='family')[0].props.onClick(); tree=render();
+  const group=()=>findAll(tree,n=>n.props?.id==='historical-family')[0];
+  const chips=()=>findAll(group(),n=>n.props?.['data-family-id']);
+  const families=chips().map(c=>c.props['data-family-id']);
+  assert.ok(families.length>=2);
+  const stops=()=>chips().filter(c=>c.props.tabIndex===0).map(c=>c.props['data-family-id']);
+  const checked=()=>chips().filter(c=>c.props['aria-checked']).map(c=>c.props['data-family-id']);
+  assert.deepEqual(stops(),[families[0]]); assert.deepEqual(checked(),[families[0]]);
+  group().props.onKeyDown({key:'ArrowRight',preventDefault(){},currentTarget:{querySelector:()=>null}}); tree=render();
+  assert.deepEqual(checked(),[families[1]]); assert.deepEqual(stops(),[families[1]]);
+  group().props.onKeyDown({key:'Home',preventDefault(){},currentTarget:{querySelector:()=>null}}); tree=render();
+  assert.deepEqual(checked(),[families[0]]);
+});
+
+test('the rail tabs are a tab list over one tab panel and follow the arrow keys', async () => {
+  const driver=createHookDriver(), options=shippedOptions();
+  const card=loadCard(driver,{'../runtime/startDynastyCampaign.js':{loadHistoricalStartOptions:async()=>options,startDynastyCampaign:async()=>{}}});
+  const render=()=>driver.render(React.createElement(card.default,{}));
+  render(); await settle(); let tree=render();
+  const tabs=()=>findAll(tree,n=>n.props?.role==='tab');
+  const panel=()=>findAll(tree,n=>n.props?.role==='tabpanel')[0];
+  assert.ok(tabs().every(t=>t.props['aria-controls']==='atlas-rail-panel'));
+  assert.deepEqual(tabs().map(t=>t.props.tabIndex),[0,-1]);
+  assert.equal(panel().props['aria-labelledby'],'atlas-tab-new');
+  findAll(tree,n=>n.props?.role==='tablist')[0].props.onKeyDown({key:'ArrowRight',preventDefault(){}}); tree=render();
+  assert.deepEqual(tabs().map(t=>t.props['aria-selected']),[false,true]);
+  assert.deepEqual(tabs().map(t=>t.props.tabIndex),[-1,0]);
+  assert.equal(panel().props['aria-labelledby'],'atlas-tab-continue');
+});
+
+test('while the campaign is being made, the pins, the strip and every choice are off', async () => {
+  const driver=createHookDriver(), options=shippedOptions();
+  const card=loadCard(driver,{'../runtime/startDynastyCampaign.js':{loadHistoricalStartOptions:async()=>options,startDynastyCampaign:async()=>{}}});
+  const render=()=>driver.render(React.createElement(card.default,{onStart:()=>new Promise(()=>{})}));
+  render(); await settle(); let tree=render();
+  buttonNamed(tree,'Starta som riket').props.onClick(); tree=render();
+  assert.equal(card.drawn.map.disabled,true); assert.equal(card.drawn.timeline.disabled,true);
+  card.drawn.map.onChoose('charlemagne-800/papal-states'); card.drawn.timeline.onChoose('world-1500'); tree=render();
+  assert.equal(card.drawn.map.selectedKey,'charlemagne-800/carolingian-realm');
+  assert.ok(findAll(tree,n=>n.props?.['data-mode']).every(n=>n.props.disabled===true),'the mode buttons');
+  assert.ok(findAll(tree,n=>n.props?.['data-difficulty']).every(n=>n.props.disabled===true),'the difficulty buttons');
+  assert.ok(startRows(tree).every(r=>r.props.disabled===true),'the realm rows');
 });

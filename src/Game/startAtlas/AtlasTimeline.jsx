@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { HISTORICAL_ERAS } from '../../../server/historicalStartSummary.js';
 
 // The time strip under the Atlas map: the eras as bars and one stop per historical start. The axis
@@ -43,9 +43,10 @@ function useWidth(ref) {
 }
 
 const yearOf = date => Number.parseInt(String(date), 10);
+const stopSelector = id => `[data-stop="${typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : String(id).replace(/["\\]/g, '\\$&')}"]`;
 
 /** starts: [{ scenarioId, date, label, eraId, name, countLabel }] in date order; value is the chosen scenarioId. */
-export default function AtlasTimeline({ starts, value, onChoose, disabled = false }) {
+function AtlasTimeline({ starts, value, onChoose, disabled = false }) {
   const axisRef = useRef(null);
   const width = useWidth(axisRef);
   const chosen = starts.find(start => start.scenarioId === value);
@@ -57,29 +58,36 @@ export default function AtlasTimeline({ starts, value, onChoose, disabled = fals
     const back = event.key === 'ArrowLeft' || event.key === 'ArrowUp';
     const index = event.key === 'Home' ? 0 : event.key === 'End' ? starts.length - 1 : (Math.max(at, 0) + (back ? starts.length - 1 : 1)) % starts.length;
     onChoose(starts[index].scenarioId);
-    event.currentTarget.querySelector(`[data-stop="${starts[index].scenarioId}"]`)?.focus();
+    event.currentTarget.querySelector(stopSelector(starts[index].scenarioId))?.focus();
   };
   return <section className="atlas-timeline" aria-label="Tidslinje över starterna">
     <div className="atlas-tl-head">
       <span className="atlas-tl-name">{chosen?.name ?? ''}</span>
       {chosen && <span className="atlas-tl-count atlas-num">{chosen.countLabel}</span>}
     </div>
-    <div className={width > 0 && width < TIGHT_WIDTH ? 'atlas-tl-axis is-tight' : 'atlas-tl-axis'} ref={axisRef} role="radiogroup" aria-label="Historiska starter från 3300 f.Kr. till 1530 e.Kr." onKeyDown={onKeyDown}>
-      <div className="atlas-tl-line" />
-      {eraRows(width).map(({ era, from, to, row }) => <div key={era.id} className={`atlas-era${era.id === chosen?.eraId ? ' is-on' : ''}${row ? ` is-row${row}` : ''}`}
-        style={{ left: percent(from), width: percent(to - from) }}><i /><span>{era.labelSv}</span></div>)}
-      {TICKS.filter(year => !startYears.has(year)).map(year => <i key={year} className="atlas-tl-tick" style={{ left: percent(axisPosition(year)) }} />)}
-      <span className="atlas-tl-zero atlas-num" style={{ left: percent(axisPosition(0)) }}>0</span>
-      {starts.map(start => {
-        const year = yearOf(start.date), abs = String(Math.abs(year));
-        const short = year < 0 ? `${abs} f.Kr.` : abs;
-        const on = start.scenarioId === value;
-        return <button key={start.scenarioId} type="button" role="radio" data-stop={start.scenarioId} aria-checked={on} tabIndex={on ? 0 : -1}
-          className="atlas-stop" style={{ left: percent(axisPosition(year)) }} aria-label={start.name} disabled={disabled} onClick={() => onChoose(start.scenarioId)}>
-          <span className="atlas-stop-label atlas-num"><span className="is-full">{start.label}</span><span className="is-short">{short}</span></span>
-          <span className="atlas-stop-mark" />
-        </button>;
-      })}
+    <div className={width > 0 && width < TIGHT_WIDTH ? 'atlas-tl-axis is-tight' : 'atlas-tl-axis'} ref={axisRef}>
+      {/* The eras, the ticks and the year 0 are drawing; the stops above them are the choice. */}
+      <div className="atlas-tl-layer" aria-hidden="true">
+        <div className="atlas-tl-line" />
+        {eraRows(width).map(({ era, from, to, row }) => <div key={era.id} className={`atlas-era${era.id === chosen?.eraId ? ' is-on' : ''}${row ? ` is-row${row}` : ''}`}
+          style={{ left: percent(from), width: percent(to - from) }}><i /><span>{era.labelSv}</span></div>)}
+        {TICKS.filter(year => !startYears.has(year)).map(year => <i key={year} className="atlas-tl-tick" style={{ left: percent(axisPosition(year)) }} />)}
+        <span className="atlas-tl-zero atlas-num" style={{ left: percent(axisPosition(0)) }}>0</span>
+      </div>
+      <div className="atlas-tl-layer is-stops" role="radiogroup" aria-label="Historiska starter från 3300 f.Kr. till 1530 e.Kr." onKeyDown={onKeyDown}>
+        {starts.map((start, index) => {
+          const year = yearOf(start.date), abs = String(Math.abs(year));
+          const short = year < 0 ? `${abs} f.Kr.` : abs;
+          const on = start.scenarioId === value;
+          return <button key={start.scenarioId} type="button" role="radio" data-stop={start.scenarioId} aria-checked={on} tabIndex={on || (!chosen && index === 0) ? 0 : -1}
+            className="atlas-stop" style={{ left: percent(axisPosition(year)) }} aria-label={`${start.label}, ${start.name}`} disabled={disabled} onClick={() => onChoose(start.scenarioId)}>
+            <span className="atlas-stop-label atlas-num"><span className="is-full">{start.label}</span><span className="is-short">{short}</span></span>
+            <span className="atlas-stop-mark" />
+          </button>;
+        })}
+      </div>
     </div>
   </section>;
 }
+
+export default memo(AtlasTimeline);
