@@ -339,6 +339,9 @@ const REFUSED = [
 for (const [name,mutate] of REFUSED) test(`both validators refuse ${name}`,() => {
   for (const result of probe(mutate)) assert.equal(result.code,'invalidCourt',name);
 });
+test('both validators refuse a court staff name with parentheses',() => {
+  assert.deepEqual(probe(court => { court.staffNameSv = 'Hov (x)'; }).map(r => r.code),['invalidCourt','invalidCourt']);
+});
 // Renames the playable polity wherever its id is a whole JSON string, keys and values alike.
 const renamedPolity = to => {
   const { game,world,regions,assetManifest } = loadPackage();

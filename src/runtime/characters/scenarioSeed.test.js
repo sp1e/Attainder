@@ -126,6 +126,30 @@ for (const mode of ['realm', 'family']) test(`charlemagne-800 papal-states ${mod
   assert.equal(projected.countryStats['papal-states'].leader, 'Leo III');
 });
 
+// The scenario part of Task 1's asSeatMarker (server/historicalScenarios.test.js): Asturias becomes a seat-marker realm and Oviedo a marker.
+// The character seed reads only the scenario, so the map half of that helper (unowned features, ownership overrides) is left out.
+const asSeatMarker = (h, polityId = 'kingdom-of-asturias') => {
+  const polity = h.polities.find(p => p.id === polityId);
+  polity.territory = { mode: 'seat-marker' };
+  polity.boundary = 'uncertain';
+  h.settlements.find(s => s.id === h.courtSeeds[polityId].seatId).placement = 'marker';
+  return h;
+};
+const seedFrom = (h, polityId) => createHistoricalCharacterSystem({ historicalScenario: h, date: load('charlemagne-800').game.startDate, polityId, mode: 'realm', seed: 321 });
+
+test("a court seed's staff name reaches the character state", () => {
+  const h = clone(load('charlemagne-800').world.historicalScenario);
+  assert.equal(Object.hasOwn(seedFrom(h, 'papal-states'), 'staffNameSv'), false);
+  h.courtSeeds['papal-states'].staffNameSv = 'Hovfolk i Rom';
+  assert.equal(seedFrom(h, 'papal-states').staffNameSv, 'Hovfolk i Rom');
+});
+
+test('a marker seat city records its placement and an inside seat records none', () => {
+  const h = asSeatMarker(clone(load('charlemagne-800').world.historicalScenario));
+  assert.equal(seedFrom(h, 'kingdom-of-asturias').cities.oviedo.placement, 'marker');
+  assert.equal(Object.hasOwn(seedFrom(h, 'carolingian-realm').cities.aachen, 'placement'), false);
+});
+
 // The five courts that elect their ruler, by package.
 const ELECTIVE_COURTS = [['charlemagne-800', 'papal-states'], ['charlemagne-800', 'kingdom-of-asturias'], ['john-1200', 'almohad'], ['world-1500', 'aztec-empire'], ['world-1500', 'inca-empire']];
 for (const mode of ['realm', 'family']) test(`${mode}: the five elective courts open with heir claims made by election`, () => {

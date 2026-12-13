@@ -3,7 +3,7 @@
 // campaign seed (scenarioSeed.js). Lives in the engine so the engine never imports from the package side.
 import { validateHistoricalStartDate } from '../historicalStarts.js';
 import { compareGameDates, parseGameDate, formatGameDate } from '../gameDates.js';
-import { validNamePool } from './namePools.js';
+import { validNamePool, validStaffName } from './namePools.js';
 import { engineCourtFailures, playablePolityKind, safeId } from './courtSeedRules.js';
 
 const record = x => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -49,6 +49,7 @@ export function validCourt(court, polityId, h, date) {
   if (!record(court) || court.polityId !== polityId || !h.settlements.some(s => s.id === court.seatId && s.polityId === polityId)) return false;
   if (!validCourtContext(court, h.sources)) return false;
   if (Object.hasOwn(court,'namePool') && !validNamePool(court.namePool)) return false;
+  if (court.staffNameSv !== undefined && !validStaffName(court.staffNameSv)) return false;
   if (!['people','families','religions','offices','cities'].every(k => validIds(court[k]))) return false;
   const people = new Map(court.people.map(p => [p.id,p]));
   const families = new Set(ids(court.families)), religions = new Set(ids(court.religions));

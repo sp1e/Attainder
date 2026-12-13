@@ -76,6 +76,16 @@ test('saves keep the pool and refuse a broken one or one in Hadara', () => {
   assert.throws(() => normalizeCharacterSystem(hadara), /Sparfilens namnlista är ogiltig/);
 });
 
+test('a saved staff name needs a historical origin, no parentheses and at most 40 characters', () => {
+  const state = court();
+  assert.equal(normalizeCharacterSystem({ ...plain(state), staffNameSv: 'Hovfolk i Copán' }).staffNameSv, 'Hovfolk i Copán');
+  const hadara = plain(createCharacterSystem({ seed: 321 }));
+  assert.throws(() => normalizeCharacterSystem({ ...hadara, staffNameSv: 'Hovfolk i Copán' }), /Sparfilens hovfolksnamn är ogiltigt/);
+  for (const broken of ['Hov (x)', ' Hov', 'x'.repeat(41), '']) {
+    assert.throws(() => normalizeCharacterSystem({ ...plain(state), staffNameSv: broken }), /Sparfilens hovfolksnamn är ogiltigt/, JSON.stringify(broken));
+  }
+});
+
 test('the package validator refuses a malformed pool', () => {
   for (const broken of [null, { ...POOL, male: ['Walateus (genererad)'] }, { ...POOL, female: [''] }, { ...POOL, male: ['x'.repeat(41)] }, { id: 'test-pool', male: ['A'] }]) {
     assert.equal(validNamePool(broken), false, JSON.stringify(broken));
