@@ -928,8 +928,8 @@ const createScenario = async (body = {}) => {
   return getScenarioDetails(id);
 };
 
-// The hub bookkeeping a scenario write may carry (server/hubProvenance.js), and
-// what counts as an edit next to it; the server twin draws the same line.
+// Which keys are hub bookkeeping and which count as an edit is decided in
+// server/library/libraryPolicy.js (pickHubProvenance, hasScenarioEdits).
 
 const updateScenario = async (id, body = {}) => {
   const record = await getScenario(id);

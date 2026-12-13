@@ -19,7 +19,7 @@ import {
   shippedStartPackageCurrent,
   uniqueGameName,
 } from "./libraryPolicy.js";
-import { HISTORICAL_BOOKMARKS, contentFingerprint } from "../historicalStarts.js";
+import { HISTORICAL_BOOKMARKS } from "../historicalStarts.js";
 
 const DEFAULTS = {
   accentColor: "#2bc1f3", description: "Active playable game", eyebrow: "Game",
@@ -141,6 +141,10 @@ test("exportedGameBundle names the scenario by its own name and measures its siz
     scenarioBytes: 42, data: { world: {} }, exportedAt: "now",
   });
   assert.deepEqual(Object.keys(bundle), ["data", "exportedAt", "game", "schema", "scenarioRef"]);
+  // The server writes this bundle to disk, so its key order is part of its bytes.
+  assert.deepEqual(Object.keys(bundle.game), ["accentColor", "createdAt", "features", "description", "eyebrow",
+    "heroSubtitle", "heroTitle", "name", "subtitle", "updatedAt"]);
+  assert.deepEqual(Object.keys(bundle.scenarioRef), ["builtIn", "hubOrigin", "missing", "scenarioId", "scenarioBytes", "scenarioName"]);
   assert.equal(bundle.schema, "S");
   assert.equal(bundle.exportedAt, "now");
   assert.deepEqual(bundle.scenarioRef, { builtIn: false, hubOrigin: null, missing: false, scenarioId: "rome", scenarioBytes: 42, scenarioName: "Rome" });
@@ -221,5 +225,4 @@ test("shippedStartPackageCurrent accepts a package only at the version the list 
   assert.equal(shippedStartPackageCurrent(pkg("0.0.0"), real), false);
   assert.equal(shippedStartPackageCurrent(null, real), false);
   assert.equal(shippedStartPackageCurrent({ data: {} }, real), false);
-  assert.equal(typeof contentFingerprint({}, {}), "string");
 });
