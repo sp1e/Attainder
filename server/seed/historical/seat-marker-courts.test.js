@@ -18,7 +18,7 @@ const REQUIRED = ['tgn-copan','tgn-aguateca','tgn-tikal','tgn-calakmul','tgn-pal
   'd3-tgn-8711890','d3-mackerras','d3-dai-capital','d3-iranica-inscription','d3-thierry'];
 const uyghurClaim = id => d3.cases.find(c => c.caseId === 'uyghur-khaganate-800').claims.find(c => c.id === id);
 const mayaClaim = id => d2.claims.find(c => c.id === id);
-// [polityId, settlement id, research seat coordinates, region id]
+// [polityId, settlement id, research seat coordinates]; the region of each settlement is in SEAT_REGIONS.
 const SEATS = [
   ['copan','copan-site',d2.cases.find(c => c.id === 'copan').seat.coordinates],
   ['aguateca','aguateca-site',d2.cases.find(c => c.id === 'aguateca').seat.coordinates],
@@ -102,6 +102,23 @@ test('the three courts carry their documented rulers, generated courtiers and st
   }
   assert.match(h.courtSeeds['uyghur-khaganate'].mechanics.noteSv,/regelbundet råd som väljer efter förmåga/);
   assert.equal(Object.hasOwn(h.courtSeeds['papal-states'],'staffNameSv'),false);
+});
+
+// The ruling family and generated religion of each court, as the ids table names them.
+const COURT_IDS = [
+  ['copan','yax-pasaj-household','Yax Pasajs hushåll','copan-court-faith','Hovets religion i Copán'],
+  ['aguateca','tan-te-kinich-household','Tan Te’ K’inichs hushåll','aguateca-court-faith','Hovets religion i Aguateca'],
+  ['uyghur-khaganate','huaixin-household','Huaixins hushåll','uyghur-court-faith','Hovets religion i Ordu-Baliq'],
+];
+test('each court has the family and religion of the ids table',() => {
+  const h = built();
+  for (const [polityId,familyId,familyName,religionId,religionName] of COURT_IDS) {
+    const court = h.courtSeeds[polityId], ruler = court.people.find(p => p.id === court.rulerId);
+    assert.deepEqual(court.families.filter(f => f.id === familyId).map(f => [f.name,f.headId]),[[familyName,court.rulerId]],polityId);
+    assert.deepEqual([ruler.familyId,ruler.religionId],[familyId,religionId],polityId);
+    assert.deepEqual(court.religions.map(r => [r.id,r.name]),[[religionId,religionName]],polityId);
+    assert.equal(court.cities[0].familyId,familyId,polityId);
+  }
 });
 
 test('Copán and Aguateca show uncertain survival, Huaixin sourced survival',() => {

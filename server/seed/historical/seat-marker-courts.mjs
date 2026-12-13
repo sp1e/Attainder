@@ -1,7 +1,7 @@
 // Seat-marker realms of the AD 800 package: three courts and three map-only city-states, each shown by its seat
 // alone. Every fact comes from docs/research/world-cultures/d2-maya-ad800.json and d3-steppe-collective-rule.json;
 // birth dates, courtiers, religions and succession laws are game values. AGPL-3.0-or-later.
-import { claim,generated } from './dossier-courts.mjs';
+import { claim,generated,DOCUMENTED_LABEL_SV } from './dossier-courts.mjs';
 
 // The research records in the package source shape. d2: retrievedOn, reuseRights, chronologyAsWorded and scopedClaim
 // become retrievedAt, license, chronology and uncertainty. d3: the chronology joins its wording and its conversion.
@@ -27,7 +27,6 @@ export const SEAT_MARKER_SOURCES_800 = {
   'd3-cambridge-uighurs': { title: 'The Uighurs, chapter 12, The Cambridge History of Early Inner Asia (1990), pp.317–342',institution: 'Colin Mackerras; Cambridge University Press',url: 'https://www.cambridge.org/core/books/abs/cambridge-history-of-early-inner-asia/uighurs/5EDCA8414EB81B737294DA7F21575D72',locator: 'Public Summary, three opening paragraphs',retrievedAt: '2026-11-07',license: 'Reference only; no source prose or images redistributed',chronology: '742; 744; 747; 744 to 840; None; no independent calendar or relative-date arithmetic.',uncertainty: 'Only summary read; the founding coalition must not be frozen as an unchanged AD 800 constitution.',review: D3_REVIEW },
 };
 
-const DOCUMENTED_LABEL_SV = 'Dokumenterad person; spelvärden är genererade';
 // The ruler of a seat-marker court: documented identity, generated birth date, and the survival and kinship claims of the research.
 const documentedRuler = ({ identity,survival,kinship,bornAtSv }) => people => {
   const ruler = people[0];
@@ -91,9 +90,9 @@ export const SEAT_MARKER_PLAYABLES_800 = [
       nonRulingFamiliesFirst: true,
       courtierNames: courtierNames('Ordu-Baliq'),courtierBornAt: i => `0${765+i}-01-01`,
       annotatePeople: documentedRuler({
-        identity: claim('sourced','Khagan över uigurerna sedan 795. Huaixin är en titel från Tanghovet, inte ett belagt födelsenamn.',['d3-mackerras']),
+        identity: claim('sourced','Khagan över uigurerna sedan 795. Huaixin är en titel från Tanghovet. Hans födelsenamn är inte belagt.',['d3-mackerras']),
         survival: claim('sourced','Mackerras föredrar 808 framför 805 som slutår för regeringen. Båda åren ligger efter bokmärket, och kronologin är osäker.',['d3-mackerras']),
-        kinship: claim('uncertain','Ingen källa knyter en namngiven maka till Huaixin. Prinsessan Xian’an ingår därför inte i hovet, och inga barn läggs till.',['d3-mackerras']),
+        kinship: claim('uncertain','Ingen källa knyter uttryckligen Huaixin till en namngiven maka. Prinsessan Xian’an ingår därför inte i hovet, och inga barn läggs till.',['d3-mackerras']),
         bornAtSv: 'Ingen källa ger födelseår. Den första januari 755 är ett spelvärde.' }),
       rulerOfficeClaim: claim('sourced','Huaixin blev khagan 795, enligt Mackerras.',['d3-mackerras']),
       contextSv: 'Juldagen år 800. Huaixin är khagan över uigurerna sedan 795 och har Ordu-Baliq som säte. Ordu-Baliq visas på kartan som markör, utan ritat område.',
