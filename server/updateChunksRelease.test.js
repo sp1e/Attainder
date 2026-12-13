@@ -18,6 +18,7 @@ import { planPublish, settledStale } from "../scripts/publish-update-chunks.mjs"
 const require = createRequire(import.meta.url);
 const { FORMAT, chunkAssetName, manifestAssetName, readHead, readManifest, sha256 } = require("../electron/payloadChunks.cjs");
 const { PROTOCOL } = require("../electron/payloadBoot.cjs");
+const { feedsFor } = require("../electron/releaseFeeds.cjs");
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (relative) => fs.readFileSync(path.join(ROOT, relative), "utf8").replace(/\r\n/g, "\n");
@@ -157,8 +158,14 @@ test("the app starts at the bootstrap, and the release workflows publish chunks 
   assert.equal(packageJson.main, "electron/bootstrap.cjs");
   assert.ok(packageJson.build.files.includes("electron/**"), "the bootstrap and the updater are packed");
   const main = read("electron/main.cjs");
-  const feed = main.match(/const PAYLOAD_FEED = `([^`]+)`;/)?.[1];
-  assert.equal(feed, 'https://github.com/Open-Historia/open-historia/releases/download/${IS_BETA ? "desktop-beta-chunks" : "desktop-stable-chunks"}/');
+  // The chunks come from the release the feeds name (electron/releaseFeeds.cjs):
+  // none while Attainder has no release track, and with one, the tag beside the
+  // installers', which is where the workflows below put them.
+  assert.match(main, /return FEEDS\.payloadFeed;/);
+  assert.match(main, /if \(!app\.isPackaged \|\| !PAYLOAD_PLATFORM \|\| !build \|\| !feed\) return null;/, "no feed, no chunk updater");
+  for (const [isBeta, tag] of [[false, "desktop-stable"], [true, "desktop-beta"]]) {
+    assert.equal(feedsFor({ repo: "owner/repo", isBeta }).payloadFeed, `https://github.com/owner/repo/releases/download/${tag}-chunks/`);
+  }
   // The override is for a release served from this machine only.
   assert.match(main, /if \(\/\^http:\\\/\\\/\(\?:127\\\.0\\\.0\\\.1\|localhost\)\(\?::\\d\+\)\?\\\/\/\.test\(override\)\)/);
   for (const [workflow, channel, tag] of [

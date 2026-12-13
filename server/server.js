@@ -457,12 +457,13 @@ const APP_UPDATE_MANIFESTS = {
   // sends no CORS headers, and the GitHub API is rate limited per IP. Exactly the
   // reason the Android tracks are served this way.
   //
-  // The beta build sets OH_DESKTOP_UPDATE_URL (electron/main.cjs) so it polls its
-  // OWN release instead. Without that a tester would be offered the official
-  // installer as an "update" and leave the build they signed up to test. Read once,
-  // at import: main.cjs sets the variable before it imports this file.
-  desktop: process.env.OH_DESKTOP_UPDATE_URL
-    || "https://github.com/Open-Historia/open-historia/releases/download/desktop-stable/latest.json",
+  // The desktop app names its own feed in OH_DESKTOP_UPDATE_URL (electron/main.cjs,
+  // from electron/releaseFeeds.cjs), each build its own release. There is no
+  // fallback: Attainder has no release track yet, the variable is empty, and an
+  // empty feed is fetched from nowhere. Upstream's feed would offer upstream's
+  // game as an "update". Read once, at import: main.cjs sets the variable before
+  // it imports this file.
+  desktop: process.env.OH_DESKTOP_UPDATE_URL || "",
 };
 // The desktop app imports this server into its Electron main process
 // (electron/main.cjs startServer), so the updater living there is reachable
@@ -500,16 +501,22 @@ const appUpdateCache = new Map(); // track -> { at, data }
 
 app.get("/api/app-update", async (req, res) => {
   const track = String(req.query.track || "stable");
-  const manifestUrl = APP_UPDATE_MANIFESTS[track];
-  if (!manifestUrl) {
+  if (!Object.hasOwn(APP_UPDATE_MANIFESTS, track)) {
     res.json({}); // unknown track -> no update info, never an error
     return;
   }
+  const manifestUrl = APP_UPDATE_MANIFESTS[track];
   // True when this app can install the update itself. False on a build that cannot
   // (unsigned macOS, an unpackaged dev run), and the banner then offers the download
   // link exactly as it did before. Answered from this process on every path, the
   // failed fetch included, and never cached.
   const reply = (data) => res.json({ ...data, autoUpdate: Boolean(desktopUpdater()) });
+  // A track with no feed (the desktop app's, while Attainder has no release
+  // track) has nothing to offer, and nothing is fetched.
+  if (!manifestUrl) {
+    reply({});
+    return;
+  }
   const cached = appUpdateCache.get(track);
   if (cached && Date.now() - cached.at < APP_UPDATE_TTL_MS) {
     reply(cached.data);

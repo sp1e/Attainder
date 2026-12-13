@@ -20,6 +20,7 @@ const { BETA_APP_NAME, readChannel } = require("./channel.cjs");
 const { createLayeredUpdater } = require("./layeredUpdate.cjs");
 const { createPayloadUpdater } = require("./payloadUpdate.cjs");
 const payloadBoot = require("./payloadBoot.cjs");
+const { feedsFor } = require("./releaseFeeds.cjs");
 
 // The map is drawn with WebGL, and without it the game is a black window with
 // "WebGL Not Available" on it (seen on a player's Mac, 2026-10-12, in the middle
@@ -52,29 +53,22 @@ const IS_BETA = CHANNEL === "beta";
 // shortcut).
 if (IS_BETA) app.setName(BETA_APP_NAME);
 
-// Where a beta build looks for ITS updates. server.js defaults the desktop track to
-// .../desktop-stable/latest.json, so without this override a tester would be offered
-// the official installer as an "update" and quietly leave the build they signed up
-// to test.
+// Where this build looks for its updates, and where the stable app sends a
+// player who wants the beta (electron/releaseFeeds.cjs). Attainder has no release
+// track yet, so every one of these is empty and a packaged build updates from
+// nowhere: no installer, no chunks, no banner and no beta offer. Upstream's
+// releases are never read, because any upstream build is newer than 0.0.0 and
+// would install itself over Attainder.
 //
-// This is HALF of the beta's update story, and the halves must not drift apart. This
-// URL is what makes the banner APPEAR: server.js fetches it and the page compares
-// its build id against OH_DESKTOP_BUILD. What then INSTALLS the update is
-// electron-updater, which ignores this entirely and reads the app-update.yml packed
-// into the build from `publish` in electron-builder.beta.yml. That block names the
-// same tag as this line, and has to: point them at different tags and a tester is
-// told an update exists by one feed while the other cannot find it.
-// server/betaPackaging.test.js is what keeps the two honest.
-const BETA_UPDATE_MANIFEST =
-  "https://github.com/Open-Historia/open-historia/releases/download/desktop-beta/latest.json";
-
-// Where the stable app's update screen sends a player who wants the beta: the
-// Windows installer itself, and elsewhere the release page, which lists the
-// builds for each system. The beta installs beside the stable app, as its own
-// application with its own saves (see above), so trying it risks nothing.
-const BETA_DOWNLOAD_URL = process.platform === "win32"
-  ? "https://github.com/Open-Historia/open-historia/releases/download/desktop-beta/Open-Historia-Beta-Setup.exe"
-  : "https://github.com/Open-Historia/open-historia/releases/tag/desktop-beta";
+// Once there is a track, each build reads its OWN: server.js polls the banner's
+// feed and compares its build id against OH_DESKTOP_BUILD, and a beta polling
+// the stable feed would offer a tester the official installer as an "update".
+// What then INSTALLS an update is electron-updater, which ignores all of this
+// and reads the app-update.yml packed from `publish` in package.json and
+// electron-builder.beta.yml. Those name the same tags, and
+// server/releaseFeeds.test.js and server/betaPackaging.test.js keep them so.
+const FEEDS = feedsFor({ isBeta: IS_BETA });
+const BETA_DOWNLOAD_URL = FEEDS.betaDownload;
 
 // Everything the app writes lives under Electron's per-user data directory.
 // Program Files is read-only for a normal user and the app bundle is read-only
@@ -107,10 +101,11 @@ process.env.OH_DATA_DIR = DATA_DIR;
 process.env.OH_ASSETS_DIR = ASSETS_DIR;
 
 // Read by server.js, which startServer() imports into THIS process, so setting it
-// here is enough — there is no second process to pass it to. A stable build sets
-// neither and server.js keeps its own defaults.
+// here is enough — there is no second process to pass it to. Both builds hand
+// over the banner's feed, the stable one too: an empty one, as while Attainder
+// has no release track, means server.js fetches nothing for the banner.
 process.env.OH_CHANNEL = CHANNEL;
-if (IS_BETA) process.env.OH_DESKTOP_UPDATE_URL = BETA_UPDATE_MANIFEST;
+process.env.OH_DESKTOP_UPDATE_URL = FEEDS.bannerManifest;
 
 // Main-process crashes are the ones that reach the player as a bare "A
 // JavaScript error occurred in the main process" dialog with nothing to act on —
@@ -217,8 +212,10 @@ const setUpdateState = (patch) => {
 // it cannot be made of chunks (setupAutoUpdater, below).
 const setupInstallerUpdater = () => {
   // A dev run has no app-update.yml inside it, so electron-updater would only
-  // ever error; an unpackaged app also cannot be replaced by an installer.
-  if (!AUTO_UPDATE_SUPPORTED || !app.isPackaged) return null;
+  // ever error; an unpackaged app also cannot be replaced by an installer. With
+  // no release track (electron/releaseFeeds.cjs) nothing published is this
+  // build's update, and no app-update.yml is packed either.
+  if (!FEEDS.enabled || !AUTO_UPDATE_SUPPORTED || !app.isPackaged) return null;
   let autoUpdater;
   try {
     ({ autoUpdater } = require("electron-updater"));
@@ -261,8 +258,8 @@ const setupInstallerUpdater = () => {
 // files it already has, puts the newer set together in the player's data
 // folder, and the next start runs from it (electron/bootstrap.cjs). Typically
 // a few megabytes where the installer is about 140, and it works where the
-// installer cannot run in place at all (macOS, unsigned).
-const PAYLOAD_FEED = `https://github.com/Open-Historia/open-historia/releases/download/${IS_BETA ? "desktop-beta-chunks" : "desktop-stable-chunks"}/`;
+// installer cannot run in place at all (macOS, unsigned). The release is the
+// one the feeds name (electron/releaseFeeds.cjs): none, for now.
 const PAYLOAD_PLATFORM = { win32: "win", darwin: "mac", linux: "linux" }[process.platform] || "";
 // OH_PAYLOAD_FEED points a packaged build at a release served from this
 // machine, for testing an update end to end. From this machine only: the feed
@@ -270,14 +267,16 @@ const PAYLOAD_PLATFORM = { win32: "win", darwin: "mac", linux: "linux" }[process
 const payloadFeed = () => {
   const override = String(process.env.OH_PAYLOAD_FEED || "");
   if (/^http:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?\//.test(override)) return override.endsWith("/") ? override : `${override}/`;
-  return PAYLOAD_FEED;
+  return FEEDS.payloadFeed;
 };
 const setupPayloadUpdater = () => {
   const build = String(process.env.OH_DESKTOP_BUILD || "");
+  const feed = payloadFeed();
   // An unstamped build is nobody's release: nothing published is its update.
-  if (!app.isPackaged || !PAYLOAD_PLATFORM || !build) return null;
+  // Nor is anything, with no feed to fetch it from.
+  if (!app.isPackaged || !PAYLOAD_PLATFORM || !build || !feed) return null;
   return createPayloadUpdater({
-    feed: payloadFeed(),
+    feed,
     manifestName: `payload-${PAYLOAD_PLATFORM}.json`,
     payloadDir: path.join(USER_ROOT, payloadBoot.PAYLOAD_FOLDER),
     // The files that are running: app.asar, or the set an earlier update made.
@@ -774,8 +773,9 @@ const boot = async () => {
     recordFile: path.join(USER_ROOT, "launch-update.json"),
     showWindow: openSetupWindow,
     // The stable app's update screen also offers the beta (setup.html); the
-    // beta has nothing newer to offer.
-    send: (payload) => sendToSetup("setup:update", { ...payload, betaOffer: !IS_BETA }),
+    // beta has nothing newer to offer, and a build with no beta to download
+    // has nothing to offer either.
+    send: (payload) => sendToSetup("setup:update", { ...payload, betaOffer: !IS_BETA && Boolean(BETA_DOWNLOAD_URL) }),
     waitForLater: waitForUpdateLater,
     log: logMain,
   }).catch((error) => {
@@ -821,6 +821,7 @@ const boot = async () => {
     fs,
     recordFile: path.join(USER_ROOT, "beta-recommendation.json"),
     isBeta: IS_BETA,
+    betaAvailable: Boolean(BETA_DOWNLOAD_URL),
     isPackaged: app.isPackaged,
     version: app.getVersion(),
     payloadBuild: files?.root ? String(files.build ?? "") : "",
