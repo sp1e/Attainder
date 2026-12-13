@@ -544,3 +544,14 @@ test('the character prompt names the seat as a seat-marker realm\'s territory', 
   assert.match(frankish, /it held a region before the event and holds none after it/);
   assert.doesNotMatch(frankish, /its seat is its territory/);
 });
+
+test("a family without government mandate cannot take a seat through a player-linked state order", () => {
+  const world = start();
+  world.characterSystem.identity.mode = "family";
+  world.characterSystem.identity.familyId = Object.keys(world.characterSystem.families).find((id) => id !== world.characterSystem.identity.familyId);
+  const seatChanges = [{ settlementId: "copan-site", status: "lost" }];
+  const events = prepareCharacterTimeline(world, [{ id: "player-seat-order", date: world.characterSystem.date,
+    title: "Spelaren tar Copáns säte", impacts: { actionIds: ["planned-1"], seatChanges } }], world.characterSystem.date);
+  assert.match(events[0].title, /saknar mandat/);
+  assert.deepEqual(events[0].impacts.seatChanges, []);
+});

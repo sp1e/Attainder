@@ -546,7 +546,7 @@ export const prepareCharacterTimeline = (world, events, targetDate, { applyHostE
     const proposals = normalizeCharacterOps((event.impacts?.characterOps ?? []).filter((op) => op?.kind === "command"));
     const effects = { ...event.impacts, characterOps: [] };
     const stateOrderFields = ["unitOps", "polityChanges", "regionTransfers", "regionControlOps",
-      "regionClaims", "groupOps", "markerOps", "projectOps", "spyOps"];
+      "regionClaims", "groupOps", "markerOps", "projectOps", "spyOps", "seatChanges"];
     const refusedStateOrder = !canCharacterDirectRealm(current.characterSystem)
       && (effects.actionIds?.length ?? 0) > 0
       && stateOrderFields.some((field) => (effects[field]?.length ?? 0) > 0);
