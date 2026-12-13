@@ -375,6 +375,77 @@ test('a non-playable polity of kind non-state is accepted',() => {
   assert.equal(validate(input).ok,true,validate(input).code);
 });
 
+// Seat-marker realms: a sourced seat and no mapped land. The court-only validator reads no settlements, so these probes skip bothResults.
+const ASTURIAS = 'kingdom-of-asturias', AACHEN_POINT = [6.1053,50.7708];
+const validateAs = (input,polityId) => validateHistoricalScenario(input,{ date: DATE,polityId });
+const seatOf = (input,polityId = ASTURIAS) => input.h.settlements.find(s => s.id === input.h.courtSeeds[polityId].seatId);
+// Turns the mapped playable Asturias into a seat-marker realm: its features lose their owner, and Oviedo,
+// whose source a1-west-getty-oviedo is a Getty TGN record, becomes a marker in the feature that is now unowned.
+const asSeatMarker = (input,polityId = ASTURIAS) => {
+  const polity = input.h.polities.find(p => p.id === polityId);
+  polity.territory = { mode: 'seat-marker' };
+  polity.boundary = 'uncertain';
+  for (const f of input.regions.features.filter(f => f.properties.owner === polityId)) {
+    f.properties.owner = '';
+    f.properties.historical.status = 'physical';
+    input.world.regionOwnershipOverrides[f.properties.id] = '';
+  }
+  seatOf(input,polityId).placement = 'marker';
+  return input;
+};
+// A non-playable polity with one marker settlement in the unowned Americas.
+const withMapOnlyMarker = (input,polity) => {
+  input.h.polities.push({ id: 'probe-site',nameSv: 'Prov',sourceIds: ['a1-west-getty-oviedo'],boundary: 'uncertain',...polity });
+  input.h.settlements.push({ id: 'probe-site-seat',nameSv: 'Prov',noteSv: 'Prov.',coordinates: [-89.1667,14.8667],polityId: 'probe-site',regionId: 'physical-1199',placement: 'marker',sourceIds: ['a1-west-getty-oviedo'] });
+  return input;
+};
+test('a seat-marker playable with a Getty seat in unowned land passes the validator',() => {
+  const result = validateAs(asSeatMarker(loadPackage()),ASTURIAS);
+  assert.equal(result.ok,true,result.code);
+});
+test('a playable that owns no region still needs the seat-marker mode',() => {
+  const input = asSeatMarker(loadPackage());
+  delete input.h.polities.find(p => p.id === ASTURIAS).territory;
+  assert.equal(validateAs(input,ASTURIAS).code,'missingMapPolity');
+});
+test('a marker seat needs a Getty TGN source',() => {
+  const input = asSeatMarker(loadPackage()), seat = seatOf(input);
+  seat.sourceIds = seat.sourceIds.filter(id => !input.h.sources[id].url?.includes('getty.edu'));
+  assert.deepEqual(seat.sourceIds,['a1-west-arias-oviedo']);
+  assert.equal(validateAs(input,ASTURIAS).code,'invalidSettlement');
+});
+test('a marker seat must lie inside its unowned region',() => {
+  const input = asSeatMarker(loadPackage());
+  seatOf(input).coordinates = AACHEN_POINT;
+  assert.equal(validateAs(input,ASTURIAS).code,'invalidSettlement');
+});
+test('a marker seat in an owned region is refused',() => {
+  const input = asSeatMarker(loadPackage()), seat = seatOf(input);
+  seat.regionId = 'hbm-ad800-151';
+  seat.coordinates = AACHEN_POINT;
+  assert.equal(validateAs(input,ASTURIAS).code,'invalidSettlement');
+});
+test('a marker seat of a mapped polity is refused',() => {
+  assert.equal(validate(withMapOnlyMarker(loadPackage(),{ kind: 'city-state' })).code,'invalidSettlement');
+});
+test('a marker seat of a non-state polity is refused',() => {
+  assert.equal(validate(withMapOnlyMarker(loadPackage(),{ kind: 'non-state',territory: { mode: 'seat-marker' } })).code,'invalidSettlement');
+});
+test('a map-only seat-marker city-state passes',() => {
+  const result = validate(withMapOnlyMarker(loadPackage(),{ kind: 'city-state',territory: { mode: 'seat-marker' } }));
+  assert.equal(result.ok,true,result.code);
+});
+test('a polity record with an unknown territory mode is refused',() => {
+  const input = loadPackage();
+  input.h.polities.find(p => p.id === POLITY).territory = { mode: 'disc' };
+  assert.equal(validate(input).code,'invalidPolities');
+});
+test('a seat-marker polity may not own a region feature',() => {
+  const input = loadPackage();
+  input.h.polities.find(p => p.id === ASTURIAS).territory = { mode: 'seat-marker' };
+  assert.equal(validateAs(input,ASTURIAS).code,'invalidOwnership');
+});
+
 // Both validators over every playable polity of every shipped package: src/runtime/historicalPlayables.test.js.
 
 test('a family start offers a non-ruling house and never the ruler as representative',() => {
