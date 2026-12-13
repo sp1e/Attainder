@@ -30,9 +30,11 @@ const readAskedFor = (fs, recordFile) => {
 };
 
 // Whether this start should ask. Only the packaged stable app does: the beta
-// has nothing to recommend, and a developer's run is not an install.
-const shouldRecommendBeta = ({ fs, recordFile, isBeta = false, isPackaged = true, version = "", payloadBuild = "" } = {}) => {
-  if (isBeta || !isPackaged) return false;
+// has nothing to recommend, and a developer's run is not an install. Nor does a
+// build with no beta to send the player to (electron/releaseFeeds.cjs), and it
+// records nothing, so the first build that has one still asks.
+const shouldRecommendBeta = ({ fs, recordFile, isBeta = false, betaAvailable = true, isPackaged = true, version = "", payloadBuild = "" } = {}) => {
+  if (isBeta || !betaAvailable || !isPackaged) return false;
   return readAskedFor(fs, recordFile) !== buildOf({ version, payloadBuild });
 };
 
@@ -41,8 +43,8 @@ const shouldRecommendBeta = ({ fs, recordFile, isBeta = false, isPackaged = true
 // game's window; `open` opens the beta's download in the player's browser.
 // The build is recorded before the question is shown, so a crash or a forced
 // quit while it is up does not ask again on the next start.
-const recommendBeta = async ({ fs, recordFile, isBeta = false, isPackaged = true, version = "", payloadBuild = "", ask, open, log = () => {} } = {}) => {
-  if (!shouldRecommendBeta({ fs, recordFile, isBeta, isPackaged, version, payloadBuild })) return { asked: false };
+const recommendBeta = async ({ fs, recordFile, isBeta = false, betaAvailable = true, isPackaged = true, version = "", payloadBuild = "", ask, open, log = () => {} } = {}) => {
+  if (!shouldRecommendBeta({ fs, recordFile, isBeta, betaAvailable, isPackaged, version, payloadBuild })) return { asked: false };
   const build = buildOf({ version, payloadBuild });
   try {
     fs.writeFileSync(recordFile, JSON.stringify({ askedFor: build, at: new Date().toISOString() }));

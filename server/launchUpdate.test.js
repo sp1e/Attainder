@@ -178,12 +178,14 @@ test("the stable app's update screen offers the beta, opened in the player's bro
   const main = read("electron/main.cjs");
   const preload = read("electron/preload.cjs");
   const page = read("electron/setup.html");
-  assert.match(main, /send: \(payload\) => sendToSetup\("setup:update", \{ \.\.\.payload, betaOffer: !IS_BETA \}\)/, "offered by the stable build only");
+  assert.match(
+    main,
+    /send: \(payload\) => sendToSetup\("setup:update", \{ \.\.\.payload, betaOffer: !IS_BETA && Boolean\(BETA_DOWNLOAD_URL\) \}\)/,
+    "offered by the stable build only, and only when there is a beta to download",
+  );
   assert.match(main, /ipcMain\.handle\("setup:open-beta", \(\) => shell\.openExternal\(BETA_DOWNLOAD_URL\)\)/);
-  const url = /const BETA_DOWNLOAD_URL = process\.platform === "win32"\s*\? "([^"]+)"\s*: "([^"]+)";/.exec(main);
-  assert.ok(url, "the beta's address is a constant in main.cjs");
-  assert.equal(url[1], "https://github.com/Open-Historia/open-historia/releases/download/desktop-beta/Open-Historia-Beta-Setup.exe");
-  assert.equal(url[2], "https://github.com/Open-Historia/open-historia/releases/tag/desktop-beta");
+  // The address itself is the release feeds' (server/releaseFeeds.test.js).
+  assert.match(main, /const BETA_DOWNLOAD_URL = FEEDS\.betaDownload;/);
   assert.match(preload, /openBeta: \(\) => ipcRenderer\.invoke\("setup:open-beta"\)/);
   assert.match(page, /<div class="beta" id="beta" hidden>/, "hidden until the app says to offer it");
   assert.match(page, /beta\.hidden = !betaOffer;/);
