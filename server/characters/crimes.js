@@ -1,9 +1,9 @@
-import { addGameMonths } from '../gameDates.js';
+import { addGameMonths, compareGameDates } from '../gameDates.js';
 import { exposeSecret } from './secrets.js';
 import { isAdultCharacter } from './characterCapacity.js';
 import { logEvent, openStory, opinionCause, remember } from './ledger.js';
 import { activeRepresentative, rulerOf } from './representation.js';
-import { imprisonPerson } from './prisoners.js';
+import { imprisonPerson, isImprisoned } from './prisoners.js';
 
 // Crimes that the action gate records (the `crime` effect) and what an exposed one costs. Nothing here draws from a random stream. `hooks` come from index.js (actionHooks), so this module never reaches into the engine's private helpers.
 export const CRIME_LABELS = Object.freeze({ murder: 'Mord', kinslaying: 'Släktmord', attempted_murder: 'Mordförsök', treason: 'Förräderi' });
@@ -71,6 +71,13 @@ export function punishCrimeChoices(state, story, { controller }) {
     { id: 'fine', label: 'Bötfäll familjen', description: `${rounded(owed)} silver ur familjens kassa går till statskassan.`, cost: '0 silver', stress: '0', disabledReason: mandate },
     { id: 'pardon', label: 'Benåda gärningspersonen', description: `Personen går fri och minns nåden (åsikt om dig +${PARDON_GOODWILL}). Rikets legitimitet sjunker med ${PARDON_LEGITIMACY}.`, cost: '0 silver', stress: '0', disabledReason: mandate },
   ];
+}
+
+/** Why a punish_crime story falls now, or ''. `empowered` holds the ids of the ruler and of the people the player acts through, whom imprisonPerson refuses. Reads only. */
+export function punishCrimeClosedReason(state, story, { empowered }) {
+  const culprit = state.people[story.actorId];
+  return !culprit || culprit.diedAt ? 'Gärningspersonen har avlidit; ärendet faller.' : isImprisoned(state, story.actorId) ? 'Gärningspersonen sitter redan fängslad; ärendet faller.'
+    : empowered.has(story.actorId) ? 'Gärningspersonen företräder familjen eller riket; ärendet faller.' : compareGameDates(story.dueAt, state.date) <= 0 ? 'Ärendet förföll utan dom.' : '';
 }
 
 /** Applies the chosen answer to a punish_crime story. `hooks` is actionHooks(state); `events` is the command's event list, where an imprisonment is chronicled. */

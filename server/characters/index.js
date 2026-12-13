@@ -8,15 +8,15 @@ import { ensureGovernance, refreshLegalClaims, registerAccession, familyRoyalCla
 import { ensurePortraitIdentity, freezeDeathAppearance, resolvePortraitState } from './portraitState.js';
 import { ensureHealthState, validateHealthState, runAnnualHealth, advanceHealthTransitions, getNextHealthTransitionDate, getTreatableConditions, treatCondition, recordBereavement, getConditionBurden, publicHealthConditions, ageDeathRisk, HEALTH_CONDITION_LABELS } from './health.js';
 import { fadeAll } from './memoryFade.js';
-import { STORY_DIRECTOR_VERSION, ensureStoryDirector, validateStoryDirector, scheduleDirectedStory, directedStoryChoices, resolveDirectedStory, refreshDirectedStories } from './storyDirector.js';
+import { STORY_DIRECTOR_VERSION, ensureStoryDirector, validateStoryDirector, scheduleDirectedStory } from './storyDirector.js';
 import { DIFFICULTIES, ensureCharacterExtensions, normalizeDifficulty, validateCharacterExtensions } from './extensions.js';
 import { hasLivingSpouse, otherSpousesError, spouseIdsOf } from './marriage.js';
-import { addSecretHolders, createSecret, exposeSecret, plotSecretFor, syncPlotSecrets } from './secrets.js';
+import { addSecretHolders, createSecret, plotSecretFor, syncPlotSecrets } from './secrets.js';
 import { buildCatalogActions } from './actionCatalog.js';
 import { estimateAction } from './actionOdds.js';
 import { STAFF_ROLES, staffOf } from './courtStaff.js';
 import { presentResolutions, presentSchemes, recordNarrative, resolveAttempt, validateActionLog } from './actionResolution.js';
-import { punishCrimeChoices, resolvePunishment } from './crimes.js';
+import { refreshStoryTypes, resolveStoryType, staleChoice, storyLapseDates, storyTypeChoices, storyTypeOf } from './storyTypes.js';
 import { feastRefusal, holdFeast, presentOccasions, validateOccasions } from './occasions.js';
 import { WONDER, WONDER_KINDS, completeWonder, startWonder, wonderRefusal } from './wonders.js';
 import { ensureForeignRealms, presentForeignRealms, validateForeignRealms } from './foreignRealms.js';
@@ -27,13 +27,13 @@ import { TRIBE, bribeTribe, crushTargets, crushTribe, dealTargets, ensureTribes,
 import { ALLIANCE, arrangeForeignMarriage, foreignMarriageRefusal, foreignPartners, marriageableKin } from './alliances.js';
 import { envoyBrief, estimateEnvoy, sendEnvoy } from './envoys.js';
 import { CLAIM, claimRefusal, claimTargets, declareWar, fabricateClaim, makePeace, peaceTargets, pressTargets } from './claims.js';
-import { npcPlotStep, plotUncoveredChoices, resolvePlotUncovered } from './npcPlots.js';
+import { npcPlotStep } from './npcPlots.js';
 import { presentRumors, validateRumors } from './rumors.js';
 import { conversationBrief, converse, estimateConversation as estimateConversationRequest, presentConversation, validateConversations } from './conversation.js';
-import { IMPRISONED, closePrisoner, currentRefusalText, executePrisoner, heldPrisoners, isImprisoned, passCrown, presentPrisoners, prisonerStep, ransomChoices, releasePrisoner, resolveRansom, validatePrisoners } from './prisoners.js';
+import { IMPRISONED, closePrisoner, currentRefusalText, executePrisoner, heldPrisoners, isImprisoned, passCrown, presentPrisoners, prisonerStep, releasePrisoner, validatePrisoners } from './prisoners.js';
 import { abortScheme, advanceSchemes, getSchemeDates, reinforceScheme, validateSchemes } from './schemes.js';
-import { COUNCIL_SEATS, filledSeats, loyaltyPrecision, presentLoyalty, rewardClosedReason, rewardCouncillor, serviceOf, vacateRulerSeats } from './council.js';
-import { COURT_STORY_TYPES, courtAnnualStep, courtDeadlineText, courtStoryChoices, onAccession, presentCourt, refreshCourtStories, resolveCourtStory, validateCourt } from './court.js';
+import { COUNCIL_SEATS, filledSeats, loyaltyPrecision, presentLoyalty, rewardClosedReason, rewardCouncillor, rulerBarred, serviceOf, vacateRulerSeats } from './council.js';
+import { COURT_STORY_TYPES, courtAnnualStep, courtDeadlineText, onAccession, presentCourt, validateCourt } from './court.js';
 import { breakdownDue } from './breakdowns.js';
 import { seatReaction } from './familyDemands.js';
 import { goalClosedReason, openGoals, setReignGoal } from './reign.js';
@@ -49,14 +49,15 @@ import { ensureRealmKind, presentRealm, validateRealmKind } from './realmKind.js
 import { bondStep } from './bonds.js';
 import { inheritGrudges } from './grudges.js';
 import { birthsClosed, courtRenewalStep, ensureLineageState, validateLineageState } from './renewal.js';
-import { EVENT_CHAIN_VERSION, ensureEventChains, validateEventChains, scheduleEventChain, refreshEventChains, eventChainChoices, resolveEventChain, getEventChainDates, presentEventChain, presentEventChainHistory } from './eventChains.js';
-import { activeRepresentative, canRule, charge, commandActor, consumeRoyalConsent, controlledFamily, householdRepresentative, payStory, realmExecutive, royalDecisionReason, rulerOf, stressFor } from './representation.js';
+import { EVENT_CHAIN_VERSION, ensureEventChains, validateEventChains, scheduleEventChain, getEventChainDates, presentEventChain, presentEventChainHistory } from './eventChains.js';
+import { activeRepresentative, canRule, charge, commandActor, consumeRoyalConsent, controlledFamily, householdRepresentative, realmExecutive, royalDecisionReason, rulerOf, stressFor } from './representation.js';
 import { addBond, getPersonalOpinion, logEvent, opinionCause, opinionReasons, remember } from './ledger.js';
 import { closeKin } from './kinship.js';
 import { actionContext, npcActionContext } from './actionContext.js';
 export { ARCHETYPES, TRAITS, RULE_PROVENANCE } from './content.js';
 export { getPersonalOpinion } from './ledger.js';
 export { isImprisoned } from './prisoners.js';
+export { storyStopsAdvance } from './storyTypes.js';
 export { FADING_MEMORY_TYPES, fadeAll, fadeDeadConditions, fadeDeadDecisions, fadeDeadRelations, fadeMemories, fadeSettledStories } from './memoryFade.js';
 export { STORY_MEMORY_WINDOW } from './storyDirector.js';
 export { PORTRAIT_STATES, PORTRAIT_AGE_GROUPS, resolvePortraitState } from './portraitState.js';
@@ -186,49 +187,9 @@ function refreshMandates(state, events) {
   reconcileLegalPosition(state, events);
 }
 function refreshStories(state, events) {
-  refreshEventChains(state, events, chainContext(state));
-  refreshDirectedStories(state, events, storyContext(state), { resolve: (story, choice) => resolveStory(state, story, choice, events, true) });
-  // A crime case or an uncovered plot cannot be answered against the ruler or the person the player acts through (imprisonPerson refuses them), so the story falls when its actor gains that power.
-  const empowered = new Set([state.offices.ruler.holderId, activeRepresentative(state)?.id, householdRepresentative(state)?.id].filter(Boolean));
-  const ownFamilyId = controlledFamily(state)?.id;
-  for (const story of state.stories.filter((item) => ['open', 'waiting'].includes(item.status))) {
-    if (story.type === 'coup' && (!alive(state.people[story.actorId]) || story.actorId === state.offices.ruler.holderId)) {
-      story.status = 'closed'; story.resolvedAt = state.date;
-      story.resolution = !alive(state.people[story.actorId]) ? 'Utmanaren har avlidit; familjens maktbas består.' : 'Utmanaren innehar redan härskarämbetet.';
-      logEvent(state, events, 'story_closed', story.title, story.resolution, [story.actorId]);
-    }
-    if (['office_promise', 'promise_due', 'legacy_claim'].includes(story.type) && story.familyId) {
-      if (!familyMembers(state, story.familyId).length) { story.status = 'closed'; story.resolvedAt = state.date; story.resolution = 'Familjen saknar en giltig företrädare.'; logEvent(state, events, 'story_closed', story.title, story.resolution, []); }
-      else {
-        if (!alive(state.people[story.actorId])) { story.originalActorId ||= story.actorId; story.actorId = state.families[story.familyId].headId; }
-        if (story.status === 'waiting' && compareGameDates(story.dueAt, state.date) <= 0) {
-          story.status = 'open'; story.reopenedAt = state.date; story.targetId = rulerOf(state)?.id;
-          logEvent(state, events, 'story', story.title, story.description, [story.actorId, story.targetId]);
-        }
-      }
-    }
-    if (story.type === 'health_care') { const patient = state.people[story.actorId]; const condition = patient?.healthConditions?.find((item) => item.id === story.conditionId); if (!alive(patient) || !condition || !['active', 'recovering'].includes(condition.stage) || condition.treatment || patient.familyId !== controlledFamily(state)?.id) { story.status = 'closed'; story.resolvedAt = state.date; story.resolution = 'Detta vårdbeslut är inte längre giltigt för ditt hushåll.'; } }
-    if (story.type === 'punish_crime' && (!alive(state.people[story.actorId]) || isImprisoned(state, story.actorId) || empowered.has(story.actorId) || compareGameDates(story.dueAt, state.date) <= 0)) {
-      story.status = 'closed'; story.resolvedAt = state.date;
-      story.resolution = !alive(state.people[story.actorId]) ? 'Gärningspersonen har avlidit; ärendet faller.' : isImprisoned(state, story.actorId) ? 'Gärningspersonen sitter redan fängslad; ärendet faller.' : empowered.has(story.actorId) ? 'Gärningspersonen företräder familjen eller riket; ärendet faller.' : 'Ärendet förföll utan dom.';
-      logEvent(state, events, 'story_closed', story.title, story.resolution, [story.actorId]);
-    }
-    if (story.type === 'ransom_offer' && (!isImprisoned(state, story.actorId) || compareGameDates(story.dueAt, state.date) <= 0)) {
-      story.status = 'closed'; story.resolvedAt = state.date; story.resolution = isImprisoned(state, story.actorId) ? 'Erbjudandet förföll utan svar.' : 'Fången sitter inte längre fängslad; erbjudandet förföll.';
-      logEvent(state, events, 'story_closed', story.title, story.resolution, [story.actorId]);
-    }
-    // plot_uncovered opens only for a plotter outside the controlled family, so a plotter inside it got there by a change of crown.
-    const plotterInPower = story.type === 'plot_uncovered' && (empowered.has(story.actorId) || state.people[story.actorId]?.familyId === ownFamilyId);
-    if (story.type === 'plot_uncovered' && (!alive(state.people[story.actorId]) || isImprisoned(state, story.actorId) || plotterInPower || compareGameDates(story.dueAt, state.date) <= 0)) {
-      story.status = 'closed'; story.resolvedAt = state.date;
-      story.resolution = !alive(state.people[story.actorId]) ? 'Komplottmakaren har avlidit; ärendet faller.' : isImprisoned(state, story.actorId) ? 'Komplottmakaren sitter fängslad; ärendet faller.' : plotterInPower ? 'Komplottmakaren har själv fått makten eller hör till din ätt; ärendet faller.' : 'Ärendet förföll utan beslut.';
-      logEvent(state, events, 'story_closed', story.title, story.resolution, [story.actorId]);
-    }
-    if (story.type === 'stress_crisis' && !alive(state.people[story.actorId])) { story.status = 'closed'; story.resolvedAt = state.date; story.resolution = 'Personens liv har avslutats.'; }
-  }
   const reigning = state.offices.ruler.holderId;
-  refreshCourtStories(state, events, actionHooks(state));
-  // A forced abdication crowns here, after the checks above read the old ruler. They run again on the same date, as they do after a crown from a command, or a story would fall on the next refresh, and a split advance has more of those than a whole one.
+  refreshStoryTypes(state, events, storyTypeContext(state, events));
+  // A forced abdication in the court pass crowns here, after the passes before it read the old ruler. They run again on the same date, as they do after a crown from a command, or a story would fall on the next refresh, and a split advance has more of those than a whole one.
   if (state.offices.ruler.holderId !== reigning) { refreshMandates(state, events); refreshStories(state, events); }
 }
 function suspendPersonalProjects(state, personId) { for (const project of state.projects.filter((p) => p.status === 'active' && p.ownerId === personId && p.personal)) project.status = 'ended'; }
@@ -327,7 +288,8 @@ function validateReferences(state) {
   }
   for (const family of values(state.families)) if (!Number.isFinite(family.treasury) || family.treasury < 0 || !Number.isInteger(family.estates) || family.estates < 0 || (family.headId && !alive(state.people[family.headId])) || (family.guardianId && !alive(state.people[family.guardianId]))) throw new Error('Familjens tillgångar eller ledning är ogiltiga.');
   for (const city of values(state.cities)) if (!state.families[city.familyId] || !state.offices[city.governorOfficeId]) throw new Error('Staden saknar en giltig politisk koppling.');
-  for (const story of state.stories) if (isOfficePromise(story) && Object.hasOwn(story, 'reopenedAt')) {
+  // A promise reopens on its due date (its row lapses while waiting) and records the date it reopened.
+  for (const story of state.stories) if (storyTypeOf(story).lapsesAtDue === 'waiting' && Object.hasOwn(story, 'reopenedAt')) {
     const canonical = (date) => typeof date === 'string' && Boolean(date) && normalizeGameDate(date) === date;
     const validDates = [story.reopenedAt, story.createdAt, story.dueAt].every(canonical);
     if (!validDates || compareGameDates(story.reopenedAt, state.date) > 0 || compareGameDates(story.reopenedAt, story.createdAt) < 0 || compareGameDates(story.dueAt, story.createdAt) < 0 ||
@@ -401,8 +363,6 @@ export function getCharacterWorldEffects(state) {
 // An office name inside a sentence: the title in lower case, the rest as written, since
 // a governor's office carries its city's name ("blir guvernör: Ineb-Hedj (Memfis)").
 const officeInSentence = (office) => office.name.charAt(0).toLowerCase() + office.name.slice(1);
-// The ruler holds no council seat, so no appointment, petition or promise may seat her there.
-const rulerBarred = (state, office, person) => Boolean(person && office && COUNCIL_SEATS.includes(office.id) && person.id === state.offices.ruler.holderId);
 function assignOffice(state, office, candidate, events, reason = 'Utnämning') { const previous = state.people[office.holderId]; if (office.id === 'ruler') { crown(state, candidate, events, reason); return; } office.holderId = candidate?.id || null; office.history.push({ personId: candidate?.id || null, date: state.date, reason }); const event = logEvent(state, events, 'appointment', candidate ? `${candidate.name} blir ${officeInSentence(office)}` : `${office.name} blir vakant`, reason, [previous?.id, candidate?.id]); if (previous && previous.id !== candidate?.id) { const m = remember(state, 'dismissal', `Avsatt från ${office.name}`, [previous.id, rulerOf(state)?.id], { causeId: event.id }); opinionCause(state, previous.id, rulerOf(state)?.id, -20, 'Förlorat ämbete', m.id); state.families[previous.familyId].grievance = clamp(state.families[previous.familyId].grievance - 8, -40, 40); } if (candidate && candidate.id !== previous?.id) { const m = remember(state, 'appointment', `Utnämnd till ${office.name}`, [candidate.id, rulerOf(state)?.id], { causeId: event.id }); opinionCause(state, candidate.id, rulerOf(state)?.id, 15, 'Utnämning', m.id); state.families[candidate.familyId].grievance = clamp(state.families[candidate.familyId].grievance + 5, -40, 40); if (office.cityId) state.cities[office.cityId].familyId = candidate.familyId; } }
 function storyContext(state, eventType = null) {
   const actor = eventType == null ? activeRepresentative(state) : ['governor_audit', 'veteran_petition'].includes(eventType) ? realmExecutive(state) : householdRepresentative(state);
@@ -434,95 +394,15 @@ export function actionHooks(state) {
     familySupport: (family) => familySupport(state, family), militaryReadiness: () => getCharacterWorldEffects(state).militaryReadiness,
     councilService: () => COUNCIL_SEATS.map((seat) => serviceOf(state, seat)) };
 }
-function rawStoryChoices(state, story) { const controller = canRule(state); const actor = activeRepresentative(state); const family = controlledFamily(state); const cost = (n, pub) => (pub ? !controller ? 'Kräver härskarmandat.' : state.realm.treasury < n ? 'Otillräcklig statskassa.' : '' : !householdRepresentative(state) ? 'Familjen saknar en handlingsförmögen företrädare.' : (family?.treasury || 0) < n ? 'Otillräcklig familjekassa.' : '');
-  if (story.type === 'character_event') return directedStoryChoices(state, story, storyContext(state));
-  if (story.type === 'event_chain') return eventChainChoices(state, story, chainContext(state));
-  if (story.type === 'health_care') return [{ id: 'physician', label: 'Anlita en läkekunnig', description: 'Omvårdnad underlättar återhämtningen och minskar risken för komplikationer. Ingen garanti mot ärr.', cost: '20 familjesilver', stress: String(stressFor(actor, 'generous')), disabledReason: cost(20, false) }, { id: 'rest', label: 'Ordna vila och avlastning', description: 'Lindra belastningen och ge tid för återhämtning.', cost: '5 familjesilver', stress: '0', disabledReason: cost(5, false) }, { id: 'watch', label: 'Avvakta tillståndets förlopp', description: 'Ingen ny vård ordnas. Tillståndet följer kalendern; ett senare beslut kan fortfarande fattas.', cost: '0 silver', stress: '0', disabledReason: '' }];
-  if (story.type === 'office_promise') return controller ? [{ id: 'promise', label: 'Ge ett bindande löfte', description: 'Namar får stöd nu; ämbetskravet återkommer om tre år.', cost: '0 silver', stress: '0', disabledReason: '' }, { id: 'compensate', label: 'Betala för tjänsten', description: '30 silver ersätter ett framtida ämbete.', cost: '30 silver ur statskassan', stress: String(stressFor(actor, 'generous')), disabledReason: cost(30, true) }, { id: 'refuse', label: 'Avvisa kravet', description: 'Familjen minns förödmjukelsen och dess stöd sjunker.', cost: '0 silver', stress: String(stressFor(actor, 'cruel')), disabledReason: '' }] : [{ id: 'support', label: 'Stöd familjens krav', description: 'Bygg en politisk förbindelse och öka familjens inflytande.', cost: '10 silver', stress: '0', disabledReason: cost(10, false) }, { id: 'observe', label: 'Avvakta rådets beslut', description: 'Rikets ledning avgör frågan.', cost: '0 silver', stress: '0', disabledReason: '' }];
-  if (story.type === 'promise_due' || story.type === 'legacy_claim') return controller ? [{ id: 'honor', label: 'Uppfyll löftet', description: 'En behörig medlem av familjen får det utlovade ämbetet.', cost: '10 silver', stress: '0', disabledReason: cost(10, true) || regencyVeto(state, 'appoint') || (!familyMembers(state, story.familyId).some((p) => adult(state, p)) ? 'Ingen behörig kandidat finns.' : '') }, { id: 'settle', label: 'Förhandla om ersättning', description: 'Betala 35 silver och avsluta kravet.', cost: '35 silver', stress: String(stressFor(actor, 'generous')), disabledReason: cost(35, true) }, { id: 'break', label: 'Bryt löftet', description: 'Familjen och berörda personer minns sveket. Det kan återkomma i nästa generation.', cost: '0 silver', stress: String(stressFor(actor, 'betrayal')), disabledReason: '' }] : [{ id: 'advocate', label: 'Driv familjens sak', description: 'Samla inflytande genom att påminna om löftet.', cost: '10 silver', stress: '0', disabledReason: cost(10, false) }, { id: 'observe', label: 'Låt rådet avgöra', description: 'Härskarens personlighet och stöd avgör svaret.', cost: '0 silver', stress: '0', disabledReason: '' }];
-  if (story.type === 'stress_crisis') return [{ id: 'rest', label: 'Dra dig tillbaka för återhämtning', description: 'Minska stress med 40 och avstå årets återstående handlingar.', cost: '0 silver', stress: '−40', disabledReason: '' }, { id: 'support', label: 'Sök stöd i hushållet', description: 'Minska stress med 25 och förbättra en familjerelation.', cost: '15 silver', stress: '−25', disabledReason: cost(15, false) }, { id: 'endure', label: 'Fortsätt under belastning', description: 'Behåll handlingsutrymmet men förlora hälsa.', cost: '0 silver', stress: '+5', disabledReason: '' }];
-  if (story.type === 'coup') return controller ? [{ id: 'negotiate', label: 'Förhandla om makten', description: 'En eftergift kostar 45 silver men kan förhindra en kupp.', cost: '45 silver', stress: String(stressFor(actor, 'surrender')), disabledReason: cost(45, true) }, { id: 'resist', label: 'Försvara ämbetet', description: 'Utgången beror på faktisk militär beredskap, familjestöd och legitimitet.', cost: '0 silver', stress: String(stressFor(actor, 'risky')), disabledReason: '' }, { id: 'yield', label: 'Överlåt tronen', description: 'Riksläget följer den nya ledaren. Familjeläget behåller familjen och dess egendom.', cost: '0 silver', stress: String(stressFor(actor, 'surrender')), disabledReason: '' }] : [{ id: 'back', label: 'Stöd utmanaren', description: 'Kosta på en allierad och stärk familjens nätverk.', cost: '20 silver', stress: '0', disabledReason: cost(20, false) }, { id: 'observe', label: 'Avvakta utgången', description: 'De inblandades makt avgör striden.', cost: '0 silver', stress: '0', disabledReason: '' }];
-  if (story.type === 'discovery') return [{ id: 'expose', label: 'Avslöja planen', description: 'Planens mål får veta vem som agerat och reagerar på sanningen.', cost: '0 silver', stress: '0', disabledReason: '' }, { id: 'keep', label: 'Behåll kunskapen', description: 'Hemligheten förblir känd endast av de invigda.', cost: '0 silver', stress: '0', disabledReason: '' }];
-  if (story.type === 'punish_crime') return punishCrimeChoices(state, story, { controller });
-  if (story.type === 'ransom_offer') return ransomChoices(state, story, { controller });
-  if (story.type === 'plot_uncovered') return plotUncoveredChoices(state, story);
-  if (COURT_STORY_TYPES.includes(story.type)) return courtStoryChoices(state, story, actionHooks(state));
-  return [{ id: 'acknowledge', label: 'Noterat', description: 'Följden läggs till i historiken.', cost: '0 silver', stress: '0', disabledReason: '' }];
-}
-
-const isOfficePromise = (story) => ['office_promise', 'promise_due', 'legacy_claim'].includes(story.type);
-function promisedAppointment(state, story) {
-  const office = state.offices[story.officeId];
-  const eligible = familyMembers(state, story.familyId).filter((person) => adult(state, person) && !state.families[person.familyId].exiled && !isImprisoned(state, person.id) && !rulerBarred(state, office, person));
-  const candidate = eligible.find((person) => person.id === story.actorId) || byAge(state, eligible)[0];
-  const reason = royalDecisionReason(state, 'appoint') || (!office || office.kind === 'ruler' ? 'Löftet saknar ett giltigt förvaltningsämbete.' : !candidate ? 'Familjen saknar en behörig kandidat till ämbetet.' : office.holderId === candidate.id ? 'Kandidaten innehar redan det utlovade ämbetet.' : '');
-  return { office, candidate, reason };
-}
-function npcPromiseDecision(state, story) {
-  const executive = realmExecutive(state);
-  const unavailable = royalDecisionReason(state);
-  if (unavailable) return { decision: null, reason: unavailable };
-  if (story.type === 'office_promise') {
-    const decision = has(executive, 'dutiful') || has(executive, 'compassionate') ? 'promise' : 'refuse';
-    return { decision, reason: decision === 'promise' ? royalDecisionReason(state, 'appoint') : '' };
-  }
-  const decision = has(executive, 'dutiful') && state.realm.treasury >= 10 ? 'honor' : state.realm.treasury >= 35 && has(executive, 'compassionate') ? 'settle' : 'break';
-  return { decision, reason: decision === 'honor' ? promisedAppointment(state, story).reason : '' };
-}
-function storyChoices(state, story) {
-  const choices = rawStoryChoices(state, story);
-  if (!isOfficePromise(story)) return choices;
-  const npc = !canRule(state);
-  const reason = npc ? npcPromiseDecision(state, story).reason : '';
-  for (const choice of choices) {
-    if (npc) {
-      choice.disabledReason = reason || choice.disabledReason;
-      if (choice.id === 'observe') choice.description = 'Den behöriga härskaren eller regenten avgör frågan enligt sitt mandat.';
-    }
-    if (choice.id === 'honor') choice.disabledReason ||= promisedAppointment(state, story).reason;
-  }
-  if (reason || choices.some((choice) => choice.id === 'honor' && choice.disabledReason)) choices.push({ id: 'defer', label: 'Skjut upp frågan', description: 'Behåll ärendet och ta upp det igen om ett år. Ingen kassa belastas.', cost: '0 silver', stress: '0', disabledReason: '' });
-  return choices;
+// What the story registry (storyTypes.js) reads from the engine: the transition bag, the contexts of directed stories and chains, and resolveStory for a directed story past its due date. `automatic` marks a choice the engine makes for the player.
+function storyTypeContext(state, events = [], automatic = false) {
+  return { hooks: actionHooks(state), automatic, storyContext: (eventType) => storyContext(state, eventType), chainContext: () => chainContext(state),
+    resolve: (story, choiceId) => resolveStory(state, story, choiceId, events, true) };
 }
 
 function resolveStory(state, story, choiceId, events, automatic = false) {
   if (story.status !== 'open') throw new Error('Frågan är redan avgjord.');
-  if (story.type === 'event_chain') { resolveEventChain(state, story, choiceId, events, chainContext(state)); return; }
-  const choices = storyChoices(state, story); const choice = choices.find((c) => c.id === choiceId); if (!choice || choice.disabledReason) throw new Error(choice?.disabledReason || 'Valet är inte giltigt.');
-  const actor = story.type === 'character_event' ? storyContext(state, story.eventType).actor : story.type === 'health_care' ? householdRepresentative(state) : activeRepresentative(state); const leader = isOfficePromise(story) ? realmExecutive(state) : rulerOf(state); const fam = state.families[story.familyId];
-  if (isOfficePromise(story) && choiceId === 'defer') {
-    story.status = 'waiting'; story.dueAt = addGameMonths(state.date, 12);
-    logEvent(state, events, 'story_deferred', story.title, choice.description, [story.actorId, actor?.id]);
-    return;
-  }
-  const spend = (n, pub, tag) => payStory(state, n, pub, tag, automatic);
-  if (story.type === 'character_event') {
-    resolveDirectedStory(state, story, choiceId, storyContext(state), automatic);
-  } else if (story.type === 'health_care') {
-    const patient = requirePerson(state, story.actorId); requireOwn(state, patient);
-    if (choiceId !== 'watch') { const carer = spend(choiceId === 'physician' ? 20 : 5, false, choiceId === 'physician' ? 'generous' : 'duty'); treatCondition(state, patient, story.conditionId, choiceId, carer.id, events); }
-  } else if (story.type === 'office_promise') {
-    const promiseSource = { ...story }; delete promiseSource.reopenedAt;
-    if (choiceId === 'promise') { fam.grievance = clamp(fam.grievance + 10, -40, 40); const m = remember(state, 'promise', 'Löfte om guvernörsämbete', [leader?.id, story.actorId], { familyIds: [fam.id], officeId: story.officeId }); state.stories.push({ ...promiseSource, id: nextId(state, 'story'), type: 'promise_due', title: 'Ett ämbete har utlovats', description: 'Familjen väntar på att det bindande löftet ska infrias.', createdAt: state.date, dueAt: addGameMonths(state.date, 36), status: 'waiting', causeId: m.id }); opinionCause(state, story.actorId, leader?.id, 15, 'Ett bindande löfte', m.id); }
-    if (choiceId === 'compensate') { spend(30, true, 'generous'); fam.treasury += 30; fam.grievance = clamp(fam.grievance + 8, -40, 40); }
-    if (choiceId === 'refuse') { spend(0, true, 'cruel'); fam.grievance = clamp(fam.grievance - 10, -40, 40); const m = remember(state, 'insult', 'Kravet avvisades offentligt', [story.actorId, leader?.id]); opinionCause(state, story.actorId, leader?.id, -20, 'Avvisat krav', m.id); }
-    if (choiceId === 'support') { spend(10, false); controlledFamily(state).influence += 6; fam.grievance += 3; }
-    if (choiceId === 'observe' || choiceId === 'support') { const promise = npcPromiseDecision(state, story).decision === 'promise'; if (promise) { const m = remember(state, 'promise', 'Rikets företrädare lovade ett ämbete', [leader.id, story.actorId], { familyIds: [fam.id], officeId: story.officeId }); state.stories.push({ ...promiseSource, id: nextId(state, 'story'), type: 'promise_due', title: 'Löftet ska infrias', createdAt: state.date, dueAt: addGameMonths(state.date, 36), status: 'waiting', causeId: m.id }); } else fam.grievance -= 8; }
-  } else if (story.type === 'promise_due' || story.type === 'legacy_claim') {
-    let decision = choiceId;
-    if (choiceId === 'observe' || choiceId === 'advocate') { decision = npcPromiseDecision(state, story).decision; if (choiceId === 'advocate') { spend(10, false); controlledFamily(state).influence += 8; } }
-    if (decision === 'honor') { const { office, candidate, reason } = promisedAppointment(state, story); if (reason) throw new Error(reason); if (choiceId === decision) spend(10, true); else state.realm.treasury -= 10; assignOffice(state, office, candidate, events, 'Ett tidigare löfte uppfylls'); consumeRoyalConsent(state, 'appoint'); fam.grievance = clamp(fam.grievance + 15, -40, 40); remember(state, 'promise_kept', 'Familjens löfte uppfylldes', [leader?.id, candidate?.id], { causeId: story.causeId, familyIds: [fam.id] }); }
-    if (decision === 'settle') { if (choiceId === decision) spend(35, true, 'generous'); else state.realm.treasury -= 35; fam.treasury += 35; fam.grievance = clamp(fam.grievance + 7, -40, 40); remember(state, 'settlement', 'Löftet omförhandlades', [leader?.id, fam.headId], { causeId: story.causeId, familyIds: [fam.id] }); }
-    if (decision === 'break') { if (choiceId === decision) spend(0, true, 'betrayal'); fam.grievance = clamp(fam.grievance - 22, -40, 40); const m = remember(state, 'betrayal', 'Ett bindande löfte bröts', [leader?.id, story.actorId], { causeId: story.causeId, familyIds: [fam.id] }); for (const p of familyMembers(state, fam.id).filter((p) => adult(state, p))) opinionCause(state, p.id, leader?.id, -30, 'Brutet familjelöfte', m.id, 12); if (story.type !== 'legacy_claim') state.stories.push({ id: nextId(state, 'story'), type: 'legacy_claim', title: 'Nästa generation kräver upprättelse', description: 'Familjen återkommer till det brutna löftet. Rätten och minnet överlevde de ursprungliga deltagarna.', familyId: fam.id, actorId: fam.headId, targetId: leader?.id, officeId: story.officeId, createdAt: state.date, dueAt: addGameMonths(state.date, 144), status: 'waiting', causeId: m.id, knownBy: 'public' }); }
-  } else if (story.type === 'stress_crisis') { const person = state.people[story.actorId]; if (alive(person)) { if (choiceId === 'rest') { person.stress = Math.max(0, person.stress - 40); state.actionPoints = 0; } if (choiceId === 'support') { spend(15, false); person.stress = Math.max(0, person.stress - 25); } if (choiceId === 'endure') { person.health = Math.max(1, person.health - 12); person.stress = clamp(person.stress + 5, 0, 200); } } }
-  else if (story.type === 'coup') { const challenger = alive(state.people[story.actorId]) ? state.people[story.actorId] : state.people[fam?.headId]; if (alive(challenger)) { if (choiceId === 'negotiate') { spend(45, true, 'surrender'); state.families[challenger.familyId].treasury += 45; state.families[challenger.familyId].grievance += 18; } else { if (choiceId === 'back') { spend(20, false); controlledFamily(state).influence += 10; } if (choiceId === 'yield') spend(0, true, 'surrender'); if (choiceId === 'resist') spend(0, true, 'risky'); const defense = getCharacterWorldEffects(state).militaryReadiness + state.realm.legitimacy * 0.4; const attack = state.families[challenger.familyId].influence + challenger.skills.command * 3 + (choiceId === 'back' ? 15 : 0); if (choiceId === 'yield' || attack > defense) crown(state, challenger, events, 'En maktkamp förändrar rikets ledning', 35, false); else { state.families[challenger.familyId].influence = Math.max(10, state.families[challenger.familyId].influence - 20); challenger.stress = clamp(challenger.stress + 20, 0, 200); logEvent(state, events, 'coup_defeated', 'Maktövertagandet avvärjs', `${challenger.name} saknade tillräckligt stöd och militär styrka.`, [challenger.id, leader?.id]); } } } }
-  else if (story.type === 'discovery' && choiceId === 'expose') { const hidden = state.memories.find((m) => m.id === story.causeId); if (hidden) { hidden.knownBy = 'public'; const plot = plotSecretFor(state, hidden.id); if (plot) exposeSecret(state, plot.id); opinionCause(state, hidden.participants[1], hidden.participants[0], -25, 'Avslöjad plan', hidden.id); remember(state, 'discovery', 'En hemlig plan avslöjades', hidden.participants, { causeId: hidden.id }); } }
-  else if (story.type === 'punish_crime') resolvePunishment(state, story, choiceId, actionHooks(state), events);
-  else if (story.type === 'ransom_offer') resolveRansom(state, story, choiceId, events);
-  else if (story.type === 'plot_uncovered') resolvePlotUncovered(state, story, choiceId, actionHooks(state), events);
-  else if (COURT_STORY_TYPES.includes(story.type)) resolveCourtStory(state, story, choiceId, events, actionHooks(state));
-  story.status = 'resolved'; story.choiceId = choiceId; story.resolvedAt = state.date;
-  logEvent(state, events, 'choice', story.title, `${choice.label}. ${choice.description}`, [...new Set([story.actorId, actor?.id])]);
+  resolveStoryType(state, story, choiceId, events, storyTypeContext(state, events, automatic));
 }
 
 function handleGovernanceCommand(state, command, events) {
@@ -773,7 +653,7 @@ function annualStep(state, events) {
   const representativeId = activeRepresentative(state)?.id; const singles = living(state).filter((p) => adult(state, p) && getCharacterAge(p, state.date) < 40 && !hasLivingSpouse(state, p) && p.id !== representativeId).sort((a, b) => a.id.localeCompare(b.id));
   for (const person of singles) { if (hasLivingSpouse(state, person)) continue; const partner = singles.find((p) => p.id !== person.id && p.sex !== person.sex && !hasLivingSpouse(state, p) && !closeKin(state, person, p)); if (partner && random(state) < 0.2) { person.spouseId = partner.id; partner.spouseId = person.id; addBond(state, person.id, partner.id, 'partner'); logEvent(state, events, 'marriage', 'En ny familjeförbindelse', `${person.name} och ${partner.name} gifter sig.`, [person.id, partner.id]); remember(state, 'marriage', 'Äktenskap mellan familjer', [person.id, partner.id]); } }
   refreshMandates(state, events); aiAnnual(state, events);
-  for (const story of [...state.stories]) { if (story.type !== 'event_chain' && story.status === 'open' && diffGameDays(story.reopenedAt || story.createdAt, state.date) > 730) { const choices = storyChoices(state, story).filter((choice) => !choice.disabledReason); const fallback = choices.find((c) => c.id === 'defer') || choices.find((c) => c.id === 'observe' || c.id === 'watch' || (story.type !== 'health_care' && c.id === 'rest') || c.id === 'keep' || c.id === 'break' || c.id === 'resist' || c.id === 'refuse') || choices.find((c) => !c.disabledReason); if (fallback) { try { resolveStory(state, story, fallback.id, events, true); } catch { story.status = 'closed'; } } } }
+  for (const story of [...state.stories]) { if (story.status === 'open' && diffGameDays(story.reopenedAt || story.createdAt, state.date) > 730) { const fallback = staleChoice(state, story, storyTypeContext(state, events, true)); if (fallback) { try { resolveStory(state, story, fallback, events, true); } catch { story.status = 'closed'; } } } }
   refreshStories(state, events);
   scheduleDirectedStory(state, events, storyContext(state), logEvent);
   scheduleEventChain(state, events, chainContext(state));
@@ -822,8 +702,7 @@ export function advanceCharacters(original, targetDate, options = {}) {
 export function getNextCharacterTransitionDate(state, targetDate) {
   const target = normalizeGameDate(targetDate);
   if (!state || state.status.ended || !target || compareGameDates(target, state.date) <= 0) return null;
-  // A plot, a crime case, a ransom offer and a court story lapse on their due date, so that date is a step of its own and a long jump closes them on the same day as monthly stepping.
-  const storyDeadlines = state.stories.filter((story) => ((['character_event', 'plot_uncovered', 'punish_crime', 'ransom_offer', ...COURT_STORY_TYPES].includes(story.type)) && story.status === 'open') || (isOfficePromise(story) && story.status === 'waiting')).map((story) => story.dueAt);
+  const storyDeadlines = storyLapseDates(state);
   const majorityDates = living(state).filter((person) => !adult(state, person)).map((person) => addGameMonths(person.bornAt, ADULT_AGE * 12));
   const dates = [state.nextAnnualDate, getNextHealthTransitionDate(state), ...getEventChainDates(state), ...getSchemeDates(state), ...majorityDates, ...storyDeadlines, target].filter((date) => date && compareGameDates(date, state.date) > 0 && compareGameDates(date, target) <= 0);
   return dates.sort(compareGameDates)[0] || target;
@@ -907,7 +786,7 @@ const catalogFrom = (state, actions) => buildCatalogActions(state, actions, { re
 const FALLBACK_COST = "Kostnad: 0 silver.";
 
 function presentStory(state, story) {
-  const choices = story.status === 'open' ? storyChoices(state, story) : [];
+  const choices = story.status === 'open' ? storyTypeChoices(state, story, storyTypeContext(state)) : [];
   const fallback = story.type === 'character_event' ? choices.find((choice) => choice.id === 'ignore') : null;
   const cause = state.memories.find((item) => item.id === story.causeId && visibleTo(state, item));
   const caption = story.status === 'open' && COURT_STORY_TYPES.includes(story.type) ? { deadlineText: courtDeadlineText(state, story) } : {};
@@ -988,7 +867,7 @@ export function applyRealmDissolution(original, operation) {
     }
     const event = logEvent(state, events, 'realm_dissolved', `${state.realm.name} upphör som rike`, `${state.realm.dissolutionReason} Offentliga mandat upphör. Familjens egna personer och tillgångar består${acceptedHost ? ` under ${acceptedHost.name}s accepterade skydd` : ' utan garanterat skydd'}.`, [formerRuler?.id, family?.headId]);
     remember(state, 'realm_dissolved', event.title, event.participants, { causeId: event.id, familyIds: family ? [family.id] : [] });
-    for (const story of state.stories) if (['open', 'waiting'].includes(story.status) && ['office_promise', 'promise_due', 'legacy_claim', 'coup', ...COURT_STORY_TYPES].includes(story.type)) {
+    for (const story of state.stories) if (['open', 'waiting'].includes(story.status) && storyTypeOf(story).closesWithRealm) {
       story.status = 'closed'; story.resolvedAt = state.date; story.resolution = 'Det tidigare rikets offentliga ämbeten har upphört; minnet består.';
     }
     return true;

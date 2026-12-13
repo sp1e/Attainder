@@ -73,6 +73,11 @@ export function courtDeadlineText(state, story) {
   return COURT_STORIES[story.type]?.deadlineText?.(state) ?? story.deadlineText;
 }
 
+/** Why an open court story falls now, or ''. refreshCourtStories closes it with this reason. Reads only. */
+export function courtClosedReason(state, story, hooks) {
+  return COURT_STORIES[story.type]?.closedReason(state, story, hooks) ?? '';
+}
+
 /** Applies a choice resolveStory has already checked. resolveStory closes the story. */
 export function resolveCourtStory(state, story, choiceId, events, hooks) {
   COURT_STORIES[story.type]?.resolve(state, story, choiceId, events, hooks);
@@ -104,7 +109,7 @@ export function refreshCourtStories(state, events, hooks) {
   for (const story of state.stories.filter((item) => item.status === 'open' && Object.hasOwn(COURT_STORIES, item.type))) {
     // A forced abdication earlier in this loop has voided what the old reign left open.
     if (story.status !== 'open') continue;
-    const row = COURT_STORIES[story.type], resolution = row.closedReason(state, story, hooks);
+    const row = COURT_STORIES[story.type], resolution = courtClosedReason(state, story, hooks);
     if (resolution) closeStory(state, story, row, resolution, events);
     else if (compareGameDates(story.dueAt, state.date) <= 0) expireStory(state, story, row, events, hooks);
   }

@@ -10,6 +10,8 @@ import { activeRepresentative, charge, controlledFamily, rulerOf } from './repre
 // An NPC's ambition is derived on every read and never stored: { ...copy(p) } copies every person field into view.people.
 
 export { COUNCIL_SEATS };
+// The ruler holds no council seat, so no appointment, petition or promise may seat her there.
+export const rulerBarred = (state, office, person) => Boolean(person && office && COUNCIL_SEATS.includes(office.id) && person.id === state.offices.ruler.holderId);
 
 const SERVICE = Object.freeze({ opinionWeight: 0.3, dutiful: 10, ambitious: 5, faithful: 70, reliable: 50, reluctant: 30 });
 const INTRIGUE_FACTOR = Object.freeze({ reluctant: 0.75, unreliable: 0.5 });

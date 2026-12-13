@@ -231,11 +231,22 @@ export function resolveEventChain(state, story, choiceId, events, context) {
   logEvent(state, events, 'story_choice', story.title, display.description, [...Object.values(record.roles), actor?.id].filter(Boolean));
 }
 
+// Why a chain ends now, or '': it no longer holds, or its open step has reached its due date.
+function chainClosedReason(state, record, story, context) {
+  return eventChainInvalidReason(state, record, context) || (story.status === 'open' && compareGameDates(state.date, story.dueAt) >= 0 ? 'Svarstiden löpte ut. Inget val eller någon betalning gjordes.' : '');
+}
+
+/** Why the chain of a step ends now, or ''. refreshEventChains closes the chain and its open step with this reason. Reads only. */
+export function eventChainClosedReason(state, story, context) {
+  const record = state.eventChains?.records.find((entry) => entry.id === story.chainId);
+  return record ? chainClosedReason(state, record, story, context) : '';
+}
+
 export function refreshEventChains(state, events, context) {
   ensureEventChains(state);
   for (const record of state.eventChains.records.filter((entry) => ['open', 'waiting'].includes(entry.status))) {
     const story = lastStep(state, record);
-    const reason = eventChainInvalidReason(state, record, context) || (story.status === 'open' && compareGameDates(state.date, story.dueAt) >= 0 ? 'Svarstiden löpte ut. Inget val eller någon betalning gjordes.' : '');
+    const reason = chainClosedReason(state, record, story, context);
     if (reason) {
       record.status = 'closed'; record.closedAt = state.date; record.reason = reason; record.nextAt = null; record.nextStageId = null;
       if (story.status === 'open') Object.assign(story, { status: 'closed', resolvedAt: state.date, resolution: reason });
@@ -244,9 +255,9 @@ export function refreshEventChains(state, events, context) {
   }
 }
 
+/** The dates waiting chains open their next step. An open step's due date is a calendar step through the story registry (storyTypes.js). */
 export function getEventChainDates(state) {
-  return [...(state.eventChains?.records || []).filter((record) => record.status === 'waiting').map((record) => record.nextAt),
-    ...state.stories.filter((story) => isStep(story) && story.status === 'open').map((story) => story.dueAt)];
+  return (state.eventChains?.records || []).filter((record) => record.status === 'waiting').map((record) => record.nextAt);
 }
 
 export function presentEventChain(state, story) {

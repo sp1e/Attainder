@@ -1,4 +1,4 @@
-import { addGameMonths } from '../gameDates.js';
+import { addGameMonths, compareGameDates } from '../gameDates.js';
 import { ACTION_CATALOG } from './actionCatalog.js';
 import { bondBetween } from './bonds.js';
 import { estimateAction } from './actionOdds.js';
@@ -192,6 +192,15 @@ export function plotUncoveredChoices(state, story) {
     { id: 'hook', label: 'Behåll kunskapen som grepp', description: `Du får ett starkt grepp över ${name} som kan användas i en senare handling.`, cost: '0 silver', stress: '0', disabledReason: gone || hookRefusal(state, story) },
     { id: 'ignore', label: 'Låt det vara', description: 'Inget görs. Komplotten är känd men förblir en hemlighet.', cost: '0 silver', stress: '0', disabledReason: '' },
   ];
+}
+
+/** Why an uncovered plot falls now, or ''. `empowered` holds the ids of the ruler and of the people the player acts through, and `ownFamilyId` the controlled family. Reads only. */
+export function plotUncoveredClosedReason(state, story, { empowered, ownFamilyId }) {
+  const plotter = state.people[story.actorId];
+  // plot_uncovered opens only for a plotter outside the controlled family, so a plotter inside it got there by a change of crown.
+  const inPower = empowered.has(story.actorId) || plotter?.familyId === ownFamilyId;
+  return !plotter || plotter.diedAt ? 'Komplottmakaren har avlidit; ärendet faller.' : isImprisoned(state, story.actorId) ? 'Komplottmakaren sitter fängslad; ärendet faller.'
+    : inPower ? 'Komplottmakaren har själv fått makten eller hör till din ätt; ärendet faller.' : compareGameDates(story.dueAt, state.date) <= 0 ? 'Ärendet förföll utan beslut.' : '';
 }
 
 /** Applies the chosen answer to a plot_uncovered story. `imprison`: lawful imprisonment by the ruler's family; `expose`: treason when the target is the ruler, attempted murder for a poisoning, else the secret goes public; `hook`: the representative gets a strong hook over the plotter; `ignore`: nothing. Draws no randomness. */

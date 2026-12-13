@@ -280,6 +280,12 @@ export function ransomChoices(state, story, { controller }) {
   ];
 }
 
+/** Why a ransom offer falls now, or '': its prisoner is out of prison, or its due date has come. Reads only. */
+export function ransomClosedReason(state, story) {
+  if (!isImprisoned(state, story.actorId)) return 'Fången sitter inte längre fängslad; erbjudandet förföll.';
+  return compareGameDates(story.dueAt, state.date) <= 0 ? 'Erbjudandet förföll utan svar.' : '';
+}
+
 /** Applies the chosen answer to a ransom_offer story. `accept`: the family pays the ransom into the realm treasury, the prisoner is ransomed and his family head thinks better of the ruler; `refuse`: the prisoner stays and the head thinks worse. */
 export function resolveRansom(state, story, choiceId, events = []) {
   const record = heldById(state, story.prisonerId);

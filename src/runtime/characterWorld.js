@@ -11,9 +11,9 @@ import {
   getNextCharacterTransitionDate,
   normalizeCharacterSystem,
   reconcileExternalHosts,
+  storyStopsAdvance,
 } from "./characters/index.js";
 import { ACTION_CATALOG, requiresOf } from "./characters/actionCatalog.js";
-import { COURT_STORY_TYPES } from "./characters/court.js";
 import { characterLanguage, dataLanguageClause } from "./characterLanguage.js";
 import { englishNameData, viewNames } from "./englishNames.js";
 import { firedWatch, watchBaseline } from "./characterWatches.js";
@@ -349,8 +349,9 @@ export const characterTransitionEvents = (before, result, operationId) => {
   return events;
 };
 
-// A new open story of these types stops a longer advance.
-const DECISION_STORY_TYPES = ["character_event", "event_chain", ...COURT_STORY_TYPES];
+// The ids of the stories that stop a longer advance as `kind` ("health-care" or "character-story"); the engine's story registry
+// names the kind of each story type.
+const storiesStopping = (state, kind, also = () => true) => state.stories.filter((story) => storyStopsAdvance(story) === kind && also(story)).map((story) => story.id);
 
 export const planCharacterAdvance = (world, targetDate, { id = "character-calendar", quietDateSync = false,
   pauseForHealthDecisions = false, pauseForCharacterDecisions = false, watches = [], requestedDate = targetDate } = {}) => {
@@ -361,8 +362,8 @@ export const planCharacterAdvance = (world, targetDate, { id = "character-calend
   if (state.status?.ended || compareGameDates(target, state.date) <= 0) return { state, events: [] };
   if (diffGameDays(state.date, target) > 366 * 500) throw new Error("Dela upp tidshopp som är längre än 500 år.");
   const events = [];
-  const knownCare = new Set(state.stories.filter((story) => story.type === "health_care").map((story) => story.id));
-  const knownStories = new Set(state.stories.filter((story) => DECISION_STORY_TYPES.includes(story.type)).map((story) => story.id));
+  const knownCare = new Set(storiesStopping(state, "health-care"));
+  const knownStories = new Set(storiesStopping(state, "character-story"));
   let checkpointBase = state;
   // Each call starts its own baseline. A model event or command between calls may settle a watch; the next call then counts it as known.
   const baseline = watches.length ? watchBaseline(state) : null;
@@ -384,15 +385,13 @@ export const planCharacterAdvance = (world, targetDate, { id = "character-calend
     if (result.state.date === state.date) throw new Error(result.error || "Kalendern kunde inte gå framåt.");
     state = result.state;
     if (state.status?.ended) break;
-    const storyIds = state.stories.filter((story) => story.type === "health_care" && story.status === "open"
-      && !knownCare.has(story.id)).map((story) => story.id);
+    const storyIds = storiesStopping(state, "health-care", (story) => story.status === "open" && !knownCare.has(story.id));
     if (pauseForHealthDecisions && storyIds.length && compareGameDates(state.date, requestedDate) < 0) {
       return { state, events, interruption: { type: "health-care", date: state.date, storyIds,
         requestedDate: normalizeGameDate(requestedDate),
         message: "Turen stannade tidigare eftersom en ny sjukdom kräver ditt vårdbeslut. Välj vård i Rike & familjer innan du fortsätter." } };
     }
-    const newStories = state.stories.filter((story) => DECISION_STORY_TYPES.includes(story.type) && story.status === "open"
-      && !knownStories.has(story.id)).map((story) => story.id);
+    const newStories = storiesStopping(state, "character-story", (story) => story.status === "open" && !knownStories.has(story.id));
     if (pauseForCharacterDecisions && newStories.length && compareGameDates(state.date, requestedDate) < 0) {
       return { state, events, interruption: { type: "character-story", date: state.date, storyIds: newStories,
         requestedDate: normalizeGameDate(requestedDate),
