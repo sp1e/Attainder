@@ -45,7 +45,6 @@ import FactionCreator from "./FactionCreator.jsx";
 import DynastyStartCard, { DYNASTY_DIFFICULTIES } from "../DynastyStartCard.jsx";
 import { startDynastyCampaign } from "../../runtime/startDynastyCampaign.js";
 import { pickerCampaignName } from "../../runtime/historicalStartOptions.js";
-import { readNative, useTranslatorUpdates } from "../../runtime/useTranslatorUpdates.js";
 import FeaturesSectionEditor from "./FeaturesSectionEditor.jsx";
 import StatsSheetEditor, { normalizeStatsEditorValue } from "./StatsSheetEditor.jsx";
 import { normalizeFeatureOverrides, normalizeFeatureSettings } from "../../runtime/gameFeatures.js";
@@ -869,310 +868,6 @@ const ScenarioCard = ({ onClone, onEdit, onPlay, onSelect, onUpdate, scenario, s
               )}
             </div>
           )}
-        </div>
-      </div>
-    </div>
-  );
-};
-
-// Edit, Clone and Export live behind the ⋮ in the corner rather than on the
-// face of the card. Three verbs compete for width with Play, and Play is the one a
-// player came to press; the other three are occasional, and none of them is
-// destructive, which is why Archive stays out here on its own.
-const GameCard = ({ active, busy, game, onActivate, onArchive, onClone, onEdit, onExport }) => {
-  // The menu button's label holds the campaign name, which the native book reads only once it has loaded.
-  const updates = useTranslatorUpdates();
-  const cardImageUrl = game.coverImageUrl || DEFAULT_SCENARIO_COVER;
-  const touch = useTouchPrimary();
-  const [cardMenuOpen, setCardMenuOpen] = useState(false);
-  // Which row the pointer is over. These are plain buttons on a translucent
-  // surface, so without this nothing moves under the cursor and there is no way
-  // to tell which one is about to be clicked.
-  const [hoveredMenuItem, setHoveredMenuItem] = useState(null);
-  const cardMenuRef = useRef(null);
-  const cardMenuButtonRef = useRef(null);
-
-  // Export is the one that takes a moment — a second or two on a phone for a game
-  // with roll-back points, longer when a map has to go in. So it keeps the menu
-  // open and says so on the row that was pressed, rather than closing and leaving
-  // the card looking like nothing happened. Edit and Clone are instant and close.
-  const [exporting, setExporting] = useState(false);
-
-  // Click-away. It used to be a fixed layer over the screen, but the card's
-  // backdrop-filter makes the card the containing block of anything fixed
-  // inside it, so the layer covered the card alone and a click anywhere else
-  // left the menu open. A listener on the document hears the click wherever it
-  // lands; it exists only while this card's menu is open, so a shelf of cards
-  // still carries none. Presses on the menu and on its ⋮ are the menu's own.
-  useEffect(() => {
-    if (!cardMenuOpen) return undefined;
-    const onPointerDown = (event) => {
-      if (exporting) return;
-      if (cardMenuRef.current?.contains(event.target) || cardMenuButtonRef.current?.contains(event.target)) return;
-      setCardMenuOpen(false);
-      setHoveredMenuItem(null);
-    };
-    document.addEventListener("pointerdown", onPointerDown, true);
-    return () => document.removeEventListener("pointerdown", onPointerDown, true);
-  }, [cardMenuOpen, exporting]);
-  useBackToClose(cardMenuOpen, () => {
-    setCardMenuOpen(false);
-    setHoveredMenuItem(null);
-  });
-
-  const runExport = async () => {
-    setExporting(true);
-    try {
-      await onExport(game);
-    } finally {
-      setExporting(false);
-      setCardMenuOpen(false);
-      setHoveredMenuItem(null);
-    }
-  };
-
-  const cardMenuItems = [
-    ["Edit", () => { setCardMenuOpen(false); onEdit(game.id); }, false],
-    ["Clone", () => { setCardMenuOpen(false); onClone(game); }, false],
-    // Offered everywhere, the Android app included: runtime/saveFile.js saves
-    // the zip into Downloads/Open Historia there (runtime/native/fileSave.js).
-    [exporting ? "Exporting…" : "Export", runExport, exporting],
-  ];
-
-  return (
-    <div
-      style={{
-        ...surfaceStyle,
-        borderColor: active ? `${game.accentColor}66` : "rgba(255,255,255,0.08)",
-        borderRadius: "24px",
-        flex: `0 0 ${SHELF_CARD_WIDTH}`,
-        minHeight: "14rem",
-        overflow: "hidden",
-        position: "relative",
-      }}
-    >
-      <div
-        style={{
-          background:
-            `url("${cardImageUrl}") center/cover, ` +
-            `url("${DEFAULT_SCENARIO_COVER}") center/cover`,
-          boxShadow: COVER_TINT,
-          inset: 0,
-          opacity: 0.96,
-          position: "absolute",
-        }}
-      />
-      <div aria-hidden="true" style={accentGlowStyle(game.accentColor, { at: "16% 20%", alpha: "aa", reach: "32%" })} />
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          height: "100%",
-          justifyContent: "space-between",
-          padding: "1.2rem",
-          position: "relative",
-          zIndex: 1,
-        }}
-      >
-        <div>
-          <div style={{ alignItems: "center", display: "flex", gap: "0.5rem", justifyContent: "space-between" }}>
-            {/* The pill and the scenario name are both caption text and read as a
-                pair; the corner belongs to the menu. */}
-            <div style={{ alignItems: "center", display: "flex", gap: "0.5rem", minWidth: 0 }}>
-              <span
-                style={{
-                  background: active ? `${game.accentColor}66` : "rgba(255,255,255,0.12)",
-                  border: "1px solid rgba(255,255,255,0.15)",
-                  borderRadius: "999px",
-                  color: "rgba(248,250,252,0.94)",
-                  display: "inline-flex",
-                  flex: "0 0 auto",
-                  fontSize: "0.69rem",
-                  fontWeight: 700,
-                  letterSpacing: "0.08em",
-                  padding: "0.35rem 0.6rem",
-                  textTransform: "uppercase",
-                  whiteSpace: "nowrap",
-                }}
-              >
-                {active ? "Current Game" : game.eyebrow || "Game"}
-              </span>
-              <span
-                style={{
-                  color: "rgba(255,255,255,0.72)",
-                  fontSize: "0.76rem",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                }}
-                title={game.scenarioName}
-              >
-                {game.scenarioName}
-              </span>
-            </div>
-
-            <div style={{ flex: "0 0 auto", position: "relative" }}>
-              {/* Building a zip takes a moment — measured, one to two seconds on a
-                  phone for a game with its roll-back points, longer when a map has
-                  to go in — and the menu closes on the click, so without this the
-                  card looks like it did nothing and gets pressed again. */}
-              <button
-                ref={cardMenuButtonRef}
-                aria-haspopup="menu"
-                aria-expanded={cardMenuOpen}
-                aria-label={busy ? "Working…" : `More for ${readNative(game.name, updates)}`}
-                className="oh-tap"
-                disabled={busy}
-                onClick={() => setCardMenuOpen((open) => !open)}
-                style={touchFit({
-                  ...actionButtonStyle,
-                  background: cardMenuOpen ? "rgba(255,255,255,0.18)" : "rgba(0,0,0,0.35)",
-                  cursor: busy ? "progress" : "pointer",
-                  fontSize: "1.05rem",
-                  lineHeight: 1,
-                  minWidth: "2rem",
-                  opacity: busy ? 0.5 : 1,
-                  padding: "0.3rem 0.45rem",
-                }, touch, { icon: true })}
-                title={busy ? "Working…" : undefined}
-                type="button"
-              >
-                ⋮
-              </button>
-              {cardMenuOpen && (
-                <>
-                  <div
-                    ref={cardMenuRef}
-                    role="menu"
-                    style={{
-                      ...surfaceStyle,
-                      borderRadius: 12,
-                      display: "flex",
-                      flexDirection: "column",
-                      minWidth: "13rem",
-                      overflow: "hidden",
-                      position: "absolute",
-                      right: 0,
-                      top: "calc(100% + 0.35rem)",
-                      zIndex: 2,
-                    }}
-                  >
-                    {/* Not boilerplate: an exported game carries every diplomatic
-                        conversation, advisor exchange and event in the campaign,
-                        and some of that is fiction a player may not want in
-                        public. Saying so is what stops the careful half deciding
-                        not to share at all — the same reasoning as the Diagnostics
-                        warning in settings.jsx. */}
-                    {cardMenuItems.map(([label, run, working]) => (
-                      <button
-                        key={label}
-                        className="oh-tap-row"
-                        disabled={exporting}
-                        onClick={() => { setHoveredMenuItem(null); run(); }}
-                        onFocus={() => setHoveredMenuItem(label)}
-                        onBlur={() => setHoveredMenuItem(null)}
-                        onMouseEnter={() => setHoveredMenuItem(label)}
-                        onMouseLeave={() => setHoveredMenuItem(null)}
-                        role="menuitem"
-                        style={touchFit({
-                          ...actionButtonStyle,
-                          background:
-                            working || hoveredMenuItem === label ? "rgba(255,255,255,0.16)" : "transparent",
-                          border: "none",
-                          borderRadius: 0,
-                          // Keyboard focus lands here too, so the highlight follows
-                          // Tab as well as the pointer.
-                          color: working || hoveredMenuItem === label ? "#fff" : "rgba(248,250,252,0.82)",
-                          cursor: working ? "progress" : undefined,
-                          justifyContent: "flex-start",
-                          // The row grows by a character when it changes to
-                          // "Exporting…"; a fixed width stops the menu twitching.
-                          minWidth: "8rem",
-                          opacity: exporting && !working ? 0.45 : 1,
-                          padding: "0.55rem 0.8rem",
-                          textAlign: "left",
-                        }, touch)}
-                        type="button"
-                      >
-                        {label}
-                      </button>
-                    ))}
-                    {(
-                      <div
-                        style={{
-                          borderTop: "1px solid rgba(255,255,255,0.08)",
-                          color: "rgba(255,255,255,0.45)",
-                          fontSize: "0.68rem",
-                          lineHeight: 1.35,
-                          padding: "0.5rem 0.8rem 0.55rem",
-                        }}
-                      >
-                        An exported game carries its conversations, advisors and events — worth a look before posting it publicly.
-                      </div>
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
-
-          <div style={{ marginTop: "2rem" }}>
-            <div style={{ color: "#fff", fontSize: "1.5rem", fontWeight: 800, letterSpacing: "-0.03em" }}>
-              {game.name}
-            </div>
-            <div style={{ color: "rgba(244,244,246,0.72)", fontSize: "0.92rem", marginTop: "0.45rem" }}>
-              {game.country || "No player country"} / {game.currentDate || "No date"} / Round {game.round || 1}
-            </div>
-            <div
-              style={{
-                color: "rgba(244,244,246,0.58)",
-                display: "-webkit-box",
-                fontSize: "0.84rem",
-                lineHeight: 1.45,
-                marginTop: "0.5rem",
-                overflow: "hidden",
-                WebkitBoxOrient: "vertical",
-                WebkitLineClamp: 6,
-              }}
-              title={game.description || undefined}
-            >
-              {game.description || "Playable campaign session."}
-            </div>
-          </div>
-        </div>
-
-        <div>
-          <div style={{ color: "rgba(255,255,255,0.68)", fontSize: "0.8rem", marginBottom: "0.75rem" }}>
-            {game.pendingActions} pending action{game.pendingActions === 1 ? "" : "s"} / {game.eventCount} event{game.eventCount === 1 ? "" : "s"}
-          </div>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: "0.55rem" }}>
-            <button
-              className="oh-tap-row"
-              onClick={() => onActivate(game.id)}
-              style={touchFit({
-                ...actionButtonStyle,
-                background: active ? "rgba(0,0,0,0.42)" : `${game.accentColor}cc`,
-                borderColor: active ? "rgba(255,255,255,0.22)" : `${game.accentColor}dd`,
-                color: "#fff",
-                flexBasis: "100%",
-              }, touch)}
-              type="button"
-            >
-              {active ? "Current" : "Play"}
-            </button>
-            {/* Hide a finished or abandoned run without destroying it — the case
-                Delete cannot serve. Archiving the ACTIVE game is allowed: the
-                server hands the active slot to another game first. */}
-            <button
-              className="oh-tap-row"
-              onClick={() => onArchive(game)}
-              style={touchFit({ ...actionButtonStyle, flexBasis: "100%" }, touch)}
-              title={game.archived ? "Move back into your library" : "Hide from the library without deleting"}
-              type="button"
-            >
-              {game.archived ? "Unarchive" : "Archive"}
-            </button>
-          </div>
         </div>
       </div>
     </div>
@@ -3118,6 +2813,22 @@ const LibraryTopBar = ({ inGameBar = null } = {}) => {
     ? (scenarioById(editorDetails.scenario.id) ?? editorDetails.scenario)
     : null;
 
+  // The Games tab is the Atlas start screen: a new campaign, and under Fortsätt
+  // the games below with the same actions their cards had.
+  const atlasLibrary = {
+    games: { lastPlayed: lastPlayedGames, mostPlayed: mostPlayedGames, archived: archivedGames },
+    loaded,
+    activeGameId,
+    busy: isBusy,
+    onActivate: handleGameActivate,
+    onArchive: handleGameArchive,
+    onClone: handleGameClone,
+    onEdit: openGameEditor,
+    onExport: handleGameExport,
+    onImport: () => importGameInputRef.current?.click(),
+    onRefresh: () => refreshLibraryCatalog({ force: true }).catch(() => {}),
+  };
+
   // The open tab's own actions: in the bar on a desktop, heading the page on a
   // phone. The Community tab brings its own.
   const tabActions = activeTab === "community" ? [] : [
@@ -3589,6 +3300,13 @@ const LibraryTopBar = ({ inGameBar = null } = {}) => {
               <button type="button" onClick={() => setEditorError(null)}>Stäng</button>
             </div>
           )}
+          {/* Games: the Atlas start screen fills the menu. Its Scenarier and
+              Community buttons lead to the other two tabs, which keep this bar. */}
+          {activeTab === "games" ? (
+            <div style={{ display: "grid", flex: 1, minHeight: 0 }}>
+              <DynastyStartCard onStart={startDynastyFromCard} errorMessage={dynastyStartError} library={atlasLibrary} onOpenTab={setActiveTab} />
+            </div>
+          ) : (<>
           <div
             style={{
               alignItems: "center",
@@ -3614,7 +3332,7 @@ const LibraryTopBar = ({ inGameBar = null } = {}) => {
                   <img alt="Attainder" src="/logo.png" style={{ height: "1.7rem", width: "1.7rem" }} />
                 </div>
                 <div style={{ color: "#fff", fontSize: "1.05rem", fontWeight: 800, letterSpacing: "-0.03em" }}>
-                  Open Historia
+                  Attainder
                 </div>
               </div>
             )}
@@ -3677,10 +3395,7 @@ const LibraryTopBar = ({ inGameBar = null } = {}) => {
                 ))}
               </div>
             )}
-            {activeTab !== "community" && (
-              <DynastyStartCard onStart={startDynastyFromCard} errorMessage={dynastyStartError} />
-            )}
-            {activeTab !== "community" && (
+            {activeTab === "scenarios" && (
               <SuggestionsBanner scenarios={scenarios} onOpen={(scenario) => openScenarioEditor(scenario.id)} />
             )}
             {activeTab === "community" ? (
@@ -3693,82 +3408,6 @@ const LibraryTopBar = ({ inGameBar = null } = {}) => {
               >
                 <CommunityPanel fullPage onImported={() => setActiveTab("scenarios")} />
               </Suspense>
-            ) : activeTab === "games" ? (
-              loaded && visibleGames.length === 0 && archivedGames.length === 0 ? (
-                <div style={{ alignItems: "center", display: "flex", flexDirection: "column", justifyContent: "center", minHeight: "60vh", textAlign: "center" }}>
-                  <img alt="" src="/logo.png" style={{ height: "5rem", marginBottom: "1.2rem", opacity: 0.9, width: "5rem" }} />
-                  <div style={{ fontSize: "1.5rem", fontWeight: 800, letterSpacing: "-0.02em" }}>No games yet</div>
-                  <div style={{ color: "rgba(255,255,255,0.55)", fontSize: "0.95rem", lineHeight: 1.6, margin: "0.6rem 0 1.6rem", maxWidth: "26rem" }}>
-                    Start a new game from one of your scenarios, or grab new scenarios from the community first.
-                  </div>
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: "0.7rem", justifyContent: "center" }}>
-                    <button
-                      type="button"
-                      style={{ ...actionButtonStyle, background: "rgba(255,255,255,0.15)", borderColor: "rgba(255,255,255,0.28)", minHeight: "2.8rem", padding: "0 1.4rem" }}
-                      onClick={() => setActiveTab("scenarios")}
-                    >
-                      Start from a scenario
-                    </button>
-                    <button
-                      type="button"
-                      style={{ ...actionButtonStyle, minHeight: "2.8rem", padding: "0 1.4rem" }}
-                      onClick={() => setActiveTab("community")}
-                    >
-                      Browse community scenarios
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  <MenuRow title="🕐 Last Played">
-                    {lastPlayedGames.map((game) => (
-                      <GameCard
-                        key={game.id}
-                        active={game.id === activeGameId}
-                        busy={isBusy}
-                        game={game}
-                        onActivate={handleGameActivate}
-                        onArchive={handleGameArchive}
-                        onClone={handleGameClone}
-                        onEdit={openGameEditor}
-                        onExport={handleGameExport}
-                      />
-                    ))}
-                  </MenuRow>
-                  <MenuRow title="🔥 Most Played">
-                    {mostPlayedGames.map((game) => (
-                      <GameCard
-                        key={game.id}
-                        active={game.id === activeGameId}
-                        busy={isBusy}
-                        game={game}
-                        onActivate={handleGameActivate}
-                        onArchive={handleGameArchive}
-                        onClone={handleGameClone}
-                        onEdit={openGameEditor}
-                        onExport={handleGameExport}
-                      />
-                    ))}
-                  </MenuRow>
-                  {archivedGames.length > 0 && (
-                    <MenuRow title={`🗄️ Archived (${archivedGames.length})`}>
-                      {archivedGames.map((game) => (
-                        <GameCard
-                          key={game.id}
-                          active={game.id === activeGameId}
-                          busy={isBusy}
-                          game={game}
-                          onActivate={handleGameActivate}
-                          onArchive={handleGameArchive}
-                          onClone={handleGameClone}
-                          onEdit={openGameEditor}
-                          onExport={handleGameExport}
-                        />
-                      ))}
-                    </MenuRow>
-                  )}
-                </>
-              )
             ) : (
               <>
                 <MenuRow title="🔥 Most Played" emptyText="No scenarios yet.">
@@ -3820,6 +3459,7 @@ const LibraryTopBar = ({ inGameBar = null } = {}) => {
               </>
             )}
           </div>
+          </>)}
         </div>
       </Presence>
 

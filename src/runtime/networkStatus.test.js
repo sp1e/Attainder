@@ -78,7 +78,8 @@ test("the loading screen's fonts come from the bundle, not Google", () => {
   assert.match(screen, /import "\.\.\/assets\/fonts\/fonts\.css";/);
   const css = fs.readFileSync(new URL("../assets/fonts/fonts.css", import.meta.url), "utf8");
   const files = [...css.matchAll(/url\(\.\/([^)]+\.woff2)\)/g)].map((m) => m[1]);
-  assert.equal(files.length, 10);
+  // Ten faces for the loading screen and four variable ones for the Main Menu's Atlas screen.
+  assert.equal(files.length, 14);
   for (const file of files) {
     const head = fs.readFileSync(new URL(`../assets/fonts/${file}`, import.meta.url)).subarray(0, 4).toString("latin1");
     assert.equal(head, "wOF2", `${file} is a woff2 font`);

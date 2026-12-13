@@ -198,7 +198,10 @@ test("Export and Save-log-with-game are offered on every build, the Android app 
   // that cannot save would now fail loudly in saveFile.js rather than hide the row.
   const bar = readSource("Game", "GameUI", "libraryBar.jsx");
   assert.doesNotMatch(bar, /isNativeApp/, "libraryBar no longer consults the native-app gate");
-  assert.match(bar, /\[exporting \? "Exporting…" : "Export", runExport, exporting\],/, "the Export row is unconditional");
+  // The game's menu now lives in the Atlas start screen's Fortsätt tab.
+  const saved = readSource("Game", "startAtlas", "AtlasSavedGames.jsx");
+  assert.doesNotMatch(saved, /isNativeApp/, "the Atlas game menu does not consult it either");
+  assert.match(saved, /onClick=\{runExport\}><AtlasIcon name="export" \/><span>\{exporting \? 'Exporterar…' : 'Exportera'\}<\/span>/, "the Export row is unconditional");
   const settings = readSource("Game", "GameUI", "settings.jsx");
   assert.doesNotMatch(settings, /isNativeApp/, "settings.jsx no longer consults the native-app gate");
   assert.match(settings, /handleAttachGame/, "and the log-plus-game button is still there");
