@@ -81,19 +81,32 @@ export default function LocalModelConnect({ onConnected, onAdvanced, compact = f
   if (layout === "atlas") {
     const chosen = PROVIDERS.find((provider) => provider.id === selected);
     const chosenReady = ready(providers.find((entry) => entry.provider === selected));
+    // The arrows only move the focus between the rows; a click, Enter or Space chooses one, since a choice
+    // writes the game's model setup. One live region speaks for the whole group.
+    const usable = PROVIDERS.filter((provider) => !loading && !connecting && ready(providers.find((entry) => entry.provider === provider.id)));
+    const tabId = usable.some((provider) => provider.id === selected) ? selected : usable[0]?.id;
+    const onRowsKeyDown = (event) => {
+      if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key) || usable.length === 0) return;
+      event.preventDefault();
+      const at = usable.findIndex((provider) => provider.id === event.target?.dataset?.provider);
+      const back = event.key === "ArrowUp" || event.key === "ArrowLeft";
+      const index = event.key === "Home" ? 0 : event.key === "End" ? usable.length - 1 : (Math.max(at, 0) + (back ? usable.length - 1 : 1)) % usable.length;
+      event.currentTarget.querySelector?.(`[data-provider="${usable[index].id}"]`)?.focus();
+    };
+    const liveText = notice || (loading ? "Kontrollerar inloggning…" : connecting ? `Väljer ${PROVIDERS.find((entry) => entry.id === connecting)?.label}…` : "");
     return <section className={`atlas-model ${className}`.trim()} aria-label="Anslut Claude eller Codex">
-      <div className="atlas-model-list" role="radiogroup" aria-label="Berättare">{PROVIDERS.map((provider) => {
+      <div className="atlas-model-list" role="radiogroup" aria-label="Berättare" onKeyDown={onRowsKeyDown}>{PROVIDERS.map((provider) => {
         const status = providers.find((entry) => entry.provider === provider.id);
         const available = ready(status);
-        return <label key={provider.id} className={`atlas-model-row${selected === provider.id ? " is-selected" : ""}${!loading && !available ? " is-unavailable" : ""}`}>
-          <input className="atlas-vh" type="radio" name="atlas-model" value={provider.id} checked={selected === provider.id}
-            disabled={loading || !available || Boolean(connecting)} onChange={() => connect(provider.id)} />
+        return <button key={provider.id} type="button" role="radio" data-provider={provider.id} aria-checked={selected === provider.id}
+          tabIndex={provider.id === tabId ? 0 : -1} disabled={loading || !available || Boolean(connecting)} onClick={() => connect(provider.id)}
+          className={`atlas-model-row${selected === provider.id ? " is-selected" : ""}${!loading && !available ? " is-unavailable" : ""}`}>
           <span className="atlas-model-radio" aria-hidden="true" />
           <span className="atlas-model-name">{provider.label}</span>
           <span className="atlas-model-status">{loading
-            ? <span className="atlas-model-skeleton" role="status" aria-label="Kontrollerar inloggning" />
+            ? <span className="atlas-model-skeleton" aria-hidden="true" />
             : <><span className={`atlas-model-dot${available ? " is-ready" : ""}`} aria-hidden="true" /><span>{connecting === provider.id ? "Väljer…" : statusLabel(status, false)}</span></>}</span>
-        </label>;
+        </button>;
       })}</div>
       <div className="atlas-model-bar">
         <p>Spelet använder din befintliga inloggning på den här datorn. Modellen formar turens berättelse och förslag; spelreglerna avgör följderna.</p>
@@ -109,7 +122,7 @@ export default function LocalModelConnect({ onConnected, onAdvanced, compact = f
         </div>
       </details>
       {error && <p className="atlas-model-error" role="alert">{error}</p>}
-      {notice && <p className="atlas-model-notice" role="status">{notice}</p>}
+      <p className={notice ? "atlas-model-notice" : "atlas-vh"} role="status">{liveText}</p>
     </section>;
   }
   return <section className={`char-local-connect${compact ? " char-local-connect--compact" : ""} ${className}`} aria-label="Anslut Claude eller Codex">
