@@ -2,13 +2,19 @@
 import booleanPointInPolygon from '@turf/boolean-point-in-polygon';
 import { compareGameDates } from './gameDates.js';
 import { ENGINE_OFFICE_IDS, RESERVED_IDS, playablePolityKind, safeId, validPolityKind } from './characters/courtSeedRules.js';
-import { FAITH_TRADITIONS, failure, ids, list, record, sourceRefs, text, unique, validCourt, validIds, validSources, validateHistoricalCourt } from './characters/courtValidation.js';
+import { FAITH_TRADITIONS, failure, sourceRefs, validCourt, validSources, validateHistoricalCourt } from './characters/courtValidation.js';
 import { validateHistoricalStartDate } from './historicalStarts.js';
 
 // The court rules and the court validator live in the engine; these names stay exported from here for existing callers.
 export { ENGINE_OFFICE_IDS, RESERVED_IDS, FAITH_TRADITIONS, playablePolityKind, safeId, validPolityKind, validateHistoricalCourt };
 export const HISTORICAL_SCHEMA_VERSION = 1;
 export const isHistoricalWorld = world => world?.historicalScenario?.kind === 'historical';
+const record = x => x !== null && typeof x === 'object' && !Array.isArray(x);
+const text = x => typeof x === 'string' && x.trim().length > 0;
+const list = x => Array.isArray(x) ? x : [];
+const unique = xs => xs.length === new Set(xs).size;
+const ids = xs => list(xs).map(x => x?.id);
+const validIds = xs => Array.isArray(xs) && xs.length > 0 && ids(xs).every(text) && unique(ids(xs));
 const polygons = g => g?.type === 'Polygon' ? [g.coordinates] : g?.type === 'MultiPolygon' ? g.coordinates : [];
 const coordinate = p => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90;
 

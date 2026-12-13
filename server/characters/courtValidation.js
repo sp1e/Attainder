@@ -6,13 +6,13 @@ import { compareGameDates, parseGameDate, formatGameDate } from '../gameDates.js
 import { validNamePool } from './namePools.js';
 import { engineCourtFailures, playablePolityKind, safeId } from './courtSeedRules.js';
 
-export const record = x => x !== null && typeof x === 'object' && !Array.isArray(x);
-export const text = x => typeof x === 'string' && x.trim().length > 0;
-export const list = x => Array.isArray(x) ? x : [];
-export const unique = xs => xs.length === new Set(xs).size;
+const record = x => x !== null && typeof x === 'object' && !Array.isArray(x);
+const text = x => typeof x === 'string' && x.trim().length > 0;
+const list = x => Array.isArray(x) ? x : [];
+const unique = xs => xs.length === new Set(xs).size;
 export const failure = code => ({ ok: false, code, error: 'Det historiska scenariot saknar giltiga källor, kartdata eller hov för den valda starten.' });
-export const ids = xs => list(xs).map(x => x?.id);
-export const validIds = xs => Array.isArray(xs) && xs.length > 0 && ids(xs).every(text) && unique(ids(xs));
+const ids = xs => list(xs).map(x => x?.id);
+const validIds = xs => Array.isArray(xs) && xs.length > 0 && ids(xs).every(text) && unique(ids(xs));
 
 export function validSources(sources) {
   return record(sources) && Object.keys(sources).length > 0 && Object.values(sources).every(s =>

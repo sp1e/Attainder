@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { COURT_FAILURES, ENGINE_OFFICE_IDS, engineCourtFailures, playablePolityKind, safeId, validPolityKind } from './courtSeedRules.js';
 import { validateHistoricalCourt } from '../historicalScenarios.js';
+import { SUCCESSION_LAWS } from './content.js';
 import { createHistoricalCharacterSystem } from './scenarioSeed.js';
 import { SHIPPED_START_FOLDERS } from '../testing/shippedHistoricalStarts.js';
 
@@ -43,7 +44,8 @@ for (const [name, code, mutate] of CASES) test(`the engine check reports ${name}
   assert.deepEqual(engineCourtFailures(court), []);
   mutate(court);
   assert.ok(engineCourtFailures(court).includes(code), JSON.stringify(engineCourtFailures(court)));
-  // Both callers act on the same answer and keep their own wording.
+  // The factory refuses because its validator refuses (the same shared check); the seed's own
+  // call in scenarioSeed.js (validateEngineSeed) stays as defence in depth.
   const h = data.world.historicalScenario;
   const checked = validateHistoricalCourt(h, { date: data.game.startDate, polityId: data.game.country });
   assert.equal(checked.ok, false);
@@ -53,11 +55,11 @@ for (const [name, code, mutate] of CASES) test(`the engine check reports ${name}
 
 test('every supported succession law and every engine office passes', () => {
   const { court } = base();
-  assert.deepEqual(engineCourtFailures({ ...court, successionLaw: undefined }), []);
+  for (const successionLaw of [undefined, ...SUCCESSION_LAWS]) assert.deepEqual(engineCourtFailures({ ...court, successionLaw }), [], String(successionLaw));
   for (const id of ENGINE_OFFICE_IDS) assert.deepEqual(engineCourtFailures({ ...court, offices: [{ id }] }), []);
 });
 
-test('the check returns a list and throws on no input', () => {
+test('the check returns a list and does not throw on missing or malformed input', () => {
   for (const court of [undefined, null, {}, { people: 'x', offices: 3 }, { people: [null, 4], cities: [null] }]) {
     assert.ok(Array.isArray(engineCourtFailures(court)));
   }

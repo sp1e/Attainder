@@ -17,10 +17,10 @@ export const COURT_FAILURES = Object.freeze({
   id: 'unsafeId', reservedPersonId: 'reservedPersonId', person: 'invalidPerson',
   parentCycle: 'parentCycle', office: 'unsupportedOffice', law: 'unsupportedSuccessionLaw',
 });
-const plain = x => x !== null && typeof x === 'object' && !Array.isArray(x);
+const record = x => x !== null && typeof x === 'object' && !Array.isArray(x);
 const list = x => Array.isArray(x) ? x : [];
 const known = (table, key) => typeof key === 'string' && Object.hasOwn(table, key);
-const validMechanics = m => m === undefined || (plain(m) && known(ARCHETYPES, m.archetype)
+const validMechanics = m => m === undefined || (record(m) && known(ARCHETYPES, m.archetype)
   && Array.isArray(m.traits) && m.traits.length > 0 && m.traits.every(t => known(TRAITS, t))
   && Object.keys(SKILL_LABELS).every(k => Number.isFinite(m.skills?.[k]) && m.skills[k] >= 0));
 const validPerson = p => typeof p.name === 'string' && p.name.trim().length > 0
@@ -54,8 +54,8 @@ export function engineCourtFailures(court) {
   if (!idsOk) failures.push(COURT_FAILURES.id);
   // The runtime allocator owns person-<number>; a later birth would overwrite such an authored person.
   if (people.some(p => /^person-\d+$/.test(p?.id))) failures.push(COURT_FAILURES.reservedPersonId);
-  if (!people.every(p => plain(p) && validPerson(p))) failures.push(COURT_FAILURES.person);
-  if (!acyclicParents(new Map(people.filter(plain).map(p => [p.id, p])))) failures.push(COURT_FAILURES.parentCycle);
+  if (!people.every(p => record(p) && validPerson(p))) failures.push(COURT_FAILURES.person);
+  if (!acyclicParents(new Map(people.filter(record).map(p => [p.id, p])))) failures.push(COURT_FAILURES.parentCycle);
   if (!list(court?.offices).every(o => ENGINE_OFFICE_IDS.includes(o?.id))) failures.push(COURT_FAILURES.office);
   if (court?.successionLaw !== undefined && !SUCCESSION_LAWS.includes(court.successionLaw)) failures.push(COURT_FAILURES.law);
   return failures;
