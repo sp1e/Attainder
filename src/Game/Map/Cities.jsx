@@ -8,6 +8,7 @@ import {
     readJson,
 } from "../../runtime/assets.js";
 import { ensurePmtilesProtocol } from "./mapLibreSetup.js";
+import { citiesWithoutSeatMarkers } from "./seatMarkers.js";
 import { useWorldState } from "./useWorldState.js";
 import { publishCustomCityIndex } from "../../runtime/placeSearch.js";
 import {
@@ -242,7 +243,7 @@ const Cities = () => {
     // world.customCities marks scenarios whose maps carry their own era-accurate
     // city set (presets, editor maps). Consumed from the shared world-state hook
     // so the map doesn't fire its own independent 5s poll.
-    const { historical, customCities: customFlag, cityRenames, cityPopulations } = useWorldState();
+    const { historical, customCities: customFlag, cityRenames, cityPopulations, lostSeatIds } = useWorldState();
     const [customData, setCustomData] = useState(null);
     // Whether the asset arrived, not whether it held any cities.
     const [customRead, setCustomRead] = useState(false);
@@ -318,6 +319,9 @@ const Cities = () => {
         publishCustomCityIndex(customCityFeatureCount(customData) > 0 ? cityFeaturesAsRead(customData, readings) : null);
     }, [customData, readings]);
 
+    // A historical map names a marker seat through its marker (SeatMarkers.jsx); the place search keeps every city.
+    const drawn = React.useMemo(() => (historical ? citiesWithoutSeatMarkers(customData, lostSeatIds) : customData), [historical, customData, lostSeatIds]);
+
     const source = resolveCityLayerSource({
         customCities: customFlag,
         collection: customData,
@@ -325,7 +329,7 @@ const Cities = () => {
         historical,
     });
     if (source === "loading") return null;
-    if (source === "custom") return <CustomCities data={customData} label={label} pop={pop} />;
+    if (source === "custom") return <CustomCities data={drawn} label={label} pop={pop} />;
     return <StockCities label={label} pop={pop} />;
 };
 

@@ -2,8 +2,12 @@
 // The list is built from the package's cities; SeatMarkers.jsx draws it.
 // Spec: world-cultures phase 7, R18.
 
-/** One entry per marker city that has an owner, a point and a seat the realm still holds. */
-export function seatMarkersOf({ cities, polityOverrides = {}, lostSeatIds = [], colorOf }) {
+/**
+ * One entry per marker city that has an owner, a point and a seat the realm still holds. `cityLabels` holds the names
+ * the player reads where they differ from the stored ones (cityLabelOverrides). `seatLine` is the label's second line:
+ * the seat's name, or nothing where the realm has the same name.
+ */
+export function seatMarkersOf({ cities, polityOverrides = {}, lostSeatIds = [], cityLabels = {}, colorOf }) {
   const features = Array.isArray(cities?.features) ? cities.features : [];
   const lost = new Set(Array.isArray(lostSeatIds) ? lostSeatIds : []);
   const markers = [];
@@ -17,11 +21,15 @@ export function seatMarkersOf({ cities, polityOverrides = {}, lostSeatIds = [], 
     if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) continue;
     const settlementId = String(props.id ?? "");
     if (lost.has(settlementId)) continue;
+    const realmName = polityOverrides?.[polityId]?.name ?? polityId;
+    const cityName = props.name ?? settlementId;
+    const shownCity = cityLabels[String(cityName).toLowerCase()] ?? cityName;
     markers.push({
       polityId,
       settlementId,
-      realmName: polityOverrides?.[polityId]?.name ?? polityId,
-      cityName: props.name ?? settlementId,
+      realmName,
+      cityName,
+      seatLine: shownCity === realmName ? "" : `\n${shownCity}`,
       longitude,
       latitude,
       court: props.seat === true,
@@ -29,6 +37,13 @@ export function seatMarkersOf({ cities, polityOverrides = {}, lostSeatIds = [], 
     });
   }
   return markers;
+}
+
+/** The cities the city layer draws: a seat that has a marker is named by the marker alone. A lost seat is a city again. */
+export function citiesWithoutSeatMarkers(cities, lostSeatIds = []) {
+  const drawn = new Set(seatMarkersOf({ cities, lostSeatIds, colorOf: () => null }).map((marker) => marker.settlementId));
+  if (!drawn.size) return cities;
+  return { ...cities, features: cities.features.filter((feature) => !drawn.has(String(feature?.properties?.id ?? ""))) };
 }
 
 export function seatMarkerCollection(markers) {
