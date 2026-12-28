@@ -4,7 +4,9 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Layer, Source, useMap } from "react-map-gl/maplibre";
 import { getNationColors } from "../../runtime/assets.js";
+import { cityLabelOverrides, cityNameReadings } from "../../runtime/cityFeatures.js";
 import { useLibraryState } from "../../runtime/library.js";
+import { readNative, useTranslatorUpdates } from "../../runtime/useTranslatorUpdates.js";
 import { useSeatCities } from "./SeatRulers.jsx";
 import { beforeIdInOrder, enforceMapLayerOrder } from "./mapLayerOrder.js";
 import { seatMarkerCollection, seatMarkersOf } from "./seatMarkers.js";
@@ -24,7 +26,8 @@ const SHAPE_PAINT = {
   "circle-stroke-width": 1.5,
 };
 const LABEL_LAYOUT = {
-  "text-field": ["get", "realmName"],
+  // Under the point, so the ruler's medallion over it covers no name.
+  "text-field": ["format", ["get", "realmName"], {}, ["get", "seatLine"], { "font-scale": 0.85 }],
   "text-font": ["Open Sans Semibold", "Arial Unicode MS Bold"],
   "text-size": 12,
   "text-anchor": "top",
@@ -43,7 +46,8 @@ const SeatMarkers = () => {
   // The markers do not depend on a court view: a campaign that has none (a family or realm start) still shows them.
   const cities = useSeatCities(activeGameId, true);
   const { current: map } = useMap();
-  const { polityOverrides, lostSeatIds } = useWorldState();
+  const { polityOverrides, lostSeatIds, cityRenames } = useWorldState();
+  const updates = useTranslatorUpdates();
   const [palette, setPalette] = useState({});
   const [epoch, setEpoch] = useState(0);
   useEffect(() => {
@@ -61,8 +65,9 @@ const SeatMarkers = () => {
 
   const data = useMemo(() => {
     const colorOf = (id) => rgbCss(palette[id]) ?? polityOverrides?.[id]?.color ?? FALLBACK_COLOR;
-    return seatMarkerCollection(seatMarkersOf({ cities, polityOverrides, lostSeatIds, colorOf }));
-  }, [cities, palette, polityOverrides, lostSeatIds]);
+    const cityLabels = cityLabelOverrides(cityNameReadings(cities, (text) => readNative(text, updates)), cityRenames);
+    return seatMarkerCollection(seatMarkersOf({ cities, polityOverrides, lostSeatIds, cityLabels, colorOf }));
+  }, [cities, palette, polityOverrides, lostSeatIds, cityRenames, updates]);
 
   const shown = data.features.length > 0;
   useEffect(() => {
