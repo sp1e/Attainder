@@ -59,6 +59,29 @@ test("without an updater the routes report unsupported and refuse to act", async
   }
 });
 
+test("the desktop track fetches nothing when the app names no feed", async () => {
+  // Attainder has no release track (electron/releaseFeeds.cjs), so main.cjs hands
+  // server.js an empty OH_DESKTOP_UPDATE_URL, and this test sets none. The banner
+  // must then read nothing, not fall back to another project's releases. Before
+  // any other test asks for the desktop track, so nothing is cached for it yet.
+  const realFetch = globalThis.fetch;
+  const outside = [];
+  globalThis.fetch = (url, init) => {
+    if (String(url).startsWith(base)) return realFetch(url, init);
+    outside.push(String(url));
+    return Promise.reject(new Error("offline"));
+  };
+  globalThis.__ohAutoUpdate = fake().handle;
+  try {
+    const reply = await (await realFetch(`${base}/api/app-update?track=desktop`)).json();
+    assert.deepEqual(outside, [], "fetched a feed nobody named");
+    assert.deepEqual(reply, { autoUpdate: true }, "nothing to offer, and autoUpdate still answered");
+  } finally {
+    globalThis.fetch = realFetch;
+    delete globalThis.__ohAutoUpdate;
+  }
+});
+
 test("status passes the updater's own state through", async () => {
   const updater = fake();
   globalThis.__ohAutoUpdate = updater.handle;

@@ -61,24 +61,38 @@ asarUnpack:
 # has to be repeated here.
 afterPack: ./scripts/mac-adhoc-sign.cjs
 
+# No update feed while Attainder has no release track (electron/releaseFeeds.cjs).
+# This block named upstream Open Historia's beta release, and any upstream build
+# is newer than Attainder's 0.0.0, so a packaged beta would have installed
+# upstream's over itself. `null` rather than leaving the block out: left out,
+# electron-builder picks a GitHub feed by itself whenever GH_TOKEN is set, as it
+# is in the release workflows. server/releaseFeeds.test.js holds this to null
+# until RELEASE_REPO is set, and then to:
+#
+#   publish:
+#     - provider: generic
+#       url: https://github.com/<RELEASE_REPO>/releases/download/desktop-beta
+#       channel: latest
+#
+# What follows is why the block has that shape once there is a track.
+#
 # The beta's own update feed, and the reason it needs one HERE rather than
 # inheriting the stable app's. electron-builder turns this block into the
 # app-update.yml it packs inside the build, and app-update.yml is the only thing
 # electron-updater will read — so without a `publish` block the beta ships with no
 # feed at all and cannot update itself. It cannot inherit the stable one either:
 # package.json's `build` block holds that, and --config replaces that block rather
-# than extending it. Nor can electron-builder guess, because package.json carries
-# no `repository` field.
+# than extending it.
 #
 # `generic` rather than `github`: the github provider resolves the newest release
 # through the GitHub API, which in this repo is the STABLE release — it would walk
 # beta testers straight onto the official app. A generic provider is a dumb URL
 # prefix, so it only ever finds what the beta workflow put at the beta's own tag.
 #
-# The tag is FIXED and deliberately duplicates BETA_UPDATE_MANIFEST in
-# electron/main.cjs, which hardcodes the same one. The two must agree: that URL is
-# what shows the banner, this one is what installs the update behind it, and
-# server/betaPackaging.test.js fails if they drift apart. The workflow's `tag`
+# The tag is FIXED and deliberately duplicates the beta's banner feed in
+# electron/releaseFeeds.cjs, which hardcodes the same one. The two must agree:
+# that URL is what shows the banner, this one is what installs the update behind
+# it, and server/betaPackaging.test.js fails if they drift apart. The workflow's `tag`
 # input deliberately does NOT reach either, so a one-off build published to a
 # private tag still sends its tester back to the main beta line rather than
 # stranding them on a feed nobody will update again.
@@ -92,10 +106,7 @@ afterPack: ./scripts/mac-adhoc-sign.cjs
 # `name` to open-historia-beta before building. Without that the beta and the
 # official app download into ONE pending folder and clean out each other's
 # installers.
-publish:
-  - provider: generic
-    url: https://github.com/Open-Historia/open-historia/releases/download/desktop-beta
-    channel: latest
+publish: null
 
 directories:
   output: release

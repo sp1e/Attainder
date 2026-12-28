@@ -107,13 +107,7 @@
       "scripts/**"
     ],
     "afterPack": "./scripts/mac-adhoc-sign.cjs",
-    "publish": [
-      {
-        "provider": "generic",
-        "url": "https://github.com/Open-Historia/open-historia/releases/download/desktop-stable",
-        "channel": "latest"
-      }
-    ],
+    "publish": null,
     "directories": {
       "output": "release",
       "buildResources": "build"
