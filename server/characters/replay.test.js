@@ -11,6 +11,9 @@ import { createHistoricalCharacterSystem } from './scenarioSeed.js';
 // The goldens were recorded at faab771d, before Task A2. Later tasks may not edit this file or its goldens: a different
 // hash means a random draw moved or a rule changed, and the fix belongs in the code.
 // The setup is courtBalance.test.js's century run: the Charlemagne scenario, no player commands, yearly advances.
+// Re-recorded for Charlemagne 1.5.0 on the owner's ruling R19: the Carolingian and Papal courts now list the Uyghur
+// Khaganate in place of the Tang Empire among their eight foreign realms, and the start carries the 1.5.0 package
+// provenance. With that list and provenance put into a 1.4.0 start, each run gives the new hash, so nothing else moved.
 
 const CHARLEMAGNE = JSON.parse(readFileSync(new URL('../seed/historical/charlemagne-800/scenario.json', import.meta.url), 'utf8')).data;
 const YEARS = 50;
@@ -40,9 +43,9 @@ const digest = (run) => createHash('sha256').update(stableStringify(run)).digest
 // Three runs that between them reach successions, forced abdications, prisoners, ransoms, factions, plots, duels and
 // the family campaign's own representative. The family run ends in 827 when the house dies out, which the loop allows.
 const RUNS = Object.freeze([
-  { polityId: 'carolingian-realm', mode: 'realm', seed: 104729, golden: 'd19bbebf394b6e1b51f55dd58ca866903ecd193d5e912a86e7d54a5ab5175cbd' },
-  { polityId: 'papal-states', mode: 'realm', seed: 321, golden: '4d0e46ecd9bcc540fb59a314c85cc0182ba1eb941d8f851f42c8fae9771f2e3a' },
-  { polityId: 'carolingian-realm', mode: 'family', seed: 104729, golden: '3583c022a25ee7c851cf515bed699f8df152e5f9731043f58d6d2f9f2c3a74db' },
+  { polityId: 'carolingian-realm', mode: 'realm', seed: 104729, golden: 'f25dbf306e6b67a1ea1363dc531c1dfed640519c8cfb779d4175e0ae7d040463' },
+  { polityId: 'papal-states', mode: 'realm', seed: 321, golden: 'f71a0771e9392081f1e4c84fc59b08bfc207ff698b43c70f8d789c76e23e1820' },
+  { polityId: 'carolingian-realm', mode: 'family', seed: 104729, golden: '33dccc97093cdbeae3bc0bd860a59070148c81d5010c0672e2565267b571f290' },
 ]);
 
 for (const { polityId, mode, seed, golden } of RUNS) {
@@ -61,7 +64,7 @@ for (const { polityId, mode, seed, golden } of RUNS) {
 const CORDOBA = 'emirate-of-cordoba', BRIDE = 'test-bride';
 const COMMAND_YEARS = 8;
 const PARTNERS = Object.freeze(['karl-den-yngre', 'pippin-av-italien', 'ludvig-av-akvitanien', 'rotrud', 'berta', 'gisela', 'generated-courtier-1', 'generated-courtier-2']);
-const COMMAND_GOLDEN = '60ac1441c66108d588bff183d12e5c1f965f28eb349cdc17c8e2c4a6d34541e5';
+const COMMAND_GOLDEN = '441452bedd281bc605ded0907b89e7d61636426326466c018371f7c1ea9634a0';
 const COMMAND_TYPES = Object.freeze(['abdicate', 'converse_request', 'envoy_request', 'foreign_marriage', 'hold_feast', 'resolve_story']);
 
 function commandCampaign() {

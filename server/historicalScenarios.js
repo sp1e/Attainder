@@ -4,6 +4,7 @@ import { compareGameDates } from './gameDates.js';
 import { ENGINE_OFFICE_IDS, RESERVED_IDS, playablePolityKind, safeId, validPolityKind } from './characters/courtSeedRules.js';
 import { FAITH_TRADITIONS, failure, sourceRefs, validCourt, validSources, validateHistoricalCourt } from './characters/courtValidation.js';
 import { validateHistoricalStartDate } from './historicalStarts.js';
+import { hasGettySeatSource, isSeatMarkerPolity, validTerritory } from './historicalTerritory.js';
 
 // The court rules and the court validator live in the engine; these names stay exported from here for existing callers.
 export { ENGINE_OFFICE_IDS, RESERVED_IDS, FAITH_TRADITIONS, playablePolityKind, safeId, validPolityKind, validateHistoricalCourt };
@@ -46,6 +47,11 @@ function validSettlements(h, regionMap) {
     if (!coordinate(s.coordinates) || !text(s.nameSv) || !text(s.noteSv) || !sourceRefs(s.sourceIds,h.sources)) return false;
     const region = regionMap.get(s.regionId);
     if (!region) return false;
+    if (s.placement === 'marker') {
+      const polity = h.polities.find(p => p.id === s.polityId);
+      return isSeatMarkerPolity(polity) && polity.kind !== 'non-state' && region.properties.owner === ''
+        && booleanPointInPolygon(s.coordinates,region) && hasGettySeatSource(s,h.sources);
+    }
     if (s.placement === 'contested') return s.polityId === null && list(s.candidatePolityIds).length >= 2
       && unique(s.candidatePolityIds) && s.candidatePolityIds.every(id => h.polities.some(p => p.id === id));
     return s.placement === 'inside' && h.polities.some(p => p.id === s.polityId)
@@ -73,8 +79,9 @@ export function validateHistoricalScenario(input, options = {}) {
       || (game?.gameDate !== undefined && game.gameDate !== date)) return failure('dateMismatch');
     if (!validSources(h.sources)) return failure('invalidSources');
     if (!validIds(h.polities) || !h.polities.every(p => text(p.nameSv) && sourceRefs(p.sourceIds,h.sources)
-      && ['approximate','uncertain'].includes(p.boundary) && validPolityKind(p))) return failure('invalidPolities');
-    const polityIds = new Set(ids(h.polities));
+      && ['approximate','uncertain'].includes(p.boundary) && validPolityKind(p) && validTerritory(p)
+      && (!isSeatMarkerPolity(p) || p.boundary === 'uncertain'))) return failure('invalidPolities');
+    const polityIds = new Set(ids(h.polities)), seatMarkerIds = new Set(ids(h.polities.filter(isSeatMarkerPolity)));
     if (!Object.keys(world.polityOverrides ?? {}).every(id => polityIds.has(id))) return failure('invalidPolities');
     const playable = id => polityIds.has(id) && safeId(id) && playablePolityKind(h.polities.find(p => p.id === id));
     if (!Array.isArray(h.playablePolityIds) || !h.playablePolityIds.length || !unique(h.playablePolityIds)
@@ -87,13 +94,15 @@ export function validateHistoricalScenario(input, options = {}) {
       if (p.owner && !polityIds.has(p.owner)) return failure('invalidOwner');
       if (!['owned','unresolved','non-state','disputed','physical'].includes(p.historical?.status)
         || !sourceRefs(p.historical?.sourceIds,h.sources)
-        || (p.owner ? p.historical.status !== 'owned' : p.historical.status === 'owned')) return failure('invalidOwnership');
+        || (p.owner ? p.historical.status !== 'owned' : p.historical.status === 'owned') || seatMarkerIds.has(p.owner)) return failure('invalidOwnership');
       regionMap.set(p.id,region);
     }
     for (const [id,owner] of Object.entries(world.regionOwnershipOverrides ?? {})) {
       if (!regionMap.has(id) || regionMap.get(id).properties.owner !== owner) return failure('invalidOwner');
     }
-    if (!h.playablePolityIds.every(id => regions.features.some(f => f.properties.owner === id) && record(world.polityOverrides?.[id]))) return failure('missingMapPolity');
+    // A seat-marker realm owns no region feature; its seat settlement stands in for land (validSettlements).
+    if (!h.playablePolityIds.every(id => (seatMarkerIds.has(id) || regions.features.some(f => f.properties.owner === id))
+      && record(world.polityOverrides?.[id]))) return failure('missingMapPolity');
     if (!validSettlements(h,regionMap)) return failure('invalidSettlement');
     if (!h.playablePolityIds.every(id => validCourt(h.courtSeeds?.[id],id,h,date))) return failure('invalidCourt');
     const areas = ['Africa','Asia','Europe','Americas','Oceania','Antarctica'];

@@ -10,8 +10,10 @@ import { activeRepresentative, charge, controlledFamily, rulerOf } from './repre
 // An NPC's ambition is derived on every read and never stored: { ...copy(p) } copies every person field into view.people.
 
 export { COUNCIL_SEATS };
-// The ruler holds no council seat, so no appointment, petition or promise may seat her there.
-export const rulerBarred = (state, office, person) => Boolean(person && office && COUNCIL_SEATS.includes(office.id) && person.id === state.offices.ruler.holderId);
+// The office that governs the seat of a seat-marker realm: the one place the realm holds, where the ruler already sits.
+const governsMarkerSeat = (state, office) => office.kind === 'governor' && state.cities[office.cityId]?.placement === 'marker';
+// The ruler holds no council seat and does not govern a marker seat, so no appointment, petition or promise may put her there.
+export const rulerBarred = (state, office, person) => Boolean(person && office && (COUNCIL_SEATS.includes(office.id) || governsMarkerSeat(state, office)) && person.id === state.offices.ruler.holderId);
 
 const SERVICE = Object.freeze({ opinionWeight: 0.3, dutiful: 10, ambitious: 5, faithful: 70, reliable: 50, reluctant: 30 });
 const INTRIGUE_FACTOR = Object.freeze({ reluctant: 0.75, unreliable: 0.5 });
@@ -48,11 +50,10 @@ function rewardBar(state, person) {
   return isRuler(state, person) ? REFUSALS.ruler : '';
 }
 
-/** The new ruler leaves her council seats: crown calls this. The seat stands vacant with the accession as its reason, and nobody is dismissed. */
+/** The new ruler leaves the offices rulerBarred closes to her: crown calls this. Each stands vacant with the accession as its reason, and nobody is dismissed. */
 export function vacateRulerSeats(state, personId, reason) {
-  for (const officeId of COUNCIL_SEATS) {
-    const office = state.offices[officeId];
-    if (!personId || office?.holderId !== personId) continue;
+  for (const office of Object.values(state.offices)) {
+    if (!personId || office.holderId !== personId || !(COUNCIL_SEATS.includes(office.id) || governsMarkerSeat(state, office))) continue;
     office.holderId = null;
     office.history.push({ personId: null, date: state.date, reason });
   }

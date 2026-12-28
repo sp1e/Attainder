@@ -64,6 +64,19 @@ test("the beta, and a run that is not an install, never ask", async () => {
   assert.equal(shouldRecommendBeta({ fs: memoryFs(), recordFile: "x", isBeta: true }), false);
 });
 
+// Attainder publishes no beta yet (electron/releaseFeeds.cjs): with nowhere to
+// send the player, the question is not asked, and not recorded either, so the
+// first build that has a beta to offer still asks.
+test("with no beta to download, the app never asks, and asks once there is one", async () => {
+  const fs = memoryFs();
+  const none = await run(fs, { betaAvailable: false, response: 0 });
+  assert.equal(none.asked, 0);
+  assert.equal(none.opened, 0);
+  assert.equal(fs.text, null, "nothing recorded");
+  assert.equal(shouldRecommendBeta({ fs: memoryFs(), recordFile: "x", betaAvailable: false }), false);
+  assert.equal((await run(fs)).asked, 1);
+});
+
 test("a record that cannot be written means no question, never one on every start", async () => {
   const fs = { readFileSync: () => { throw new Error("ENOENT"); }, writeFileSync: () => { throw new Error("EACCES"); } };
   assert.equal((await run(fs)).asked, 0);
@@ -81,6 +94,7 @@ test("the app asks once the game is open, and the update screen says the same wi
   const boot = main.slice(main.indexOf("const boot = async"));
   assert.ok(boot.indexOf("recommendBeta({") > boot.indexOf("await mainWindow.loadURL("), "after the game's window has loaded, never in front of an update");
   assert.match(boot, /isBeta: IS_BETA/);
+  assert.match(boot, /betaAvailable: Boolean\(BETA_DOWNLOAD_URL\)/);
   assert.match(boot, /open: \(\) => shell\.openExternal\(BETA_DOWNLOAD_URL\)/);
   const page = readFileSync(new URL("../electron/setup.html", import.meta.url), "utf8");
   assert.ok(page.includes(BETA_QUESTION));

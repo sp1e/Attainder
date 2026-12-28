@@ -1,6 +1,7 @@
 // Reviewed historical facts and explicit gameplay choices. AGPL-3.0-or-later.
 // This module authors data only; runtime activation belongs to the start adapter.
 import { claim,generated,mechanics,generatedPerson,generatedCourtiers,dossierCourt } from './dossier-courts.mjs';
+import { SEAT_MARKER_SOURCES_800,SEAT_MARKER_PLAYABLES_800,SEAT_MARKER_MAP_ONLY_800,SEAT_MARKER_POLITIES_800 } from './seat-marker-courts.mjs';
 export const SOURCE_REVISION = '4b5039e50d8d2464b065bd76ad6086cd4597108d';
 export const EGYPT_CORE_NOTE_SV = 'Kartan visar ett ungefärligt egyptiskt kärnområde som utvecklarna har valt och beskurit. Kontroll längre söderut är oklar; områdets kant återger ingen belagd exakt gräns.';
 export const EGYPT_CORE_SOURCE_IDS = ['egypt','egyptCore','nubiaMet','nubiaMpi','nubiaUcl','hbm'];
@@ -29,6 +30,7 @@ export const sources = {
 const settlement = (seat,polityId) => ({ id: seat.id,nameSv: seat.nameSv,coordinates: seat.coordinates,polityId,regionId: seat.regionId,placement: seat.placement,sourceIds: seat.sourceIds,noteSv: seat.noteSv });
 
 // spec.familyId names the ruling family, so two courts of one package never give one id to two houses.
+// spec.successionNoteSv extends the mechanics note; spec.staffNameSv names the court staff. Both are optional.
 function court({ polityId, seat, spec }) {
   const { religionId,rulerId,partnerId } = spec, rulingFamilyId = spec.familyId ?? 'royal-house';
   const person = (id,name,bornAt,familyId,sex) => generatedPerson(id,name,bornAt,familyId,religionId,sex);
@@ -48,8 +50,8 @@ function court({ polityId, seat, spec }) {
   return { polityId,rulerId,seatId: seat.id,...(spec.successionLaw ? { successionLaw: spec.successionLaw } : {}),people,families,offices,
     religions: [{ id: religionId,name: spec.religionName,leaderId: spec.religionLeaderId ?? 'generated-courtier-3',...(spec.religionTradition === undefined ? {} : { tradition: spec.religionTradition }),claims: { identity: spec.religionClaim, mechanics } }],
     cities: [{ id: seat.id,settlementId: seat.id,name: seat.nameSv,regionId: seat.regionId,familyId: rulingFamilyId,claims: { mechanics } }],
-    mechanics: { status: 'generated',noteSv: 'Resurser, succession, familjegrupper, myndighetsålder och hovämbeten följer spelets regler. De beskriver inte belagda historiska värden.' },
-    ...(spec.contextSv ? { contextSv: spec.contextSv,contextSourceIds: spec.contextSourceIds } : {}) };
+    mechanics: { status: 'generated',noteSv: ['Resurser, succession, familjegrupper, myndighetsålder och hovämbeten följer spelets regler. De beskriver inte belagda historiska värden.',spec.successionNoteSv].filter(Boolean).join(' ') },
+    ...(spec.contextSv ? { contextSv: spec.contextSv,contextSourceIds: spec.contextSourceIds } : {}),...(spec.staffNameSv ? { staffNameSv: spec.staffNameSv } : {}) };
 }
 
 // Charles's household on 25 December 800. Every fact comes from ad800-review.json; birth values are game values.
@@ -59,6 +61,7 @@ const CHARLEMAGNE_SOURCES = {
   naturalEarth: sources.naturalEarth,
   aachen: { ...source('Aachen, TGN 7004799','Getty Research Institute','https://www.getty.edu/vow/TGNFullDisplay?english=Y&find=Aachen&nation=Germany&place=inhabited+place&subjectid=7004799','Coordinates; vocabulary data-services terms','Modern inhabited-place reference','[6.1053,50.7708] marks the modern place, not a palace or a physical presence.','ODC-By-1.0; Getty Thesaurus of Geographic Names, Getty Research Institute'),retrievedAt: '2026-11-07' },
   rome: { ...source('Rome, TGN 7000874','Getty Research Institute','https://www.getty.edu/vow/TGNFullDisplay?english=Y&find=Rome&nation=&place=inhabited+place&subjectid=7000874','Coordinates; vocabulary data-services terms','Modern inhabited-place reference','[12.4833,41.9000] marks the modern place, not a papal frontier.','ODC-By-1.0; Getty Thesaurus of Geographic Names, Getty Research Institute'),retrievedAt: '2026-11-07' },
+  ...SEAT_MARKER_SOURCES_800,
 };
 // Rome is a listed settlement of the package and the seat of the Papal States court; review settlements[0].
 const ROME_800 = { id: 'rome',nameSv: 'Rom',coordinates: [12.4833,41.9],regionId: 'hbm-ad800-222',placement: 'inside',sourceIds: ['rome',...evidence('ce-papal-states','rfa-801-coronation','einhard-28')],noteSv: 'Ungefärlig ortsmarkör från Getty. Staden hör till påvens område på kartan. Karls rike har Aachen som spelsäte och Kyrkostaten har Rom. Karl var här på bokmärkets dag. Titeln patricius gav den dagen vika för kejsartiteln.' };
@@ -173,6 +176,7 @@ const INCA_1500 = dossierPlayable('inca-empire','elective',['Kuntur Rimaq','Qori
 // A dossier playable is { polityId, successionLaw, dossier: { courtierNames, courtierBornAt, religionLeader? } } and takes its seat and court from the dossier.
 // The primary may be one too: the package then carries successionLaw and dossier in place of seat and court.
 // contextSv and coverageNotePrefixSv may be functions of the playable polity names; namePlayables() fills them in.
+// seatMarkerPolities: polity records of realms shown by their seat alone (seatMarkerPolityRecords).
 const AUTHORED_PACKAGES = {
   'egypt-3000bc': {
     sources,polityId: 'egypt-early-dynastic',contentVersion: '1.1.0',bookmarkDate: '-3000-01-01',eraLabelSv: 'Cirka 3000 f.Kr.',
@@ -214,14 +218,15 @@ const AUTHORED_PACKAGES = {
     },
   },
   'charlemagne-800': {
-    sources: CHARLEMAGNE_SOURCES,polityId: 'carolingian-realm',contentVersion: '1.4.0',namePoolId: 'frankish-saint-germain-823-829',bookmarkDate: '0800-12-25',eraLabelSv: '800 e.Kr.',
+    sources: CHARLEMAGNE_SOURCES,polityId: 'carolingian-realm',contentVersion: '1.5.0',namePoolId: 'frankish-saint-germain-823-829',bookmarkDate: '0800-12-25',eraLabelSv: '800 e.Kr.',
     seat: { id: 'aachen',nameSv: 'Aachen',coordinates: [6.1053,50.7708],regionId: 'hbm-ad800-151',placement: 'inside',sourceIds: ['aachen',...evidence('rfa-800-itinerary','rfa-801-coronation','einhard-28')],noteSv: 'Ungefärlig ortsmarkör från Getty. Vald som spelsäte. Karl lämnade Aachen i mars 800 och återvände under året, men på bokmärkets dag var han i Rom.' },
-    otherSettlements: [settlement(ROME_800,'papal-states')],
-    extraPlayables: [PAPAL_STATES_800,...AD800_DOSSIER_PLAYABLES],
+    otherSettlements: [settlement(ROME_800,'papal-states'),...SEAT_MARKER_MAP_ONLY_800],
+    extraPlayables: [PAPAL_STATES_800,...AD800_DOSSIER_PLAYABLES,...SEAT_MARKER_PLAYABLES_800],
     contextSv: names => `Juldagen år 800. Spelbara riken: ${listSv(names)}. Du möter dokumenterade personer med genererade spelvärden och genererade hovmän.`,
     calendarNoteSuffixSv: ' Riksannalerna räknar året från jul och för kröningen under 801.',
-    coverageNotePrefixSv: names => `Av 225 former i källkartan har 11 godkänts som ungefärliga områden. ${names.length} riken är spelbara. Karls hov visar Bertas, Giselas, Teoderadas, Hiltruds och Ruodhaids överlevnad som osäker. Leo III:s födelsedatum och hovmän är genererade. `,
+    coverageNotePrefixSv: names => `Av 225 former i källkartan har 11 godkänts som ungefärliga områden. ${names.length} riken är spelbara. Copán, Aguateca och Uiguriska khaganatet visas bara med sitt säte, utan ritat område. Copáns och Aguatecas härskare visas med osäker överlevnad. Hovmännen i de tre hoven är genererade. Karls hov visar Bertas, Giselas, Teoderadas, Hiltruds och Ruodhaids överlevnad som osäker. Leo III:s födelsedatum och hovmän är genererade. `,
     coverageBaseNoteSv: COVERAGE_BASE_NOTE_NO_CLAIM_SV,
+    seatMarkerPolities: SEAT_MARKER_POLITIES_800,
     polity: { nameSv: 'Karls rike (karolingiska riket)',sourceIds: ['hbm',...evidence('einhard-15','rfa-781-kings','rfa-800-itinerary','rfa-800-italy','rfa-797-barcelona','rfa-801-barcelona','rfa-799-brittany','rfa-806-venice','rfa-810-venice','rfa-810-treaty','rfa-801-aftermath','ce-papal-states')],extra: {},noteSv: 'Spelaggregat över Karls områden. Pippin och Ludvig smordes 781 till kungar i Italien och Akvitanien. Likformigt styre är inte belagt, och kartan ger ingen exakt gräns.' },
     court: {
       religionId: 'latin-church',rulerId: 'karl',partnerId: null,
@@ -373,6 +378,13 @@ export function authoredScenario(contentId,{ dossier = null,namePools = {},faith
     playablePolityIds: [polityId,...extras.map(e => e.polityId)],settlements: [seat,...extraSeats(a,seats),...(a.otherSettlements ?? [])],courtSeeds,
     ...(borderTribeList ? { tribes: borderTribeList } : {}),
   };
+}
+
+// Seat-marker polity records: realms with a sourced seat and no mapped land. The builder appends them after the
+// mapped polities, in this order. Only the AD 800 package has them.
+export function seatMarkerPolityRecords(contentId) {
+  if (!Object.hasOwn(AUTHORED_PACKAGES,contentId)) throw new Error(`Unknown historical scenario: ${contentId}`);
+  return [...(AUTHORED_PACKAGES[contentId].seatMarkerPolities ?? [])];
 }
 
 // The package texts that name the playable polities. The builder calls this once every polity record is in place.

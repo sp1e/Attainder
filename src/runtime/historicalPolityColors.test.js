@@ -21,16 +21,18 @@ test("the builder's palette is the one the packages were built with", () => {
   for (const colour of all) assert.match(colour, /^#[0-9a-f]{6}$/);
 });
 
-test("Charlemagne's ten realms get ten colours, and the first holder of each keeps its own", () => {
+test("Charlemagne's sixteen realms get sixteen colours, and the first holder of each keeps its own", () => {
+  // Sixteen since Charlemagne 1.5.0: the ten mapped realms, then the six seat-marker polities (Copán, Aguateca,
+  // the Uyghur Khaganate, Tikal, Calakmul, Palenque), whose seats are drawn in the realm's colour.
   const shipped = packageWorld("charlemagne-800");
   const before = colours(shipped.polityOverrides);
-  assert.equal(new Set(Object.values(before)).size, 6, "ten realms in six colours as shipped");
+  assert.equal(new Set(Object.values(before)).size, 6, "sixteen realms in six colours as shipped");
   const after = colours(withDistinctPolityColors(shipped.polityOverrides, shipped));
-  assert.equal(Object.keys(after).length, 10);
-  assert.equal(new Set(Object.values(after)).size, 10);
+  assert.equal(Object.keys(after).length, 16);
+  assert.equal(new Set(Object.values(after)).size, 16);
   const ids = shipped.historicalScenario.polities.map((polity) => polity.id);
   for (const id of ids.slice(0, 6)) assert.equal(after[id], before[id], id);
-  assert.deepEqual(ids.slice(6).map((id) => after[id]), EXTRA_REALM_COLOURS.slice(0, 4), "in the scenario's order");
+  assert.deepEqual(ids.slice(6).map((id) => after[id]), EXTRA_REALM_COLOURS.slice(0, 10), "in the scenario's order");
   // The two pairs that border each other on the map.
   assert.notEqual(after["duchy-of-benevento"], after["papal-states"]);
   assert.notEqual(after["kingdom-of-asturias"], after["byzantine-empire"]);
@@ -67,7 +69,7 @@ test("only the builder's shared colours are replaced", () => {
 test("both readers of the world make the repair", () => {
   const shipped = packageWorld("charlemagne-800");
   const normalized = normalizeWorldState(shipped);
-  assert.equal(new Set(Object.values(colours(normalized.polityOverrides))).size, 10);
+  assert.equal(new Set(Object.values(colours(normalized.polityOverrides))).size, 16);
   assert.equal(normalized.polityOverrides["papal-states"].color, EXTRA_REALM_COLOURS[3]);
   const store = fs.readFileSync(new URL("../Game/Map/useWorldState.js", import.meta.url), "utf8");
   assert.match(store, /withDistinctPolityColors\(withHistoricalPolityNames\(state\?\.polityOverrides \?\? EMPTY_OBJECT, state\), state\)/);

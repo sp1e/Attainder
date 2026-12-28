@@ -35,6 +35,16 @@
     "reason": "technical"
   },
   {
+    "file": "server/seed/historical/seat-marker-courts.mjs",
+    "text": "https://dergipark.org.tr/en/download/article-file/3797515",
+    "reason": "not-swedish"
+  },
+  {
+    "file": "server/seed/historical/seat-marker-courts.mjs",
+    "text": "https://www.dainst.org/en/research/projects/noslug/5297",
+    "reason": "not-swedish"
+  },
+  {
     "file": "src/Editor/topologySweep.js",
     "text": "en-US",
     "reason": "technical"
@@ -105,6 +115,16 @@
     "reason": "technical"
   },
   {
+    "file": "src/Game/DynastyStartCard.jsx",
+    "text": "atlas",
+    "reason": "technical"
+  },
+  {
+    "file": "src/Game/DynastyStartCard.jsx",
+    "text": "Community",
+    "reason": "not-swedish"
+  },
+  {
     "file": "src/Game/GameUI/cheats.jsx",
     "text": "Under construction",
     "reason": "not-swedish"
@@ -123,6 +143,16 @@
     "file": "src/Game/Selection/Features.jsx",
     "text": "Under construction",
     "reason": "not-swedish"
+  },
+  {
+    "file": "src/Game/startAtlas/savedGameDates.js",
+    "text": "en-GB",
+    "reason": "not-swedish"
+  },
+  {
+    "file": "src/Game/startAtlas/seatPins.js",
+    "text": "Ö",
+    "reason": "technical"
   },
   {
     "file": "src/runtime/characterLanguage.js",

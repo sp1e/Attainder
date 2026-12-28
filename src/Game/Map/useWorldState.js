@@ -16,6 +16,7 @@ import { normalizeGroupAreas, normalizeGroups } from "../../runtime/groups.js";
 
 const EMPTY_OBJECT = Object.freeze({});
 const EMPTY_MARKERS = Object.freeze([]);
+const EMPTY_IDS = Object.freeze([]);
 
 let sharedState = null;
 let publishedState = null;
@@ -172,6 +173,8 @@ const deriveMapState = (state) => ({
     return { groups, groupAreas: normalizeGroupAreas(state.groupAreas, groups) };
   })(),
   markers: Array.isArray(state?.markers) ? state.markers : EMPTY_MARKERS,
+  // Settlements whose seat was lost: their seat markers are not drawn.
+  lostSeatIds: Array.isArray(state?.lostSeatIds) ? state.lostSeatIds : EMPTY_IDS,
   cityRenames: state?.cityRenames ?? EMPTY_OBJECT,
   cityPopulations: state?.cityPopulations ?? EMPTY_OBJECT,
   labelFont: state?.labelFont ?? "",
@@ -200,6 +203,7 @@ const sameMapState = (prev, next) =>
   prev.cityPopulations === next.cityPopulations &&
   prev.groups === next.groups &&
   prev.groupAreas === next.groupAreas &&
+  prev.lostSeatIds === next.lostSeatIds &&
   prev.polityOverrides === next.polityOverrides;
 
 const stabilizeMapStateReferences = (prev, next) => {
@@ -221,6 +225,9 @@ const stabilizeMapStateReferences = (prev, next) => {
     polityOverrides: areEqualStructured(prev.polityOverrides, next.polityOverrides)
       ? prev.polityOverrides
       : next.polityOverrides,
+    lostSeatIds: areEqualStructured(prev.lostSeatIds, next.lostSeatIds)
+      ? prev.lostSeatIds
+      : next.lostSeatIds,
     markers: areEqualStructured(prev.markers, next.markers)
       ? prev.markers
       : next.markers,

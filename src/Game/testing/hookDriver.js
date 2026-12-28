@@ -32,6 +32,8 @@ export function createHookDriver() {
     },
     useCallback: (callback) => callback,
     useMemo: (factory) => factory(),
+    // No concurrent rendering here: the deferred value is the value.
+    useDeferredValue: (value) => value,
   };
 
   function expand(node, path) {
@@ -40,6 +42,8 @@ export function createHookDriver() {
     if (Array.isArray(node)) return node.map((child, index) => expand(child, `${path}.${child?.key ?? index}`));
     const { type, props } = node;
     if (type === React.Fragment) return expand(props.children, path);
+    // memo(Component) renders as the component it wraps.
+    if (type?.$$typeof === Symbol.for("react.memo")) return expand({ ...node, type: type.type }, path);
     if (typeof type === "function") {
       const outer = scope;
       scope = { path: `${path}/${type.name || "Component"}`, counter: 0 };

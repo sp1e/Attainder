@@ -47,7 +47,9 @@ const readJson = file => JSON.parse(readFileSync(file, 'utf8'));
 const editJson = (file, change) => { const value = readJson(file); change(value); writeFileSync(file, JSON.stringify(value, null, 2)); };
 
 const AD800_POLITIES = ['carolingian-realm', 'papal-states', 'tang-empire', 'abbasid-caliphate', 'byzantine-empire', 'silla',
-  'emirate-of-cordoba', 'aghlabid-emirate', 'kingdom-of-asturias', 'duchy-of-benevento'];
+  'emirate-of-cordoba', 'aghlabid-emirate', 'kingdom-of-asturias', 'duchy-of-benevento', 'copan', 'aguateca', 'uyghur-khaganate'];
+// The kind of each AD 800 playable polity: ten states, then the seat-marker courts.
+const AD800_KINDS = [...AD800_POLITIES.slice(0, 10).map(() => 'state'), 'city-state', 'city-state', 'confederation'];
 
 test('the catalog carries a summary for each start and a later read builds none again', () => withLibrary(root => {
   runStore(root, `
@@ -65,7 +67,7 @@ test('the catalog carries a summary for each start and a later read builds none 
     assert.deepEqual(library.historicalSummary, karl.historicalSummary);
   `);
   const stored = readJson(scenarioFile(root, 'charlemagne-800', 'scenario.json')).historicalSummary;
-  assert.equal(stored.schema, 5);
+  assert.equal(stored.schema,6);
   // Size and modification time of world.json, game.json, regions.geojson and cities.geojson.
   assert.match(stored.sourceStamp, /^(\d+:[\d.]+:){3}\d+:[\d.]+$/);
   // The default world.json is parsed once per version on disk (syncBuiltInScenarioSeedDate), and
@@ -135,7 +137,7 @@ test('a meta from before summaries gains one on the first catalog read and keeps
     assert.equal(egypt.historicalStart, null, 'the copy a restored campaign uses is not offered');
   `);
   const { historicalSummary, ...after } = readJson(metaPath);
-  assert.equal(historicalSummary.schema, 5);
+  assert.equal(historicalSummary.schema,6);
   assert.deepEqual(after, before, 'updatedAt and the other fields are as they were');
   const { historicalSummary: johnSummary, ...defaultAfter } = readJson(defaultPath);
   assert.equal(johnSummary.contentId, 'john-1200');
@@ -157,12 +159,12 @@ test('a summary stored under schema 1 is built again from world.json on the next
   runStore(root, `
     store.ensureScenarioStore(); worldReads.clear();
     const karl = entry('charlemagne-800');
-    assert.equal(karl.historicalSummary.schema, 5);
+    assert.equal(karl.historicalSummary.schema,6);
     assert.deepEqual(karl.historicalSummary.polities.map(p => p.contextSv), ${JSON.stringify(courtTexts)});
     assert.equal(reads('charlemagne-800'), 1, 'the old summary is rebuilt from world.json');
   `);
   const stored = readJson(metaPath).historicalSummary;
-  assert.equal(stored.schema, 5);
+  assert.equal(stored.schema,6);
   assert.ok(stored.polities.every(p => Object.hasOwn(p, 'contextSv')), 'the rebuilt summary is cached');
 }));
 
@@ -177,13 +179,13 @@ test('a summary stored under schema 2 is built again with each polity kind', () 
   runStore(root, `
     store.ensureScenarioStore(); worldReads.clear();
     const karl = entry('charlemagne-800');
-    assert.equal(karl.historicalSummary.schema, 5);
-    assert.deepEqual(karl.historicalSummary.polities.map(p => p.kind), ${JSON.stringify(AD800_POLITIES.map(() => 'state'))});
+    assert.equal(karl.historicalSummary.schema,6);
+    assert.deepEqual(karl.historicalSummary.polities.map(p => p.kind), ${JSON.stringify(AD800_KINDS)});
     assert.equal(reads('charlemagne-800'), 1, 'the old summary is rebuilt from world.json');
   `);
   const stored = readJson(metaPath).historicalSummary;
-  assert.equal(stored.schema, 5);
-  assert.ok(stored.polities.every(p => p.kind === 'state'), 'the rebuilt summary is cached');
+  assert.equal(stored.schema,6);
+  assert.deepEqual(stored.polities.map(p => p.kind), AD800_KINDS, 'the rebuilt summary is cached');
 }));
 
 test('a summary stored under schema 3 is built again with map coverage', () => withLibrary(root => {
@@ -197,12 +199,12 @@ test('a summary stored under schema 3 is built again with map coverage', () => w
   runStore(root, `
     store.ensureScenarioStore(); worldReads.clear();
     const karl = entry('charlemagne-800');
-    assert.equal(karl.historicalSummary.schema, 5);
+    assert.equal(karl.historicalSummary.schema,6);
     assert.equal(karl.historicalSummary.mapCoverage.unownedFeatureCount, 214);
     assert.equal(reads('charlemagne-800'), 1, 'the old summary is rebuilt from world.json');
   `);
   const stored = readJson(metaPath).historicalSummary;
-  assert.equal(stored.schema, 5);
+  assert.equal(stored.schema,6);
   assert.ok(Object.hasOwn(stored, 'mapCoverage'), 'the rebuilt summary is cached');
 }));
 
@@ -218,11 +220,28 @@ test('a summary stored under schema 4 is built again with each court mechanics n
   runStore(root, `
     store.ensureScenarioStore(); worldReads.clear();
     const aztec = entry('world-1500');
-    assert.equal(aztec.historicalSummary.schema, 5);
+    assert.equal(aztec.historicalSummary.schema,6);
     assert.deepEqual(aztec.historicalSummary.polities.map(p => p.mechanicsNoteSv), ${JSON.stringify(['aztec-empire', 'inca-empire'].map(id => courtSeeds[id].mechanics.noteSv))});
     assert.equal(reads('world-1500'), 1, 'the old summary is rebuilt from world.json');
   `);
-  assert.equal(readJson(metaPath).historicalSummary.schema, 5, 'the rebuilt summary is cached');
+  assert.equal(readJson(metaPath).historicalSummary.schema, 6, 'the rebuilt summary is cached');
+}));
+
+test('a summary stored under schema 5 is built again with each polity territory mode', () => withLibrary(root => {
+  runStore(root, 'entry("charlemagne-800");');
+  const metaPath = scenarioFile(root, 'charlemagne-800', 'scenario.json');
+  editJson(metaPath, meta => {
+    meta.historicalSummary.schema = 5;
+    for (const polity of meta.historicalSummary.polities) delete polity.territoryMode;
+  });
+  runStore(root, `
+    store.ensureScenarioStore(); worldReads.clear();
+    const karl = entry('charlemagne-800');
+    assert.equal(karl.historicalSummary.schema, 6);
+    assert.deepEqual(karl.historicalSummary.polities.filter(p => p.territoryMode === 'seat-marker').map(p => p.id), ['copan', 'aguateca', 'uyghur-khaganate']);
+    assert.equal(reads('charlemagne-800'), 1, 'the old summary is rebuilt from world.json');
+  `);
+  assert.equal(readJson(metaPath).historicalSummary.schema, 6, 'the rebuilt summary is cached');
 }));
 
 test('a stored start whose map lacks a playable polity is left off, and a new map file rebuilds the summary', () => withLibrary(root => {
@@ -236,7 +255,7 @@ test('a stored start whose map lacks a playable polity is left off, and a new ma
     for (const id of ['default', 'egypt-3000bc', 'world-1500']) assert.equal(entry(id).historicalSummary.invalid, undefined, id);
   `);
   writeFileSync(regionsPath, JSON.stringify(regions));
-  runStore(root, 'assert.equal(entry("charlemagne-800").historicalSummary.polities.length, 10);');
+  runStore(root, 'assert.equal(entry("charlemagne-800").historicalSummary.polities.length, 13);');
 }));
 
 test('a stored start whose papal ruler is gone from the court is left off and the others stay', () => withLibrary(root => {
@@ -266,7 +285,7 @@ test('a stat error on one scenario leaves the catalog loading and caches nothing
     const egypt = entry('egypt-3000bc');
     assert.equal(egypt.historicalSummary.eraId, 'bronze-age', 'the summary is built from the files');
     assert.equal(egypt.historicalSummary.sourceStamp, null);
-    assert.equal(entry('charlemagne-800').historicalSummary.polities.length, 10, 'the other starts still load');
+    assert.equal(entry('charlemagne-800').historicalSummary.polities.length, 13, 'the other starts still load');
     const meta = JSON.parse(fs.readFileSync(path.join(scenariosDir, 'egypt-3000bc', 'scenario.json'), 'utf8'));
     assert.notEqual(meta.historicalSummary?.sourceStamp, null, 'no summary with an unknown stamp is cached');
   `);

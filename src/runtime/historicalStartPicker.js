@@ -60,3 +60,22 @@ export function groupHistoricalStartRows(rows, query) {
     })).filter(era => era.rows.length > 0),
   })).filter(region => region.eras.length > 0);
 }
+
+// The Atlas list: one group per start in date order, each holding its regions in HISTORICAL_REGIONS
+// order and their rows by name. `labelSv` is the start's own label ("800 e.Kr.") and `eraLabelSv`
+// the era it falls in. The search filters as groupHistoricalStartRows does; empty groups drop out.
+export function groupStartRowsByStart(rows, query) {
+  const needle = foldSearchText(query);
+  const shown = needle ? rows.filter(row => row.searchText.includes(needle)) : rows;
+  const starts = new Map();
+  for (const row of rows) if (!starts.has(row.scenarioId)) starts.set(row.scenarioId, row);
+  return [...starts.values()].sort((a, b) => compareGameDates(a.date, b.date) || a.scenarioId.localeCompare(b.scenarioId))
+    .map(first => ({
+      scenarioId: first.scenarioId, date: first.date, labelSv: first.eraLabelSv, eraId: first.eraId, eraLabelSv: ERA_BY_ID.get(first.eraId).labelSv,
+      regions: HISTORICAL_REGIONS.map(region => ({
+        regionId: region.id, labelSv: region.labelSv,
+        rows: shown.filter(row => row.scenarioId === first.scenarioId && row.regionId === region.id)
+          .sort((a, b) => a.polityName.localeCompare(b.polityName, 'sv')),
+      })).filter(region => region.rows.length > 0),
+    })).filter(start => start.regions.length > 0);
+}

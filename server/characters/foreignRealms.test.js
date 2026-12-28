@@ -24,8 +24,10 @@ function years(state, count) {
 
 test('a historical court starts with the eight nearest courts of its package, ruling families only', () => {
   const state = court();
+  // Since Charlemagne 1.5.0 the Uyghur Khaganate is a playable court. Its seat Ordu-Baliq lies nearer Aachen than
+  // Chang'an does, so it takes the eighth place and the Tang Empire drops out (spec R19). The Maya courts lie farther.
   assert.deepEqual(state.foreignRealms.map((realm) => realm.id), ['papal-states', 'kingdom-of-asturias', 'duchy-of-benevento', 'emirate-of-cordoba',
-    'aghlabid-emirate', 'byzantine-empire', 'abbasid-caliphate', 'tang-empire']);
+    'aghlabid-emirate', 'byzantine-empire', 'abbasid-caliphate', 'uyghur-khaganate']);
   const rome = realmOf(state, 'papal-states');
   assert.deepEqual({ seat: rome.seatName, near: rome.distanceKm > 1000 && rome.distanceKm < 1200, ruler: rome.people[rome.rulerId].name }, { seat: 'Rom', near: true, ruler: 'Leo III' });
   const abbasid = realmOf(state, 'abbasid-caliphate');

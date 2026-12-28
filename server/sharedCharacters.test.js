@@ -46,7 +46,7 @@ test('installed layout validates and constructs both historical courts with no s
   const fixture = fs.mkdtempSync(path.join(os.tmpdir(), 'attainder-installed-'));
   try {
     fs.mkdirSync(path.join(fixture, 'server'));
-    for (const name of ['characters', 'gameDates.js', 'historicalStarts.js', 'historicalScenarios.js']) fs.cpSync(new URL(`./${name}`, import.meta.url), path.join(fixture, 'server', name), { recursive: true });
+    for (const name of ['characters', 'gameDates.js', 'historicalStarts.js', 'historicalScenarios.js', 'historicalTerritory.js']) fs.cpSync(new URL(`./${name}`, import.meta.url), path.join(fixture, 'server', name), { recursive: true });
     fs.writeFileSync(path.join(fixture, 'package.json'), JSON.stringify({ type: 'module' }));
     // Production dependency resolution only; no checkout source tree is linked.
     fs.symlinkSync(path.resolve('node_modules'), path.join(fixture, 'node_modules'), 'junction');

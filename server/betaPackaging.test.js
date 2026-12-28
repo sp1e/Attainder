@@ -5,8 +5,9 @@
 // nothing at runtime checks:
 //
 //   electron-builder.beta.yml      what is installed, and where it looks for updates
-//   electron/main.cjs              what the running app thinks it is, and where the
-//                                  update BANNER polls
+//   electron/main.cjs              what the running app thinks it is
+//   electron/releaseFeeds.cjs      where the update BANNER polls, once there is a
+//                                  release track to poll
 //   .github/workflows/desktop-beta.yml  where the build is actually published
 //   package.json                   the stable build, which none of this may touch
 //
@@ -18,7 +19,11 @@
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import test from "node:test";
+
+const require = createRequire(import.meta.url);
+const { RELEASE_REPO, feedsFor } = require("../electron/releaseFeeds.cjs");
 
 const read = (relative) => fs.readFileSync(new URL(`../${relative}`, import.meta.url), "utf8");
 
@@ -57,18 +62,20 @@ const tagOf = (url) => {
 };
 
 test("the beta's two update feeds and its workflow name one tag", () => {
-  // What electron-updater downloads from (app-update.yml is built from this).
-  const installerFeed = tagOf(value(block(builderYml, "publish"), "url"));
   // What makes the banner appear: server.js polls this and compares build ids.
-  const bannerFeed = tagOf(mainCjs.match(/BETA_UPDATE_MANIFEST\s*=\s*"([^"]+)"/s)?.[1]
-    ?? mainCjs.match(/BETA_UPDATE_MANIFEST\s*=\s*\r?\n\s*"([^"]+)"/)?.[1]
-    ?? "");
+  // Attainder has no release track yet, so the feed is asked for a repository's.
+  const bannerFeed = tagOf(feedsFor({ repo: RELEASE_REPO || "owner/repo", isBeta: true }).bannerManifest);
   // Where the workflow actually puts the build.
   const published = workflow.match(/TAG:\s*\$\{\{\s*inputs\.tag\s*\|\|\s*'([^']+)'\s*\}\}/)?.[1];
 
-  assert.equal(installerFeed, "desktop-beta");
-  assert.equal(bannerFeed, installerFeed, "the banner would announce an update the installer feed cannot find");
-  assert.equal(published, installerFeed, "the build is published somewhere neither feed reads");
+  assert.equal(bannerFeed, "desktop-beta");
+  assert.equal(published, bannerFeed, "the build is published somewhere neither feed reads");
+  // What electron-updater downloads from (app-update.yml is built from this).
+  // With no release track there is none (server/releaseFeeds.test.js).
+  if (RELEASE_REPO) {
+    const installerFeed = tagOf(value(block(builderYml, "publish"), "url"));
+    assert.equal(installerFeed, bannerFeed, "the banner would announce an update the installer feed cannot find");
+  }
 });
 
 test("the beta is a different application from the stable build", () => {
@@ -91,11 +98,19 @@ test("the beta is a different application from the stable build", () => {
   assert.match(mainCjs, /const \{ BETA_APP_NAME, readChannel \} = require\("\.\/channel\.cjs"\);/);
   assert.match(read("electron/bootstrap.cjs"), /if \(readChannel\(__dirname\) === "beta"\) app\.setName\(BETA_APP_NAME\);/);
 
+  const repo = RELEASE_REPO || "owner/repo";
   assert.notEqual(
-    tagOf(value(block(builderYml, "publish"), "url")),
-    tagOf(stable.publish[0].url),
-    "the beta would publish into the stable app's update feed",
+    feedsFor({ repo, isBeta: true }).bannerManifest,
+    feedsFor({ repo }).bannerManifest,
+    "the beta would read the stable app's update feed",
   );
+  if (RELEASE_REPO) {
+    assert.notEqual(
+      tagOf(value(block(builderYml, "publish"), "url")),
+      tagOf(stable.publish[0].url),
+      "the beta would publish into the stable app's update feed",
+    );
+  }
 });
 
 test("latest.json offers files electron-builder actually produces", () => {

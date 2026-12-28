@@ -36,11 +36,21 @@ test('the report lists every start with its counts', () => {
   const summary = tableRows(rendered, '## Summary');
   assert.equal(summary.length, 4);
   assert.deepEqual(summary.map(row => row.split('|')[1].trim()), SHIPPED_HISTORICAL_PACKAGES);
-  assert.deepEqual(summary.map(row => row.split('|')[7].trim()), ['137', '214', '289', '280']);
+  assert.deepEqual(summary.map(row => row.split('|')[8].trim()), ['137', '214', '289', '280']);
   assert.match(rendered, /Västra Xia/);
   assert.match(rendered, /Chimú/);
   assert.ok(rendered.includes('The public inventory derivative `server/seed/historical/coverage/inventory.json` is not published yet. The request to Codex is in `docs/development/CODEX-HANDOVER.md`.'));
   assert.ok(rendered.endsWith('\n') && !rendered.includes('\r'));
+});
+
+test('the report counts seat-only realms in the summary and marks them in the playable table', () => {
+  const lines = rendered.split('\n');
+  assert.ok(lines.includes('| Start | Date | Content version | Playable | Seat-only | Map-only | Review features | Withheld control | Sources |'));
+  assert.ok(lines.includes('| Id | Swedish name | Kind | Territory | Region | Seat | Sources |'));
+  assert.deepEqual(tableRows(rendered, '## Summary').map(row => row.split('|')[5].trim()), ['0', '3', '0', '0']);
+  const territoryOf = id => rendered.split('\n').find(line => line.startsWith(`| ${id} |`)).split('|')[4].trim();
+  for (const id of ['copan', 'aguateca', 'uyghur-khaganate']) assert.equal(territoryOf(id), 'seat-marker', id);
+  assert.equal(territoryOf('carolingian-realm'), 'mapped');
 });
 
 test('the report renders the inventory tables', () => {
