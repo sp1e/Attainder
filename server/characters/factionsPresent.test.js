@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addGameMonths } from '../gameDates.js';
-import { actionHooks, createCharacterSystem, getCharacterPresentation, normalizeCharacterSystem } from './index.js';
+import { createCharacterSystem, getCharacterPresentation, normalizeCharacterSystem } from './index.js';
 import { bandFor } from './actionOdds.js';
 import { stressPressureStep } from './breakdowns.js';
 import { validateCourt } from './court.js';
@@ -35,7 +35,7 @@ const HIT = streamWith((roll) => roll < 1);
 
 // A reign old enough for a faction. The four adult Namars stand at about 25 from the first day, every other house below the threshold.
 const ready = (options = {}, months = GRACE_MONTHS) => { const state = base(options); state.reign.startedAt = addGameMonths(state.date, -months); return state; };
-const step = (state, events = []) => { factionStep(state, events, actionHooks(state)); return events; };
+const step = (state, events = []) => { factionStep(state, events); return events; };
 const stepOn = (state, stream) => { state.plotRngState = stream; return step(state); };
 function record(state, fields = {}) {
   return { id: `faction-${++state.sequence}`, targetRulerId: state.reign.rulerId, leaderId: NAMAR, claimantId: SERA, memberIds: [NAMAR, DARA, KELAN], knownMemberIds: [], formedAt: state.date, status: 'active', outcome: null, quietUntil: null, ultimatumAt: null, dueAt: null, storyId: null, concessions: 0, closedAt: null, ...fields };

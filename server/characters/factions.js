@@ -11,6 +11,7 @@ import { isAdultCharacter } from './characterCapacity.js';
 import { getPersonalOpinion, logEvent, openStory, opinionCause } from './ledger.js';
 import { activeRepresentative, canRule, charge, rulerOf, stressFor } from './representation.js';
 import { rulerCandidates } from './succession.js';
+import { familySupport } from './support.js';
 
 // Factions: discontented nobles gather against the ruler in secret, and the spymaster uncovers them a person at a time. A record is { id: 'faction-<n>', targetRulerId, leaderId, claimantId, memberIds, knownMemberIds, formedAt, status, outcome, quietUntil, ultimatumAt, dueAt, storyId, concessions, closedAt } and lives in state.factions. memberIds and knownMemberIds stay sorted, every known member is a member, and one faction lives at a time.
 // Silence is a hard rule. A forecast passes event text to the model, so forming, joining, leaving and dissolving write no event, no memory and no log line. A discovery logs and its text names nobody. While a faction lives, presentFactions is the only reader that reveals names, and only known ones.
@@ -110,10 +111,10 @@ function natureTerm(state, person, rulerId) {
 }
 
 /** How much a person holds against the crown. Unrounded, and never shown. */
-export function discontentOf(state, person, hooks) {
+export function discontentOf(state, person) {
   const ruler = rulerOf(state), family = state.families[person.familyId];
   const opinion = ruler ? getPersonalOpinion(state, person.id, ruler.id) : 0;
-  const realm = (DISCONTENT.supportBase - hooks.familySupport(family)) * DISCONTENT.support + (DISCONTENT.legitimacyBase - state.realm.legitimacy) * DISCONTENT.legitimacy;
+  const realm = (DISCONTENT.supportBase - familySupport(state, family)) * DISCONTENT.support + (DISCONTENT.legitimacyBase - state.realm.legitimacy) * DISCONTENT.legitimacy;
   return -opinion * DISCONTENT.opinion + realm - family.grievance * DISCONTENT.grievance + natureTerm(state, person, ruler?.id) + fearTerm(person);
 }
 
@@ -142,22 +143,22 @@ export function factionStrength(state, faction) {
 }
 
 // Free adults outside the ruler's family, at the threshold, in id order.
-function restless(state, hooks) {
+function restless(state) {
   const rulingFamilyId = rulerOf(state).familyId;
   const eligible = (person) => person.familyId !== rulingFamilyId && isFree(state, person);
-  return Object.values(state.people).filter((person) => eligible(person) && discontentOf(state, person, hooks) >= DISCONTENT_THRESHOLD).sort(byId);
+  return Object.values(state.people).filter((person) => eligible(person) && discontentOf(state, person) >= DISCONTENT_THRESHOLD).sort(byId);
 }
 
-function mostDiscontented(state, people, hooks) {
-  const rows = people.map((person) => ({ person, discontent: discontentOf(state, person, hooks) }));
+function mostDiscontented(state, people) {
+  const rows = people.map((person) => ({ person, discontent: discontentOf(state, person) }));
   return rows.sort((a, b) => b.discontent - a.discontent || byId(a.person, b.person)).map((row) => row.person);
 }
 
 // Silent by rule: no event, no memory and no log line. The founders are the three most discontented; anyone else at the threshold joins on a later year's draw.
-function formFaction(state, hooks) {
-  const founders = mostDiscontented(state, restless(state, hooks), hooks).slice(0, FOUNDERS);
+function formFaction(state) {
+  const founders = mostDiscontented(state, restless(state)).slice(0, FOUNDERS);
   if (founders.length < FOUNDERS) return;
-  const [leader] = founders, chance = clamp((FORM_BASE + discontentOf(state, leader, hooks)) * aggression(state), FORM_CHANCE.min, FORM_CHANCE.max);
+  const [leader] = founders, chance = clamp((FORM_BASE + discontentOf(state, leader)) * aggression(state), FORM_CHANCE.min, FORM_CHANCE.max);
   if (plotRandom(state) * 100 >= chance) return;
   const faction = { id: `faction-${++state.sequence}`, targetRulerId: rulerOf(state).id, leaderId: leader.id, claimantId: null, memberIds: sortedIds(founders.map((person) => person.id)), knownMemberIds: [], formedAt: state.date, status: 'active', outcome: null, quietUntil: null, ultimatumAt: null, dueAt: null, storyId: null, concessions: 0, closedAt: null };
   // The leader is a free adult, so the chain always ends in somebody.
@@ -165,9 +166,9 @@ function formFaction(state, hooks) {
   state.factions.push(faction);
 }
 
-function shiftMembers(state, faction, hooks) {
-  keepMembers(faction, (id) => discontentOf(state, state.people[id], hooks) >= LEAVE_BELOW);
-  for (const { id } of restless(state, hooks)) {
+function shiftMembers(state, faction) {
+  keepMembers(faction, (id) => discontentOf(state, state.people[id]) >= LEAVE_BELOW);
+  for (const { id } of restless(state)) {
     if (faction.memberIds.includes(id)) continue;
     if (plotRandom(state) * 100 < JOIN_CHANCE * aggression(state)) faction.memberIds = sortedIds([...faction.memberIds, id]);
   }
@@ -187,9 +188,9 @@ function retellUltimatum(state, faction) {
 }
 
 // Replaces a leader or a claimant who is gone. Too few members or no claimant ends the faction, and refreshCourtStories then closes an open ultimatum. Silent, as forming is.
-function settleFaction(state, faction, hooks) {
+function settleFaction(state, faction) {
   if (faction.memberIds.length < MIN_MEMBERS) { closeFaction(state, faction, 'dissolved'); return; }
-  if (!faction.memberIds.includes(faction.leaderId)) faction.leaderId = mostDiscontented(state, faction.memberIds.map((id) => state.people[id]), hooks)[0].id;
+  if (!faction.memberIds.includes(faction.leaderId)) faction.leaderId = mostDiscontented(state, faction.memberIds.map((id) => state.people[id]))[0].id;
   const claimant = state.people[faction.claimantId];
   if (!claimant || !isFree(state, claimant)) faction.claimantId = claimantFor(state, faction)?.id ?? null;
   if (faction.claimantId === null) closeFaction(state, faction, 'dissolved');
@@ -223,23 +224,23 @@ function openUltimatum(state, faction, events) {
 }
 
 /** Yearly, after the demands: a faction forms, or the live one shifts, may lose a member to the spymaster, and comes out with an ultimatum once it is strong enough. A faction never surfaces in the year it forms. */
-export function factionStep(state, events, hooks) {
+export function factionStep(state, events) {
   if (!canRule(state) || !isAdultCharacter(rulerOf(state), state.date) || reignMonths(state) < GRACE_MONTHS) return;
   const [faction] = liveFactions(state);
-  if (!faction) { formFaction(state, hooks); return; }
+  if (!faction) { formFaction(state); return; }
   if (faction.status === 'appeased' && quietOver(state, faction)) faction.status = 'active';
-  shiftMembers(state, faction, hooks);
-  settleFaction(state, faction, hooks);
+  shiftMembers(state, faction);
+  settleFaction(state, faction);
   if (!isLive(faction)) return;
   discover(state, faction, events);
   if (readyToDemand(state, faction)) openUltimatum(state, faction, events);
 }
 
 /** Takes the dead, the imprisoned and the banished out of the live faction on the date it happens, and refills what they held. Draws nothing and writes no event. */
-export function refreshFactions(state, events, hooks) {
+export function refreshFactions(state, events) {
   for (const faction of liveFactions(state)) {
     keepMembers(faction, (id) => !state.people[id].diedAt && isAtLarge(state, state.people[id]));
-    settleFaction(state, faction, hooks);
+    settleFaction(state, faction);
   }
 }
 

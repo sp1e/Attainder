@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createCharacterSystem, storyTypeContext } from "./index.js";
+import { actionHooks, createCharacterSystem } from "./index.js";
+import { storyTypeContext } from "./storyTypeContext.js";
 import { STORY_TYPES, refreshStoryTypes } from "./storyTypes.js";
 
 // Each registry row's `closedReason` (server/characters/storyTypes.js): today's reason for one story that falls, '' for one that
@@ -92,7 +93,7 @@ const CASES = Object.freeze({
 });
 
 // The context the engine gives a row, with the two keys the cases pass adds; in this state the ruler and both representatives are person-0-0.
-const reasonOf = (state, added) => STORY_TYPES[added.type].closedReason(state, added, { ...storyTypeContext(state), empowered: new Set(["person-0-0"]), ownFamilyId: "family-arel" });
+const reasonOf = (state, added) => STORY_TYPES[added.type].closedReason(state, added, { ...storyTypeContext(state, actionHooks(state)), empowered: new Set(["person-0-0"]), ownFamilyId: "family-arel" });
 
 test("every story type that can fall has a pinned closing case, and discovery is the one that cannot", () => {
   assert.deepEqual([...Object.keys(CASES), "discovery"].sort(), Object.keys(STORY_TYPES).sort());
@@ -104,7 +105,7 @@ for (const [type, pin] of Object.entries(CASES)) {
     assert.equal(reasonOf(staying, pin.stays(staying)), "");
     const falling = fresh(), added = pin.closes(falling);
     assert.equal(reasonOf(falling, added), pin.reason);
-    refreshStoryTypes(falling, [], storyTypeContext(falling));
+    refreshStoryTypes(falling, [], storyTypeContext(falling, actionHooks(falling)));
     assert.equal(added.status, "closed");
     assert.equal(added.resolution, pin.reason);
   });

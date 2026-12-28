@@ -69,7 +69,7 @@ const CERTAIN = actionStream((roll) => roll < 1);
 const HOPELESS = actionStream((roll) => roll >= 99);
 
 const ready = (options = {}, months = GRACE_MONTHS) => { const state = base(options); state.reign.startedAt = addGameMonths(state.date, -months); return state; };
-const step = (state, events = []) => { factionStep(state, events, actionHooks(state)); return events; };
+const step = (state, events = []) => { factionStep(state, events); return events; };
 const stepOn = (state, stream) => { state.plotRngState = stream; return step(state); };
 const jail = (state, personId, n = 1) => { state.prisoners.push({ id: `prisoner-${n}`, personId, captorFamilyId: ARELS, since: state.date, ransom: 40, status: 'held', closedAt: null, reason: null }); };
 function record(state, fields = {}) {
@@ -624,7 +624,7 @@ test('the claimant falls through sibling, heir and the next adult in line and is
   // The heir dies and her children are minors, so the next free adult in line is Namar, who leads the faction.
   const spied = { ...engine, crown: (person, ...rest) => { crowned.push(person); return engine.crown(person, ...rest); } };
   state.people[SERA].diedAt = state.date;
-  refreshFactions(state, [], spied);
+  refreshFactions(state, []);
   assert.equal(faction.claimantId, NAMAR, 'no adult heir is left, so the next in line stands');
   assert.ok(ultimatumChoices(state, story, spied).some((choice) => choice.label === `Abdikera till förmån för ${state.people[NAMAR].name}`));
 

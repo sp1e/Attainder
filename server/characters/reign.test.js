@@ -5,7 +5,9 @@ import { actionHooks, advanceCharacters, applyRealmDissolution, createCharacterS
 import { DEED_KEYS, MAX_ACTIVE_GOALS, REIGN_GOALS, addPrestige, defaultReign, goalRefusal, goalStep, grantLegitimacy, legitimacySources, presentReign, prestigeStep, recordDeed, reignMonths, setReignGoal, validateReign } from './reign.js';
 import { serviceOf } from './council.js';
 import { dreadOf } from './dread.js';
-import { charge, isCommandAction } from './representation.js';
+import { opinionCause } from './ledger.js';
+import { charge, isCommandAction, rulerOf } from './representation.js';
+import { familySupport } from './support.js';
 
 const RULER = 'person-0-0';
 const HEIR = 'person-0-2';
@@ -626,11 +628,22 @@ test('a regent from another house sets the goal for the realm', () => {
   assert.equal(after.people[RULER].stress, state.people[RULER].stress, "the head of the ruler's house spent nothing");
 });
 
+// Family support reads the head's opinion of the ruler at 0.3 a point, so one opinion cause of each head sets every other house's support.
+function otherHousesAt(state, value) {
+  const own = state.people[state.reign.rulerId].familyId, others = Object.values(state.families).filter((family) => family.id !== own);
+  for (const family of others) {
+    opinionCause(state, family.headId, rulerOf(state).id, (value - familySupport(state, family)) / 0.3, 'Provvärde', `support-${value}`);
+    assert.equal(familySupport(state, family), value, family.id);
+  }
+}
+
 test('a house reconciles at exactly 55', () => {
   const state = setGoal(base(), 'reconcile_houses');
-  goalStep(state, [], { ...actionHooks(state), familySupport: () => 54.9 });
+  otherHousesAt(state, 54.9);
+  goalStep(state, [], actionHooks(state));
   assert.equal(state.reign.goals[0].status, 'active');
-  goalStep(state, [], { ...actionHooks(state), familySupport: () => 55 });
+  otherHousesAt(state, 55);
+  goalStep(state, [], actionHooks(state));
   assert.equal(state.reign.goals[0].status, 'met');
 });
 

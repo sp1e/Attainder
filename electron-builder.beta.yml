@@ -49,6 +49,7 @@ files:
   - fmg/dist/**
   - package.json
   - "!**/*.map"
+  - "!**/*.test.js"
 
 asarUnpack:
   - scripts/**

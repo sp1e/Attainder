@@ -3,11 +3,12 @@ import { ARCHETYPES } from './content.js';
 import { logEvent, remember } from './ledger.js';
 import { activeRepresentative, charge, rulerOf } from './representation.js';
 import { dreadOf } from './dread.js';
+import { familySupport } from './support.js';
 
 // The reign record: who rules, since when and what the reign has added up to. It lives in state.reign as { rulerId, startedAt, lawful, deeds, goals, sources, lostOrders } and starts over at each accession (beginReign), except lostOrders: those are the player's and carry over.
 // realm.legitimacy stays one number with all its writers. `sources` counts what accession, goals and prestige added; legitimacySources shows the rest as `Styre och händelser`, so the rows always add up.
 // A reign sets at most two goals at a time and tries each goal once (REIGN_GOALS). A goal is the ruler's: its deed and its stress follow state.reign.rulerId, also during a regency. A new reign starts with no goals.
-// This module imports gameDates.js, content.js, ledger.js, representation.js and dread.js. With those imports it joins the import group that CONTRACT.md lists, and like every member it reads its imports inside functions only. It does not import council.js: with that import, most engine modules fail to load first (moduleLoad.test.js shows it) with `ReferenceError: Cannot access 'IMPRISONED' before initialization`, because actionOdds.js reads IMPRISONED at module top level. The council goal therefore reads the service through hooks.councilService, and the houses goal reads familySupport, a rule of index.js, through hooks. Nothing here draws randomness.
+// This module imports gameDates.js, content.js, ledger.js, representation.js, dread.js and support.js. With those imports it joins the import group that CONTRACT.md lists, and like every member it reads its imports inside functions only. It does not import council.js: with that import, most engine modules fail to load first (moduleLoad.test.js shows it) with `ReferenceError: Cannot access 'IMPRISONED' before initialization`, because actionOdds.js reads IMPRISONED at module top level. The council goal therefore reads the service through hooks.councilService. Nothing here draws randomness.
 
 export const DEED_KEYS = Object.freeze(['cruel', 'betrayal', 'generous', 'risky', 'surrender', 'executions', 'breakdowns', 'goalsMet']);
 const GRANT_SOURCES = Object.freeze(['goals', 'prestige']);
@@ -49,9 +50,9 @@ function otherHouses(state) {
 }
 
 // Houses can die out or leave after the goal is set, and a realm with none left has nobody to reconcile, so the goal then stays open.
-function housesReconciled(state, goal, hooks) {
+function housesReconciled(state) {
   const others = otherHouses(state);
-  return others.length > 0 && others.every((family) => hooks.familySupport(family) >= 55);
+  return others.length > 0 && others.every((family) => familySupport(state, family) >= 55);
 }
 
 const isWork = (project) => LASTING_WORKS.includes(project.kind);

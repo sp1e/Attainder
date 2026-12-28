@@ -327,7 +327,7 @@ function hiddenPaths(value, path = "", found = new Set()) {
 }
 
 function assertNothingHidden(state) {
-  const hooks = actionHooks(state), view = plain(getCharacterPresentation(state)), prompt = buildCharacterPromptContext(state);
+  const view = plain(getCharacterPresentation(state)), prompt = buildCharacterPromptContext(state);
   assert.equal(view.court.factions[0].knownMembers[0].id, KNOWN_MEMBER);
   assert.deepEqual(hiddenPaths(view), [".families[].memberIds", ".religions[].leaderId"]);
   assert.deepEqual(hiddenPaths(promptData(state)), [".families[].memberIds"]);
@@ -342,7 +342,7 @@ function assertNothingHidden(state) {
   }
   // A discontent value carries decimals, so it cannot match a number that means something else.
   for (const id of [...HIDDEN_MEMBERS, KNOWN_MEMBER]) {
-    const value = String(discontentOf(state, state.people[id], hooks));
+    const value = String(discontentOf(state, state.people[id]));
     assert.equal(JSON.stringify(view).includes(value), false, `${id}: ${value}`);
     assert.equal(prompt.includes(value), false, `${id}: ${value}`);
   }

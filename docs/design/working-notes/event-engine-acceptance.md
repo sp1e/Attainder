@@ -27,8 +27,8 @@ tolkas som ett dolt spelarsvar.
 
 ## 2. Kedjefortsättning, urgency och cooldown behöver skilda betydelser
 
-**Källa:** `src/runtime/characters/storyDirector.js:117`, `:185`, `:199`, `:267`;
-`src/runtime/characters/index.js:574`, `:601`; `src/runtime/characterWorld.js:309`.
+**Källa:** `server/characters/storyDirector.js:117`, `:185`, `:199`, `:267`;
+`server/characters/index.js:574`, `:601`; `src/runtime/characterWorld.js:309`.
 Dagens urval sker årsvis, begränsas till två öppna händelser och sätter
 36 månaders mallcooldown samt 24 månaders personcooldown. Obesvarat beslut
 förfaller till `ignore`. Vård har företräde vid samtidig beslutspaus.
@@ -44,7 +44,7 @@ fördefinierat motorutfall, inte ett LLM-val.
 
 ## 3. Rollbyte får inte skriva om redan inträffad historia
 
-**Källa:** `src/runtime/characters/storyDirector.js:98`, `:267`.
+**Källa:** `server/characters/storyDirector.js:98`, `:267`.
 Nuvarande händelse stängs bland annat när deltagaren dör, spelarföreträdaren
 byts, ämbetet får ny innehavare eller exilbeskyddaren försvinner.
 
@@ -58,8 +58,8 @@ mandatkontrakt, utan att anta att den gamla ålderskontrollen räcker.
 
 ## 4. Kostnad och befogenhet ska omprövas i varje steg
 
-**Källa:** `src/runtime/characters/storyDirector.js:12`, `:220`, `:230`, `:255`;
-`src/runtime/characters/index.js:533`.
+**Källa:** `server/characters/storyDirector.js:12`, `:220`, `:230`, `:255`;
+`server/characters/index.js:533`.
 Nuvarande val skiljer offentlig/familjekassa och kan även flytta en givares
 personliga silver. Ett tidigare steg är inte en bestående fullmakt.
 
@@ -72,7 +72,7 @@ ogiltig mottagare eller spärrat veto ska inte delvis genomföra steget.
 
 ## 5. Ett val ger en effekt och en fortsättning, även efter avbrott
 
-**Källa:** `src/runtime/characters/index.js:530`, `:533`;
+**Källa:** `server/characters/index.js:530`, `:533`;
 `src/runtime/characterWorld.js:254`; `src/runtime/characterPersistence.js:6`, `:26`.
 Kommandon har idempotens och kopierad state. Browserlagringen använder journal
 och återställningspunkt för flera JSON-dokument.
@@ -85,7 +85,7 @@ nytt försök. Vid samtyckeskrav förbrukas rätt grant en gång, aldrig vid avs
 
 ## 6. Kausalitet måste överleva långa spel och nya generationer
 
-**Källa:** `src/runtime/characters/storyDirector.js:62`, `:128`, `:165`, `:172`, `:259`.
+**Källa:** `server/characters/storyDirector.js:62`, `:128`, `:165`, `:172`, `:259`.
 Urvalet tittar idag på de senaste 1 000 minnena, undviker redan använda orsaker
 och låter familjeföreträdare återgälda en avliden mottagares patronage.
 
@@ -98,8 +98,8 @@ synliga för en ny spelarföreträdare utan stöd i befintlig synlighetsregel.
 
 ## 7. Kalender och sparfil ska bevara samma kedja utan nya slumpdrag
 
-**Källa:** `src/runtime/characters/storyDirector.js:21`, `:27`, `:192`;
-`src/runtime/characterWorld.js:279`; `src/runtime/characters/index.js:589`.
+**Källa:** `server/characters/storyDirector.js:21`, `:27`, `:192`;
+`src/runtime/characterWorld.js:279`; `server/characters/index.js:589`.
 Direktorn har separat sparad RNG. Dagens validator antar enstegshändelser,
 tolv månaders deadline och en begränsad statusmängd.
 
