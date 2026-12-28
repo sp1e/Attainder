@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { addGameMonths, compareGameDates } from '../gameDates.js';
 import { normalizeWorldState } from '../gameState.js';
 import { applyCharacterOpsToWorld, characterTransitionEvents, planCharacterAdvance } from '../characterWorld.js';
-import { advanceCharacters, applyRealmDissolution, createCharacterSystem, executeCharacterCommand, getCharacterAge, getCharacterPresentation, getNextCharacterTransitionDate, normalizeCharacterSystem } from './index.js';
-import { ensureEventChains, validateEventChains } from './eventChains.js';
-import { getDirectedStoryCandidates } from './storyDirector.js';
+import { advanceCharacters, applyRealmDissolution, createCharacterSystem, executeCharacterCommand, getCharacterAge, getCharacterPresentation, getNextCharacterTransitionDate, normalizeCharacterSystem } from '../../../server/characters/index.js';
+import { ensureEventChains, validateEventChains } from '../../../server/characters/eventChains.js';
+import { getDirectedStoryCandidates } from '../../../server/characters/storyDirector.js';
 
 // These tests drive the heir_margin chain only through public engine entry
 // points: advanceCharacters opens it, resolve_story answers it, and the host

@@ -34,7 +34,7 @@ const MEDALLION_STYLE = {
 const warn = (what, error) => console.warn(`[map] the rulers at their seats: ${what} could not be read:`, error);
 
 /** The package's cities, read once per campaign and again when the city editor announces a change. */
-const useSeatCities = (activeGameId, hasCourt) => {
+export const useSeatCities = (activeGameId, hasCourt) => {
   const [loaded, setLoaded] = useState({ campaign: null, cities: null });
   const [epoch, setEpoch] = useState(0);
   useEffect(() => {

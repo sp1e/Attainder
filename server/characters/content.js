@@ -93,8 +93,12 @@ export const SUCCESSION_LAWS = Object.freeze(['primogeniture', 'merit', 'electiv
 export const SUCCESSION_LAW_LABELS_SV = Object.freeze({ primogeniture: 'förstfödslorätt', merit: 'förtjänst', elective: 'val', partition: 'delat arv' });
 // The rule each law applies, as the succession panel states it.
 export const SUCCESSION_LAW_RULES_SV = Object.freeze({ primogeniture: 'Äldsta erkända barn, därefter familjen och rådet', merit: 'Rådets meriterade utnämning', elective: 'Val efter förmåga bland vuxna i härskarens hus, därefter husets barn efter ålder och sist hovets övriga vuxna', partition: 'Äldsta erkända barn ärver tronen; upp till tre yngre vuxna barn i härskarens hus delar husets arv och grundar egna hus' });
+// The council seats (council.js). The electors (electors.js) read them here: council.js imports actionOdds.js, which must stay out of the Succession module's import group.
+export const COUNCIL_SEATS = Object.freeze(['chancellor', 'general', 'spymaster']);
 // Kinds of historical polity; a non-state polity can stand on the map but is never playable.
 export const POLITY_KINDS = Object.freeze(['state', 'city-state', 'confederation', 'chiefdom', 'non-state']);
 export const POLITY_KIND_LABELS_SV = Object.freeze({ state: 'stat', 'city-state': 'stadsstat', confederation: 'förbund', chiefdom: 'hövdingadöme', 'non-state': 'statslöst samhälle' });
+// The opinion rows a pair holds before any cause: toward oneself, and within one house (ledger.js opinionReasons).
+export const OPINION_BASE_LABELS_SV = Object.freeze({ self: 'Egen person', sharedFamily: 'Gemensam familj' });
 export const SKILL_LABELS = { command: 'Befäl', stewardship: 'Förvaltning', diplomacy: 'Diplomati', learning: 'Lärdom', intrigue: 'Intrig', prowess: 'Kampförmåga' };
 export const NAME_POOL = ['Adara', 'Belen', 'Ciran', 'Dema', 'Eris', 'Fara', 'Galen', 'Hessa', 'Ilan', 'Jara', 'Keris', 'Luma', 'Meran', 'Nara', 'Orin', 'Pella', 'Ramin', 'Sela', 'Tiran', 'Vera'];

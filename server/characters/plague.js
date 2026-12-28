@@ -1,5 +1,8 @@
 import { addGameMonths, compareGameDates } from '../gameDates.js';
 import { hashRoll } from './duels.js';
+import { isAdultCharacter } from './characterCapacity.js';
+import { logEvent, opinionCause, remember } from './ledger.js';
+import { activeRepresentative, controlledFamily } from './representation.js';
 
 // Plague reaches the capital (spec docs/superpowers/specs/2026-11-10-plague-design.md). Historical campaigns only.
 // Nothing here moves a random stream: the onset hashes the plot stream's state with the date, and every infection and death hashes the story id with that state, kept as `seed`.
@@ -25,13 +28,13 @@ const living = (state) => Object.values(state.people).filter((person) => !person
 export const plagueRoll = (state) => hashRoll(`${state.plotRngState}|${state.date}|plague`);
 
 /** In courtAnnualStep: on a historical campaign the plague may reach the capital, at most once in PLAGUE_QUIET_MONTHS. */
-export function plagueStep(state, events, hooks) {
+export function plagueStep(state, events) {
   if (!state.historicalOrigin) return;
-  const actor = hooks.activeRepresentative(), family = hooks.controlledFamily();
+  const actor = activeRepresentative(state), family = controlledFamily(state);
   const recent = (story) => story.type === 'plague_outbreak' && (story.status === 'open' || compareGameDates(addGameMonths(story.createdAt, PLAGUE_QUIET_MONTHS), state.date) > 0);
   if (!actor || !family || state.stories.some(recent) || plagueRoll(state) >= PLAGUE_CHANCE) return;
-  const event = hooks.logEvent(events, 'plague_outbreak', 'Pesten når huvudstaden', 'Sjukdomen sprider sig längs vägarna och över marknaden. Hovet måste bestämma hur staden ska möta den.', [actor.id]);
-  const note = hooks.memory('plague_outbreak', 'Pesten når huvudstaden', [actor.id], { causeId: event.id });
+  const event = logEvent(state, events, 'plague_outbreak', 'Pesten når huvudstaden', 'Sjukdomen sprider sig längs vägarna och över marknaden. Hovet måste bestämma hur staden ska möta den.', [actor.id]);
+  const note = remember(state, 'plague_outbreak', 'Pesten når huvudstaden', [actor.id], { causeId: event.id });
   state.stories.push({ id: `plague-${state.date}`, type: 'plague_outbreak', status: 'open', title: 'Pesten når huvudstaden', description: 'Människor insjuknar i staden. Du kan stänga portarna, samla folket till bön eller lämna staden med familjen.', causeId: note.id, seed: state.plotRngState, familyId: family.id, actorId: actor.id, createdAt: state.date, dueAt: addGameMonths(state.date, DUE_MONTHS), knownBy: 'public' });
 }
 
@@ -56,13 +59,13 @@ export function plagueToll(state, story, choiceId) {
 }
 
 // The grudge the other families hold after a quarantine (their heads) or a flight (every adult).
-function grudges(state, story, choiceId, hooks) {
+function grudges(state, story, choiceId) {
   const cause = PLAGUE_CHOICES[choiceId].cause;
   if (!cause) return;
   const others = Object.values(state.families).filter((family) => family.id !== story.familyId).sort(byId);
   const people = choiceId === 'quarantine' ? others.map((family) => state.people[family.headId])
-    : living(state).filter((person) => person.familyId !== story.familyId && hooks.adult(person));
-  for (const person of people) if (person && !person.diedAt && person.id !== story.actorId) hooks.opinionCause(person.id, story.actorId, cause.value, cause.label, `plague:${story.id}`, cause.years);
+    : living(state).filter((person) => person.familyId !== story.familyId && isAdultCharacter(person, state.date));
+  for (const person of people) if (person && !person.diedAt && person.id !== story.actorId) opinionCause(state, person.id, story.actorId, cause.value, cause.label, `plague:${story.id}`, cause.years);
 }
 
 /** Applies a choice resolveStory has already checked, or the expiry. */
@@ -73,17 +76,17 @@ export function resolvePlague(state, story, choiceId, events, hooks) {
   const { sick, dead } = plagueToll(state, story, choiceId), deadIds = new Set(dead.map((person) => person.id));
   for (const person of sick.filter((item) => !deadIds.has(item.id))) Object.assign(person, { health: Math.max(1, person.health - PLAGUE_TOLL.health), stress: Math.min(200, person.stress + PLAGUE_TOLL.stress) });
   const names = dead.map((person) => person.name).join(', ');
-  hooks.logEvent(events, 'plague_toll', dead.length ? `Pesten skördar ${dead.length} liv` : 'Pesten drar förbi', `${sick.length} insjuknar i huvudstaden.${dead.length ? ` Döda: ${names}.` : ' Ingen dör.'}`, dead.map((person) => person.id));
-  hooks.memory('plague_toll', dead.length ? `Pesten tar ${names}` : 'Pesten drar förbi utan döda', dead.map((person) => person.id), { causeId: story.causeId });
+  logEvent(state, events, 'plague_toll', dead.length ? `Pesten skördar ${dead.length} liv` : 'Pesten drar förbi', `${sick.length} insjuknar i huvudstaden.${dead.length ? ` Döda: ${names}.` : ' Ingen dör.'}`, dead.map((person) => person.id));
+  remember(state, 'plague_toll', dead.length ? `Pesten tar ${names}` : 'Pesten drar förbi utan döda', dead.map((person) => person.id), { causeId: story.causeId });
   if (dead.length) hooks.kill([...deadIds], events, 'Pesten');
   // After the deaths: a new reign sets legitimacy afresh, and the dead hold no grudge for their heirs to inherit.
   if (rule.legitimacy) state.realm.legitimacy = clamp(state.realm.legitimacy + rule.legitimacy);
   if (rule.stress && !actor.diedAt) actor.stress = Math.max(0, actor.stress - rule.stress);
-  grudges(state, story, choiceId, hooks);
+  grudges(state, story, choiceId);
 }
 
 /** Why an open outbreak no longer stands, or '' while it does. Such a story closes with no effect. */
-export function plagueClosedReason(state, story, hooks) {
-  if (hooks.controlledFamily()?.id !== story.familyId) return CLOSED.family;
-  return hooks.activeRepresentative()?.id === story.actorId ? '' : CLOSED.replaced;
+export function plagueClosedReason(state, story) {
+  if (controlledFamily(state)?.id !== story.familyId) return CLOSED.family;
+  return activeRepresentative(state)?.id === story.actorId ? '' : CLOSED.replaced;
 }

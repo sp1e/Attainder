@@ -61,7 +61,7 @@ In the `Overview` tab of the character panel, the card `Take action yourself` ta
 - Model proposals pass a gate. A `realm_effect` or `npc_intent` runs only through the engine's rules, with at most 4 and 3 per model turn, and a refused proposal is listed in the timeline. Replay never calls the model.
 - The panel footer shows `Model requests this session`. The count lives in the open page and is not saved. It counts calls made through the local CLI only; calls through API-key providers are not counted.
 
-The contract is in `src/runtime/characters/CONTRACT.md`. [The Phase 1 play script](docs/play-scripts/phase-1.md) walks through each feature in the running game.
+The contract is in `server/characters/CONTRACT.md`. [The Phase 1 play script](docs/play-scripts/phase-1.md) walks through each feature in the running game.
 
 ## Intrigue
 

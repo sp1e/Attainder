@@ -10,12 +10,14 @@ import polityRegions from "./seed/historical/polity-regions.json" with { type: "
 import { parseGameDate } from "./gameDates.js";
 import { mapCoverage } from "./historicalMapCoverage.js";
 import { playablePolityKind } from "./historicalScenarios.js";
+import { isSeatMarkerPolity } from "./historicalTerritory.js";
 
 // 2: each polity carries its court's start text (contextSv). 3: each polity carries its kind.
 // 4: each summary carries mapCoverage. 5: each polity carries its court's mechanics note, and both
-// stores mark a summary invalid when the full start validation fails.
+// stores mark a summary invalid when the full start validation fails. 6: each polity carries its
+// territoryMode, "mapped" or "seat-marker".
 // A summary of another schema is rebuilt.
-export const HISTORICAL_SUMMARY_SCHEMA = 5;
+export const HISTORICAL_SUMMARY_SCHEMA = 6;
 
 export const HISTORICAL_REGIONS = Object.freeze([
   Object.freeze({ id: "europe", labelSv: "Europa" }),
@@ -79,6 +81,7 @@ const polityEntry = (scenario, polityId) => {
     nameSv: text(polity.nameSv) ?? polityId,
     kind: polity.kind ?? "state",
     regionId: regionForPolity(polityId),
+    territoryMode: isSeatMarkerPolity(polity) ? "seat-marker" : "mapped",
     ruler: { name: text(ruler.name) ?? ruler.id, originLabelSv: text(ruler.originLabelSv) },
     // Null when the court has none; the card then shows the package's contextSv.
     contextSv: text(court.contextSv),

@@ -543,6 +543,7 @@ const hardImpactKeysForEvent = (event) => {
     "unitOps",
     "markerOps",
     "createdChats",
+    "seatChanges",
   ]) {
     if (normalizeArray(impacts[key]).length) keys.push(key);
   }

@@ -4,6 +4,7 @@ import { isAdultCharacter } from './characterCapacity.js';
 import { effectiveIntrigue } from './council.js';
 import { plotRandom, spymasterOf } from './extensions.js';
 import { isImprisoned } from './prisoners.js';
+import { activeRepresentative, controlledFamily } from './representation.js';
 
 // Rumors: what the controlled family hears. A record is { id: 'rumor-<n>', date, topic, subjectId, claimedActorId, truthful, reliability, sourceKind, sourceId, heardByFamilyId } and lives in state.rumors.
 // Four sources: a scheme of another house that the spymaster (else the representative) picks up on a monthly check; a spread_rumor action, which every family hears and which is never true; and the court's yearly gossip (gossip.js), a true whisper about a secret or a made-up slander, both heard by every family.
@@ -76,10 +77,10 @@ export function createRumor(state, fields) {
 }
 
 // The one who listens: the spymaster at his effective intrigue, else the representative at half, rounded down. Nobody in prison listens (the office falls vacant on imprisonment, but the check is cheap), and a spymaster does not listen to a plan of his own.
-function listenerOf(state, scheme, hooks) {
+function listenerOf(state, scheme) {
   const spymaster = spymasterOf(state);
-  if (spymaster && spymaster.id !== scheme.actorId && !isImprisoned(state, spymaster.id)) return { person: spymaster, intrigue: effectiveIntrigue(state, spymaster, hooks) };
-  const representative = hooks.activeRepresentative();
+  if (spymaster && spymaster.id !== scheme.actorId && !isImprisoned(state, spymaster.id)) return { person: spymaster, intrigue: effectiveIntrigue(state, spymaster) };
+  const representative = activeRepresentative(state);
   if (!representative || representative.diedAt || isImprisoned(state, representative.id)) return null;
   return { person: representative, intrigue: Math.floor(finite(representative.skills?.intrigue) / 2) };
 }
@@ -99,13 +100,13 @@ function pickFalseName(state, scheme, actor, family) {
 /**
  * Whether the controlled family hears of an active scheme of another house on this monthly check, and if so what. Returns the new rumor or null. The caller has already seen that the plan was not discovered on this check. A scheme the player ordered (playerControlled, even when an office holder of another house is the actor) and one the controlled family's own member runs are never heard of, and nothing is drawn for them.
  * One draw decides the hearing (nothing is drawn when nobody listens or the scheme already has three rumors); a second decides whether the account is true; a third picks the wrong name when it is not, and none is drawn when no one qualifies. All come from plotRandom.
- * `hooks` need controlledFamily, activeRepresentative, ruler and getPersonalOpinion (actionHooks in index.js). Called from schemes.js on every check, so schemes that Task 7 adds for NPCs are heard automatically.
+ * Called from schemes.js on every check, so schemes that Task 7 adds for NPCs are heard automatically.
  */
-export function hearScheme(state, scheme, hooks) {
-  const family = hooks.controlledFamily(), actor = personOf(state, scheme?.actorId);
+export function hearScheme(state, scheme) {
+  const family = controlledFamily(state), actor = personOf(state, scheme?.actorId);
   if (!family || !actor || actor.familyId === family.id || scheme.status !== 'active' || scheme.playerControlled === true) return null;
   if (schemeRumors(state, scheme.id).length >= MAX_PER_SCHEME) return null;
-  const listener = listenerOf(state, scheme, hooks);
+  const listener = listenerOf(state, scheme);
   if (!listener) return null;
   const chance = clamp(HEARING.base + listener.intrigue * HEARING.perIntrigue, HEARING.min, HEARING.max);
   if (plotRandom(state) * 100 >= chance) return null;

@@ -5,38 +5,8 @@
     "reason": "technical"
   },
   {
-    "file": "server/historicalScenarios.js",
+    "file": "server/characters/courtValidation.js",
     "text": "(genererad)",
-    "reason": "technical"
-  },
-  {
-    "file": "server/historicalScenarios.js",
-    "text": "Africa",
-    "reason": "technical"
-  },
-  {
-    "file": "server/historicalScenarios.js",
-    "text": "Americas",
-    "reason": "technical"
-  },
-  {
-    "file": "server/historicalScenarios.js",
-    "text": "Antarctica",
-    "reason": "technical"
-  },
-  {
-    "file": "server/historicalScenarios.js",
-    "text": "Asia",
-    "reason": "technical"
-  },
-  {
-    "file": "server/historicalScenarios.js",
-    "text": "Europe",
-    "reason": "technical"
-  },
-  {
-    "file": "server/historicalScenarios.js",
-    "text": "Oceania",
     "reason": "technical"
   },
   {
@@ -63,6 +33,16 @@
     "file": "server/seed/historical/authored-scenarios.mjs",
     "text": "pippin-av-italien",
     "reason": "technical"
+  },
+  {
+    "file": "server/seed/historical/seat-marker-courts.mjs",
+    "text": "https://dergipark.org.tr/en/download/article-file/3797515",
+    "reason": "not-swedish"
+  },
+  {
+    "file": "server/seed/historical/seat-marker-courts.mjs",
+    "text": "https://www.dainst.org/en/research/projects/noslug/5297",
+    "reason": "not-swedish"
   },
   {
     "file": "src/Editor/topologySweep.js",
@@ -135,6 +115,16 @@
     "reason": "technical"
   },
   {
+    "file": "src/Game/DynastyStartCard.jsx",
+    "text": "atlas",
+    "reason": "technical"
+  },
+  {
+    "file": "src/Game/DynastyStartCard.jsx",
+    "text": "Community",
+    "reason": "not-swedish"
+  },
+  {
     "file": "src/Game/GameUI/cheats.jsx",
     "text": "Under construction",
     "reason": "not-swedish"
@@ -153,6 +143,16 @@
     "file": "src/Game/Selection/Features.jsx",
     "text": "Under construction",
     "reason": "not-swedish"
+  },
+  {
+    "file": "src/Game/startAtlas/savedGameDates.js",
+    "text": "en-GB",
+    "reason": "not-swedish"
+  },
+  {
+    "file": "src/Game/startAtlas/seatPins.js",
+    "text": "Ö",
+    "reason": "technical"
   },
   {
     "file": "src/runtime/characterLanguage.js",

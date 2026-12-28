@@ -906,8 +906,8 @@
       "id": "americas-north-meso/copan",
       "nameSv": "Copán",
       "regionId": "americas",
-      "startId": null,
-      "polityId": null,
+      "startId": "charlemagne-800",
+      "polityId": "copan",
       "featureIndex": null,
       "researchStatus": "pending",
       "sourceUrl": "https://www.penn.museum/sites/expedition/time-of-kings-and-queens/"
@@ -1416,7 +1416,7 @@
       "id": "americas-north-meso/tikal-mutul",
       "nameSv": "Tikal",
       "regionId": "americas",
-      "startId": null,
+      "startId": "charlemagne-800",
       "polityId": null,
       "featureIndex": null,
       "researchStatus": "pending",
@@ -9967,7 +9967,7 @@
       "nameSv": "Uiguriska khaganatet",
       "regionId": "central-asia",
       "startId": "charlemagne-800",
-      "polityId": null,
+      "polityId": "uyghur-khaganate",
       "featureIndex": 100,
       "researchStatus": "pending",
       "sourceUrl": "https://depts.washington.edu/silkroad/texts/tangshu/tangshu.html"

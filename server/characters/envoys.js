@@ -5,6 +5,8 @@ import { getCharacterAge } from './characterCapacity.js';
 import { WAR_ENDS, borderLand, endWar } from './claims.js';
 import { hashRoll } from './duels.js';
 import { foreignOpinion } from './foreignRealms.js';
+import { logEvent } from './ledger.js';
+import { activeRepresentative, canRule, charge } from './representation.js';
 
 // An envoy to a king who remembers (spec docs/superpowers/specs/2026-11-10-envoys-design.md). Historical campaigns only.
 // The model reads the player's words into a request and may claim a score for the arguments; the engine grounds each argument in the realm's memories, caps the score and rolls by hashRoll. No stream moves.
@@ -41,16 +43,16 @@ function readRequest(request) {
 }
 
 /** Why this realm cannot receive an envoy now, or ''. Reads only. */
-export function envoyRefusal(state, realm, kind, hooks) {
+export function envoyRefusal(state, realm, kind) {
   if (!state.historicalOrigin) return REASONS.hadara;
   if (!realm) return REASONS.realm;
-  if (!hooks.canRule()) return REASONS.mandate;
+  if (!canRule(state)) return REASONS.mandate;
   if (realm.lastEnvoy && compareGameDates(addGameMonths(realm.lastEnvoy.date, ENVOY.months), state.date) > 0) return REASONS.recent;
   return kind === 'peace' && !realm.war ? REASONS.peace : '';
 }
 
 /** The realms an envoy can reach now, as `{ value, label }`. Reads only. */
-export const envoyTargets = (state, hooks) => (state.historicalOrigin ? state.foreignRealms.filter((realm) => envoyRefusal(state, realm, 'reconcile', hooks) === '')
+export const envoyTargets = (state) => (state.historicalOrigin ? state.foreignRealms.filter((realm) => envoyRefusal(state, realm, 'reconcile') === '')
   .map((realm) => ({ value: realm.id, label: realm.name })) : []);
 
 // One row per live memory, worth a quarter of its amount rounded the same way for grievances and favors; together held to ±20 by a cut row of their own.
@@ -85,40 +87,40 @@ function buildRows(state, realm, read, grounding) {
 }
 
 /** Odds for one envoy request, or a Swedish refusal. `request` is { realmId, kind, offerSilver, arguments: [{ kind, refId }], argumentScore }. Pure. */
-export function estimateEnvoy(state, request, hooks) {
+export function estimateEnvoy(state, request) {
   const read = readRequest(request);
   if (read.reason) return { ok: false, reason: read.reason };
-  const realm = realmOf(state, read.realmId), reason = envoyRefusal(state, realm, read.kind, hooks);
+  const realm = realmOf(state, read.realmId), reason = envoyRefusal(state, realm, read.kind);
   if (reason) return { ok: false, reason };
   if (state.actionPoints < 1) return { ok: false, reason: REASONS.orders };
   if (read.offer > state.realm.treasury) return { ok: false, reason: `Det behövs ${read.offer} silver; tillgängligt ${Math.floor(state.realm.treasury)}.` };
   const grounding = groundedArguments(state, realm, read);
-  const precision = precisionFor(hooks.activeRepresentative()?.skills?.diplomacy);
+  const precision = precisionFor(activeRepresentative(state)?.skills?.diplomacy);
   const { value, modifiers, display } = chanceFromRows(buildRows(state, realm, read, grounding), precision);
   return { ok: true, realmId: realm.id, kind: read.kind, offerSilver: read.offer, value, modifiers, precision, display, groundedArguments: grounding };
 }
 
-function apply(state, realm, kind, events, hooks) {
+function apply(state, realm, kind, events) {
   if (kind === 'reconcile') return rememberAbroad(state, realm, ENVOY.reconciled);
-  endWar(state, realm, { ...WAR_ENDS.stalemate, prestige: 0, memory: ENVOY.treaty }, events, hooks, `Sändebuden sluter fred. ${borderLand(realm)} stannar hos ${realm.name}.`);
+  endWar(state, realm, { ...WAR_ENDS.stalemate, prestige: 0, memory: ENVOY.treaty }, events, `Sändebuden sluter fred. ${borderLand(realm)} stannar hos ${realm.name}.`);
 }
 
 /** Runs the command envoy_request after requireRule: one order, the roll, and on acceptance the offer and the outcome. */
-export function sendEnvoy(state, request, actor, events, hooks) {
-  const estimate = estimateEnvoy(state, request, hooks);
+export function sendEnvoy(state, request, actor, events) {
+  const estimate = estimateEnvoy(state, request);
   if (!estimate.ok) throw new Error(estimate.reason);
   const realm = realmOf(state, estimate.realmId), ruler = realm.people[realm.rulerId];
-  hooks.charge(0, { publicFunds: true, tag: 'duty' });
+  charge(state, 0, { publicFunds: true, tag: 'duty' });
   const roll = hashRoll(`${realm.id}|${state.date}|${estimate.kind}|${state.plotRngState}|envoy`) * 100, accepted = roll < estimate.value;
-  if (accepted && estimate.offerSilver > 0) hooks.charge(estimate.offerSilver, { publicFunds: true, orders: 0, tag: 'generous' });
+  if (accepted && estimate.offerSilver > 0) charge(state, estimate.offerSilver, { publicFunds: true, orders: 0, tag: 'generous' });
   realm.lastEnvoy = { date: state.date, kind: estimate.kind, value: estimate.value, accepted };
-  hooks.logEvent(events, 'envoy', accepted ? `${ruler.name} tar emot sändebudet` : `${ruler.name} avvisar sändebudet`,
+  logEvent(state, events, 'envoy', accepted ? `${ruler.name} tar emot sändebudet` : `${ruler.name} avvisar sändebudet`,
     `${actor.name} sände bud till ${realm.name} ${estimate.kind === 'peace' ? 'om fred' : 'om försoning'}${accepted ? ' och fick ja.' : ' men fick nej.'}`, [actor.id]);
-  if (accepted) apply(state, realm, estimate.kind, events, hooks);
+  if (accepted) apply(state, realm, estimate.kind, events);
 }
 
 /** For the neighbors list: '' when an envoy can go to this realm now, otherwise the Swedish reason. Reads only. */
-export const presentEnvoy = (state, realm, hooks) => ({ envoyReason: envoyRefusal(state, realm, 'reconcile', hooks) || (state.actionPoints < 1 ? REASONS.orders : '') });
+export const presentEnvoy = (state, realm) => ({ envoyReason: envoyRefusal(state, realm, 'reconcile') || (state.actionPoints < 1 ? REASONS.orders : '') });
 
 /** What the model may know to speak as the realm's ruler: names, age, opinion, live memories and the standing between the realms. No odds, no roll. Null when the realm is missing. */
 export function envoyBrief(state, realmId) {

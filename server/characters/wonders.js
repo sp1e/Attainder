@@ -1,5 +1,7 @@
 import { addGameMonths } from '../gameDates.js';
 import { addPrestige } from './reign.js';
+import { logEvent } from './ledger.js';
+import { charge } from './representation.js';
 
 // A wonder gives prestige for generations (spec docs/superpowers/specs/2026-11-10-wonders-design.md). Historical campaigns only.
 // A wonder is a public project of kind 'wonder'; a completed one stands for the rest of the campaign, whoever rules. Nothing here draws from a random stream.
@@ -34,13 +36,13 @@ export function wonderRefusal(state, wonderKind) {
 }
 
 /** Runs the command build_wonder after requireRule: charges the state treasury and opens a ten-year public project with id `id`. */
-export function startWonder(state, wonderKind, actor, id, events, hooks) {
+export function startWonder(state, wonderKind, actor, id, events) {
   const refusal = wonderRefusal(state, wonderKind ?? null);
   if (refusal) throw new Error(refusal);
-  hooks.charge(WONDER.cost, { publicFunds: true });
+  charge(state, WONDER.cost, { publicFunds: true });
   const { title } = WONDER_KINDS[wonderKind];
   state.projects.push({ id, kind: 'wonder', wonderKind, title, ownerId: actor.id, createdAt: state.date, dueAt: addGameMonths(state.date, WONDER.months), personal: false, status: 'active' });
-  hooks.logEvent(events, 'wonder_started', `${title} börjar byggas`, `${actor.name} lägger grunden. Bygget tar ${WONDER.months / 12} år och fortsätter under kommande härskare.`, [actor.id]);
+  logEvent(state, events, 'wonder_started', `${title} börjar byggas`, `${actor.name} lägger grunden. Bygget tar ${WONDER.months / 12} år och fortsätter under kommande härskare.`, [actor.id]);
 }
 
 /** When a wonder's project completes: the realm gains its prestige at once. Its lasting effect is wonderPrestigeFloor. */

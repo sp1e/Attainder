@@ -2,6 +2,8 @@ import content from './eventChainContent.js';
 import { addGameMonths, compareGameDates, normalizeGameDate, parseGameDate } from '../gameDates.js';
 import { canExerciseMandate, getCharacterAge } from './characterCapacity.js';
 import { isImprisoned } from './prisoners.js';
+import { logEvent, opinionCause, remember } from './ledger.js';
+import { canAct, charge } from './representation.js';
 
 export const EVENT_CHAIN_VERSION = 1;
 export const EVENT_CHAIN_TEMPLATES = Object.freeze(Object.fromEntries(content.map((entry) => [entry.id, entry])));
@@ -58,7 +60,7 @@ export function getEventChainCandidates(state, context) {
   const family = context.forScope('family').family;
   if (!family) return [];
   const household = context.forScope('family').actor, royal = context.forScope('public').actor;
-  const own = peopleIn(state, family.id), adults = own.filter((p) => canExerciseMandate(p, state.date) && !isImprisoned(state, p.id));
+  const own = peopleIn(state, family.id), adults = own.filter((p) => canAct(state, p));
   const result = [];
   // A prisoner fills no role. Without prisoners the list is the same, so the chain stream draws as before.
   const add = (templateId, roles, refs, sourceKey, weight = 1, sourceMemoryId = null) => {
@@ -141,7 +143,7 @@ export function eventChainInvalidReason(state, record, context) {
   return '';
 }
 
-function openStep(state, record, stageId, events, hooks) {
+function openStep(state, record, stageId, events) {
   const stage = stageFor(record, stageId);
   const variant = stage.variants.find((item) => record.flags[item.when.flag] === item.when.equals);
   const previous = lastStep(state, record);
@@ -150,11 +152,11 @@ function openStep(state, record, stageId, events, hooks) {
     title: render(state, record, stage.title), description: render(state, record, variant?.prompt || stage.prompt),
     causeId: previous?.outcomeMemoryId || record.originMemoryId, createdAt: state.date, dueAt: addGameMonths(state.date, 12), status: 'open', knownBy: 'public' };
   state.stories.push(story); record.stepIds.push(story.id); record.status = 'open'; record.nextAt = null; record.nextStageId = null;
-  hooks.emit(state, events, 'story', story.title, story.description, Object.values(record.roles));
+  logEvent(state, events, 'story', story.title, story.description, Object.values(record.roles));
   return story;
 }
 
-export function scheduleEventChain(state, events, context, hooks) {
+export function scheduleEventChain(state, events, context) {
   ensureEventChains(state);
   const director = state.eventChains;
   if (director.lastScheduledAt && parseGameDate(director.lastScheduledAt).year === parseGameDate(state.date).year) return null;
@@ -167,11 +169,11 @@ export function scheduleEventChain(state, events, context, hooks) {
   const record = { ...binding, id: `chain-${++director.sequence}`, createdAt: state.date, status: 'open',
     roleFamilies: Object.fromEntries(Object.entries(binding.roles).map(([role, id]) => [role, state.people[id].familyId])),
     stepIds: [], flags: {}, nextAt: null, nextStageId: null, closedAt: null, reason: null };
-  const origin = hooks.memory('chain_origin', EVENT_CHAIN_TEMPLATES[record.templateId].title, Object.values(record.roles), {
+  const origin = remember(state, 'chain_origin', EVENT_CHAIN_TEMPLATES[record.templateId].title, Object.values(record.roles), {
     chainId: record.id, causeId: record.sourceMemoryId || null, sourceKey: record.sourceKey, knownBy: 'public' });
   record.originMemoryId = origin.id;
   director.records.push(record); director.lastScheduledAt = state.date; director.cooldowns[record.templateId] = addGameMonths(state.date, 60);
-  return openStep(state, record, EVENT_CHAIN_TEMPLATES[record.templateId].stages[0].id, events, hooks);
+  return openStep(state, record, EVENT_CHAIN_TEMPLATES[record.templateId].stages[0].id, events);
 }
 
 export function eventChainChoices(state, story, context) {
@@ -196,12 +198,12 @@ export function eventChainChoices(state, story, context) {
   });
 }
 
-function applyEffect(state, record, effect, actor, memory, hooks) {
+function applyEffect(state, record, effect, actor, memory) {
   const person = effect.target === 'decisionActor' ? actor : state.people[record.roles[effect.target]];
   switch (effect.kind) {
     case 'stress': person.stress = clamp(person.stress + effect.delta, 0, 200); break;
     case 'skill': person.skills[effect.skill] = clamp(person.skills[effect.skill] + effect.delta, 0, 20); break;
-    case 'opinion': hooks.opinion(person.id, actor.id, effect.delta, memory.title, memory.id); break;
+    case 'opinion': opinionCause(state, person.id, actor.id, effect.delta, memory.title, memory.id); break;
     case 'familyInfluence': state.families[record.ownerFamilyId].influence = clamp(state.families[record.ownerFamilyId].influence + effect.delta); break;
     case 'familyGrievance': state.families[record.ownerFamilyId].grievance = clamp(state.families[record.ownerFamilyId].grievance + effect.delta, -40, 40); break;
     case 'armyStrength': state.realm.armyStrength = clamp(state.realm.armyStrength + effect.delta); break;
@@ -212,39 +214,50 @@ function applyEffect(state, record, effect, actor, memory, hooks) {
   }
 }
 
-export function resolveEventChain(state, story, choiceId, events, context, hooks) {
+export function resolveEventChain(state, story, choiceId, events, context) {
   const record = state.eventChains.records.find((entry) => entry.id === story.chainId);
   if (!record || record.status !== 'open' || story.status !== 'open' || record.stepIds.at(-1) !== story.id) throw new Error('Kedjesteget är redan avgjort.');
   const stage = stageFor(record, story.stageId), choice = stage.choices.find((item) => item.id === choiceId);
   const display = eventChainChoices(state, story, context).find((item) => item.id === choiceId);
   if (!choice || !display || display.disabledReason) throw new Error(display?.disabledReason || 'Ogiltigt kedjeval.');
-  const actor = choiceId === 'close' ? null : hooks.spend(choice.amount, choice.scope === 'public', choice.tag);
-  const m = hooks.memory('chain_choice', `${story.title}: ${display.label}`, [...new Set([...Object.values(record.roles), actor?.id].filter(Boolean))],
+  const actor = choiceId === 'close' ? null : charge(state, choice.amount, { publicFunds: choice.scope === 'public', orders: 0, tag: choice.tag });
+  const m = remember(state, 'chain_choice', `${story.title}: ${display.label}`, [...new Set([...Object.values(record.roles), actor?.id].filter(Boolean))],
     { chainId: record.id, storyId: story.id, causeId: story.causeId, decisionActorId: actor?.id || null, choiceId, knownBy: 'public' });
-  for (const effect of choice.effects) applyEffect(state, record, effect, actor, m, hooks);
+  for (const effect of choice.effects) applyEffect(state, record, effect, actor, m);
   Object.assign(record.flags, choice.flags);
   Object.assign(story, { status: 'resolved', choiceId, resolvedAt: state.date, outcomeMemoryId: m.id, decisionActorId: actor?.id || null, resolution: display.label });
   if (choice.next) { record.status = 'waiting'; record.nextStageId = choice.next; record.nextAt = addGameMonths(state.date, stage.delayMonths); }
   else { record.status = choiceId === 'close' ? 'closed' : 'resolved'; record.closedAt = state.date; record.reason = choiceId === 'close' ? 'Spelaren avslutade kedjan.' : 'Kedjan är avslutad.'; }
-  hooks.emit(state, events, 'story_choice', story.title, display.description, [...Object.values(record.roles), actor?.id].filter(Boolean));
+  logEvent(state, events, 'story_choice', story.title, display.description, [...Object.values(record.roles), actor?.id].filter(Boolean));
 }
 
-export function refreshEventChains(state, events, context, hooks) {
+// Why a chain ends now, or '': it no longer holds, or its open step has reached its due date.
+function chainClosedReason(state, record, story, context) {
+  return eventChainInvalidReason(state, record, context) || (story.status === 'open' && compareGameDates(state.date, story.dueAt) >= 0 ? 'Svarstiden löpte ut. Inget val eller någon betalning gjordes.' : '');
+}
+
+/** Why the chain of a step ends now, or ''. refreshEventChains closes the chain and its open step with this reason. Reads only. */
+export function eventChainClosedReason(state, story, context) {
+  const record = state.eventChains?.records.find((entry) => entry.id === story.chainId);
+  return record ? chainClosedReason(state, record, story, context) : '';
+}
+
+export function refreshEventChains(state, events, context) {
   ensureEventChains(state);
   for (const record of state.eventChains.records.filter((entry) => ['open', 'waiting'].includes(entry.status))) {
     const story = lastStep(state, record);
-    const reason = eventChainInvalidReason(state, record, context) || (story.status === 'open' && compareGameDates(state.date, story.dueAt) >= 0 ? 'Svarstiden löpte ut. Inget val eller någon betalning gjordes.' : '');
+    const reason = chainClosedReason(state, record, story, context);
     if (reason) {
       record.status = 'closed'; record.closedAt = state.date; record.reason = reason; record.nextAt = null; record.nextStageId = null;
       if (story.status === 'open') Object.assign(story, { status: 'closed', resolvedAt: state.date, resolution: reason });
-      hooks.emit(state, events, 'story_closed', story.title, reason, Object.values(record.roles));
-    } else if (record.status === 'waiting' && compareGameDates(record.nextAt, state.date) <= 0) openStep(state, record, record.nextStageId, events, hooks);
+      logEvent(state, events, 'story_closed', story.title, reason, Object.values(record.roles));
+    } else if (record.status === 'waiting' && compareGameDates(record.nextAt, state.date) <= 0) openStep(state, record, record.nextStageId, events);
   }
 }
 
+/** The dates waiting chains open their next step. An open step's due date is a calendar step through the story registry (storyTypes.js). */
 export function getEventChainDates(state) {
-  return [...(state.eventChains?.records || []).filter((record) => record.status === 'waiting').map((record) => record.nextAt),
-    ...state.stories.filter((story) => isStep(story) && story.status === 'open').map((story) => story.dueAt)];
+  return (state.eventChains?.records || []).filter((record) => record.status === 'waiting').map((record) => record.nextAt);
 }
 
 export function presentEventChain(state, story) {

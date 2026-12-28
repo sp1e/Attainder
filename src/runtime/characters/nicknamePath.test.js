@@ -2,13 +2,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addGameMonths } from '../gameDates.js';
-import { actionHooks, createCharacterSystem, getCharacterPresentation } from './index.js';
-import { NICKNAMES, nicknameProgress } from './nicknames.js';
+import { createCharacterSystem, getCharacterPresentation } from '../../../server/characters/index.js';
+import { NICKNAMES, nicknameProgress } from '../../../server/characters/nicknames.js';
 import { buildCharacterPromptContext } from '../characterWorld.js';
 
 const RULER = 'person-0-0'; // female
 const seasoned = (months) => { const state = createCharacterSystem({ seed: 321 }); state.date = addGameMonths(state.date, months); state.nextAnnualDate = addGameMonths(state.date, 12); return state; };
-const progress = (state) => nicknameProgress(state, actionHooks(state));
+const progress = (state) => nicknameProgress(state);
 const rowOf = (path, id) => path.rows.find((row) => row.id === id);
 
 test('every row lists its counts and earns exactly when one count reaches its threshold', () => {

@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addGameMonths } from '../gameDates.js';
 import { diffCharacterState, patchCharacterData } from '../characterWorld.js';
-import { advanceCharacters, createCharacterSystem, executeCharacterCommand, normalizeCharacterSystem } from './index.js';
+import { advanceCharacters, createCharacterSystem, executeCharacterCommand, normalizeCharacterSystem } from '../../../server/characters/index.js';
 
 const ok = (result) => { assert.equal(result.ok, true, result.error); return result.state; };
 const clone = (value) => JSON.parse(JSON.stringify(value));

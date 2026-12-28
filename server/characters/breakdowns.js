@@ -2,23 +2,17 @@ import { addGameMonths, compareGameDates } from '../gameDates.js';
 import { cowNobles } from './dread.js';
 import { presentFactions } from './factions.js';
 import { addPrestige, recordDeed } from './reign.js';
+import { logEvent, openStory, opinionCause, remember } from './ledger.js';
+import { activeRepresentative, canRule, controlledFamily } from './representation.js';
 
 // Stress breakdowns: sustained stress turns into a public court story with a real cost. The first crossing of stress 80 opens the existing `stress_crisis` (annualStep); a second crossing within 60 months, or stress 100, opens `stress_breakdown` here.
-// Legitimacy, prestige and the nobles' fear belong to whoever speaks for the realm, so hooks.canRule() gates each of them: a regent pays them, and a family head under an NPC ruler pays only with her health, her orders, the family's silver and the other houses' opinion.
-// `hooks` are the engine's (actionHooks in index.js). Nothing here draws randomness.
+// Legitimacy, prestige and the nobles' fear belong to whoever speaks for the realm, so canRule(state) gates each of them: a regent pays them, and a family head under an NPC ruler pays only with her health, her orders, the family's silver and the other houses' opinion.
+// Nothing here draws randomness.
 
 export const CRISIS_STRESS = 80;
 export const BREAKDOWN_STRESS = 100;
 export const CRISIS_MEMORY_MONTHS = 60;
 
-// Tag, then trait, then the stress the trait adds to the tag.
-const NATURE_COSTS = Object.freeze({
-  cruel: Object.freeze({ just: 8 }),
-  betrayal: Object.freeze({ honest: 12, just: 6 }),
-  risky: Object.freeze({ craven: 12, paranoid: 6 }),
-  surrender: Object.freeze({ brave: 8 }),
-});
-const FITTING_TRAIT = Object.freeze({ cruel: 'cruel', betrayal: 'deceitful' });
 const PRESSURE = Object.freeze({ demand: 4, faction: 6, goal: 4, lowTreasury: 3, treasuryBelow: 20, yearlyCap: 15, months: 12 });
 const STRESS_MAX = 200;
 const DUE_MONTHS = 6;
@@ -53,12 +47,11 @@ export const BREAKDOWN_EXPIRY = Object.freeze({ choiceId: 'collapse', text: 'Ing
 const HOUSEHOLD_EXPIRY_TEXT = 'Ingen valde i tid. Sammanbrottet kostade 20 hälsa, årets handlingar och 2 handlingar nästa år.';
 
 /** What the expiry's log line says it cost. */
-export const breakdownExpiryText = (hooks) => (hooks.canRule() ? BREAKDOWN_EXPIRY.text : HOUSEHOLD_EXPIRY_TEXT);
+export const breakdownExpiryText = (state) => (canRule(state) ? BREAKDOWN_EXPIRY.text : HOUSEHOLD_EXPIRY_TEXT);
 /** The caption of an open breakdown. The crown can change hands while one stands, so the presentation reads it live and no save carries it. */
-export const breakdownDeadlineText = (hooks) => (hooks.canRule() ? DEADLINE_TEXT : HOUSEHOLD_DEADLINE_TEXT);
+export const breakdownDeadlineText = (state) => (canRule(state) ? DEADLINE_TEXT : HOUSEHOLD_DEADLINE_TEXT);
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-const has = (person, trait) => Boolean(person?.traits?.includes(trait));
 const moveStress = (person, amount) => { person.stress = clamp(person.stress + amount, 0, STRESS_MAX); };
 const isCrisisOf = (story, actor) => story.type === 'stress_crisis' && story.actorId === actor.id;
 const crisisRemembered = (state, story) => compareGameDates(addGameMonths(story.createdAt, CRISIS_MEMORY_MONTHS), state.date) >= 0;
@@ -66,14 +59,6 @@ const crisisRemembered = (state, story) => compareGameDates(addGameMonths(story.
 const closedThisYear = (state, date) => compareGameDates(addGameMonths(date, PRESSURE.months), state.date) > 0;
 // A player refuses after that day's year turn, so a refusal from 12 months back has not counted yet.
 const refusedThisYear = (state, date) => compareGameDates(addGameMonths(date, PRESSURE.months), state.date) >= 0;
-
-/** Whether the deed comes naturally to the person, who then pays no stress for it. */
-export const fitsNature = (person, tag) => has(person, FITTING_TRAIT[tag]);
-
-/** The stress a person's nature adds to a deed's tag. */
-export function natureStress(person, tag) {
-  return Object.entries(NATURE_COSTS[tag] ?? {}).reduce((sum, [trait, cost]) => (has(person, trait) ? sum + cost : sum), 0);
-}
 
 /** Stress 100 or more, or stress 80 or more with a resolved crisis of `actor` from the last 60 months. A crisis still open does not count. */
 export function breakdownDue(state, actor) {
@@ -87,8 +72,8 @@ function demandPressure(state) {
 }
 
 // presentFactions shows only what the player knows, so an undiscovered faction adds no stress.
-function factionPressure(state, hooks) {
-  return presentFactions(state, hooks).length * PRESSURE.faction;
+function factionPressure(state) {
+  return presentFactions(state).length * PRESSURE.faction;
 }
 
 function goalPressure(state) {
@@ -96,13 +81,13 @@ function goalPressure(state) {
 }
 
 // Whoever speaks for no realm feels the family's own purse.
-const treasuryPressure = (state, hooks) => ((hooks.canRule() ? state.realm : hooks.controlledFamily())?.treasury < PRESSURE.treasuryBelow ? PRESSURE.lowTreasury : 0);
+const treasuryPressure = (state) => ((canRule(state) ? state.realm : controlledFamily(state))?.treasury < PRESSURE.treasuryBelow ? PRESSURE.lowTreasury : 0);
 
 /** Yearly: what the court lays on the representative, at most 15. */
-export function stressPressureStep(state, hooks) {
-  const actor = hooks.activeRepresentative();
+export function stressPressureStep(state) {
+  const actor = activeRepresentative(state);
   if (!actor) return;
-  moveStress(actor, Math.min(PRESSURE.yearlyCap, demandPressure(state) + factionPressure(state, hooks) + goalPressure(state) + treasuryPressure(state, hooks)));
+  moveStress(actor, Math.min(PRESSURE.yearlyCap, demandPressure(state) + factionPressure(state) + goalPressure(state) + treasuryPressure(state)));
 }
 
 /** Yearly: the orders a breakdown took from this year. */
@@ -112,52 +97,52 @@ export function lostOrdersStep(state) {
 }
 
 /** Yearly, after the pressure. The pressure can carry stress past 100 on the day annualStep opened a crisis; that year turn keeps the crisis alone, so one turn never opens both. */
-export function breakdownStep(state, events, hooks) {
-  const actor = hooks.activeRepresentative();
+export function breakdownStep(state, events) {
+  const actor = activeRepresentative(state);
   if (!actor || !breakdownDue(state, actor)) return;
   if (state.stories.some((story) => (story.type === 'stress_breakdown' && story.status === 'open') || (isCrisisOf(story, actor) && story.createdAt === state.date))) return;
-  hooks.openStory({ type: 'stress_breakdown', title: `${actor.name} bryter samman`, description: `${actor.name} orkar inte bära ansvaret längre, och hela hovet ser det.`, actorId: actor.id, createdAt: state.date, dueAt: addGameMonths(state.date, DUE_MONTHS), knownBy: 'public' });
-  hooks.logEvent(events, 'stress_breakdown', 'Sammanbrott vid hovet', `${actor.name} bryter samman inför hovet.`, [actor.id]);
+  openStory(state, { type: 'stress_breakdown', title: `${actor.name} bryter samman`, description: `${actor.name} orkar inte bära ansvaret längre, och hela hovet ser det.`, actorId: actor.id, createdAt: state.date, dueAt: addGameMonths(state.date, DUE_MONTHS), knownBy: 'public' });
+  logEvent(state, events, 'stress_breakdown', 'Sammanbrott vid hovet', `${actor.name} bryter samman inför hovet.`, [actor.id]);
 }
 
 /** The three ways out, as new objects. */
-export function breakdownChoices(state, story, hooks) {
-  const texts = hooks.canRule() ? {} : HOUSEHOLD_TEXTS;
+export function breakdownChoices(state, story) {
+  const texts = canRule(state) ? {} : HOUSEHOLD_TEXTS;
   return CHOICES.map((choice) => ({ ...choice, ...texts[choice.id] }));
 }
 
-function payPath(state, actor, path, hooks) {
+function payPath(state, actor, path) {
   moveStress(actor, path.stress);
   if (path.health) actor.health = Math.max(1, actor.health + path.health);
   // The loss goes straight to realm.legitimacy, as a failed goal's does, so the rows show it under `Styre och händelser`.
-  if (path.legitimacy && hooks.canRule()) state.realm.legitimacy = clamp(state.realm.legitimacy + path.legitimacy, 0, 100);
-  const family = hooks.controlledFamily();
+  if (path.legitimacy && canRule(state)) state.realm.legitimacy = clamp(state.realm.legitimacy + path.legitimacy, 0, 100);
+  const family = controlledFamily(state);
   if (path.silver && family) family.treasury = Math.max(0, family.treasury + path.silver);
   if (path.orders) { state.actionPoints = 0; state.reign.lostOrders = LOST_ORDERS; }
 }
 
 // The other houses remember the outburst. opinionCause drops a cause it already holds, so each outburst has a memory of its own.
-function lashOut(state, actor, story, hooks) {
-  if (hooks.canRule()) cowNobles(state, RAGE.fear, hooks);
-  const note = hooks.memory('breakdown_rage', 'Ett vredesutbrott vid hovet', [actor.id], { causeId: story.id });
+function lashOut(state, actor, story) {
+  if (canRule(state)) cowNobles(state, RAGE.fear);
+  const note = remember(state, 'breakdown_rage', 'Ett vredesutbrott vid hovet', [actor.id], { causeId: story.id });
   for (const family of Object.values(state.families)) {
     const head = state.people[family.headId];
-    if (family.id !== actor.familyId && !family.exiled && head && !head.diedAt) hooks.opinionCause(head.id, actor.id, RAGE.opinion, RAGE.label, note.id);
+    if (family.id !== actor.familyId && !family.exiled && head && !head.diedAt) opinionCause(state, head.id, actor.id, RAGE.opinion, RAGE.label, note.id);
   }
 }
 
 /** Pays a choice or the expiry `collapse`. The ruler alone carries the deed, the rule `charge` uses, so a regent's or a family head's breakdown names no ruler `den Bräcklige`. */
-export function resolveBreakdown(state, story, choiceId, events, hooks) {
+export function resolveBreakdown(state, story, choiceId, events) {
   const actor = state.people[story.actorId];
-  payPath(state, actor, PATHS[choiceId], hooks);
-  if (choiceId === 'rage') lashOut(state, actor, story, hooks);
-  if (hooks.canRule()) addPrestige(state, PRESTIGE_LOSS);
+  payPath(state, actor, PATHS[choiceId]);
+  if (choiceId === 'rage') lashOut(state, actor, story);
+  if (canRule(state)) addPrestige(state, PRESTIGE_LOSS);
   if (actor.id === state.reign.rulerId) recordDeed(state, 'breakdowns');
 }
 
 /** Why an open breakdown no longer stands, or '' while it does. Such a story closes with no cost. */
-export function breakdownClosedReason(state, story, hooks) {
+export function breakdownClosedReason(state, story) {
   const actor = state.people[story.actorId];
   if (!actor || actor.diedAt) return CLOSED.dead;
-  return hooks.activeRepresentative()?.id === actor.id ? '' : CLOSED.replaced;
+  return activeRepresentative(state)?.id === actor.id ? '' : CLOSED.replaced;
 }

@@ -2,6 +2,10 @@ import { validatePlayableScenario, requirePrepared } from '../../server/historic
 import { HISTORICAL_START_ORDER } from '../../server/historicalStarts.js';
 import { HISTORICAL_SUMMARY_SCHEMA, historicalStartFromSummary } from '../../server/historicalStartSummary.js';
 import { mapCoverage } from '../../server/historicalMapCoverage.js';
+import { isSeatMarkerPolity } from '../../server/historicalTerritory.js';
+
+// A polity without a seat-marker territory is mapped.
+const territoryModeOf = polity => (isSeatMarkerPolity(polity) ? 'seat-marker' : 'mapped');
 
 // A fresh copy, so a card that edits its option never changes the stored summary.
 const copyMapCoverage = (coverage) => ({ mapOnly: (coverage?.mapOnly ?? []).map(p => ({ id: p.id, nameSv: p.nameSv })), unownedFeatureCount: coverage?.unownedFeatureCount ?? 0 });
@@ -15,7 +19,7 @@ export function historicalStartOption(details, regions, cities) {
   return {
     scenarioId: meta.id, name: meta.name, date: data.game.gameDate, label: h.eraLabelSv,
     context: h.contextSv, coverage: h.coverageNoteSv, calendarNote: h.calendarNoteSv, mapCoverage: mapCoverage(h),
-    polities: h.playablePolityIds.map(id => h.polities.find(p => p.id === id)).map(({ id, nameSv, kind }) => ({ id, name: nameSv, kind: kind ?? 'state',
+    polities: h.playablePolityIds.map(id => h.polities.find(p => p.id === id)).map(({ id, nameSv, kind, territory }) => ({ id, name: nameSv, kind: kind ?? 'state', territoryMode: territoryModeOf({ territory }),
       ruler: h.courtSeeds[id].people.find(p => p.id === h.courtSeeds[id].rulerId),
       context: h.courtSeeds[id].contextSv ?? null,
       mechanicsNote: typeof h.courtSeeds[id].mechanics?.noteSv === 'string' ? h.courtSeeds[id].mechanics.noteSv : null,
@@ -38,7 +42,7 @@ export function historicalStartOptionFromSummary(scenarioId, summary) {
     scenarioId, name: summary.name ?? scenarioId, date: summary.date, label: summary.eraLabelSv, eraId: summary.eraId,
     context: summary.contextSv, coverage: summary.coverageNoteSv, calendarNote: summary.calendarNoteSv,
     mapCoverage: copyMapCoverage(summary.mapCoverage),
-    polities: summary.polities.map(p => ({ id: p.id, name: p.nameSv, kind: p.kind ?? 'state', regionId: p.regionId, ruler: { ...p.ruler },
+    polities: summary.polities.map(p => ({ id: p.id, name: p.nameSv, kind: p.kind ?? 'state', territoryMode: p.territoryMode ?? 'mapped', regionId: p.regionId, ruler: { ...p.ruler },
       context: p.contextSv ?? null, mechanicsNote: p.mechanicsNoteSv ?? null,
       families: p.families.map(f => ({ id: f.id, name: f.name })) })),
   };
@@ -48,7 +52,9 @@ export function historicalStartOptionFromSummary(scenarioId, summary) {
 // mapCoverage, from a caller older than schema 4, reads as no map-only polity and no unowned area.
 export function coverageLineSv(option) {
   const { mapOnly = [], unownedFeatureCount = 0 } = option?.mapCoverage ?? {};
+  const seatOnly = (option?.polities ?? []).filter(p => p.territoryMode === 'seat-marker').length;
   return `Spelbara riken i starten: ${option?.polities?.length ?? 0}.`
+    + (seatOnly > 0 ? ` Av dem har ${seatOnly} bara ett säte på kartan.` : '')
     + (mapOnly.length ? ` På kartan utan spelbart hov: ${mapOnly.map(p => p.nameSv).join(', ')}.` : '')
     + (unownedFeatureCount > 0 ? ` Kartområden utan granskad ägare: ${unownedFeatureCount}.` : '');
 }

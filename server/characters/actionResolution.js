@@ -9,10 +9,15 @@ import { spreadRumor } from './rumors.js';
 // useHook is imported as consumeHook: the react-hooks lint rule reads the name as a React hook.
 import { HOOK_STRENGTHS, SECRET_TYPES, addSecretHolders, createSecret, exposeSecret, grantHook, useHook as consumeHook } from './secrets.js';
 import { startScheme } from './schemes.js';
+import { flatteryRevealed } from './council.js';
+import { related } from './kinship.js';
+import { logEvent, opinionCause, remember } from './ledger.js';
+import { activeRepresentative, charge, controlledFamily, householdRepresentative, isCommandAction, rulerOf } from './representation.js';
+import { actionContext } from './actionContext.js';
 
 // Resolution of contested actions. The engine decides: an attempt is validated by estimateAction, paid, rolled twice on the action stream (success, then secrecy) and lands on one of five tiers whose effect envelope is applied at its defaults. A later narrative may move a ranged effect inside its envelope and never outside it.
 // Randomness comes only from actionRandom (state.actionRngState). The main stream state.rngState is never touched here.
-// `hooks` are built by index.js (actionHooks), so this module never reaches into the engine's private helpers.
+// `hooks` carry the engine's transitions (actionHooks in index.js: kill, crown, assignOffice). The Företrädare, ledger and kinship rules come from representation.js, ledger.js and kinship.js.
 
 export const TIER_TITLES = Object.freeze({
   clean_success: 'Lyckat i det tysta',
@@ -88,15 +93,15 @@ export function refusalChance(actor, opinionOfRepresentative) {
 }
 
 // The people of the player's household who learn about a quiet outcome: the actor, the representative who gave the order and the representative the player sees through.
-const playerWitnesses = (resolution, hooks) => unique([resolution.actorId, hooks.householdRepresentative()?.id, hooks.activeRepresentative()?.id]);
+const playerWitnesses = (state, resolution) => unique([resolution.actorId, householdRepresentative(state)?.id, activeRepresentative(state)?.id]);
 // The logEvent extra for a resolution's events. One the player may not see (resolutionVisible) is logged with public: false, which keeps it out of the presentation log and the world event stream (characterWorld.js).
-const playerEvent = (state, resolution, hooks) => ({ public: resolutionVisible(state, resolution, hooks.controlledFamily()?.id ?? null) });
+const playerEvent = (state, resolution) => ({ public: resolutionVisible(state, resolution, controlledFamily(state)?.id ?? null) });
 
 /**
  * Pays for an action, once. A player action is paid by the controlled household (or the realm, for a realm wallet) through charge(), which also spends the order points and adds the payer's stress for the action's tag. estimate.cost.silver already holds the catalog cost plus means.silver. A refused order spends its order points, no silver and no stress.
  * An NPC action (resolution.playerControlled false) is paid from the actor family's own treasury, with no order points and no player stress. Its estimate already refused an NPC that cannot pay, before any draw; the check here only guards the seam.
  */
-export function payForAction(state, resolution, estimate, hooks) {
+export function payForAction(state, resolution, estimate) {
   const { cost } = estimate;
   if (resolution.playerControlled === false) {
     const family = state.families[state.people[estimate.actorId].familyId];
@@ -104,19 +109,19 @@ export function payForAction(state, resolution, estimate, hooks) {
     family.treasury = Math.round((family.treasury - cost.silver) * 100) / 100;
     return state.people[estimate.actorId];
   }
-  return hooks.charge(resolution.refused ? 0 : cost.silver, { orders: cost.orders, publicFunds: cost.wallet === 'realm', tag: resolution.refused ? REFUSED_TAG : cost.stressTag });
+  return charge(state, resolution.refused ? 0 : cost.silver, { orders: cost.orders, publicFunds: cost.wallet === 'realm', tag: resolution.refused ? REFUSED_TAG : cost.stressTag });
 }
 
 // The single place where a scheme (durationMonths > 0) starts. An ordered actor draws the refusal first, exactly as for an instant action; a refused order is recorded like any refusal and starts nothing. Otherwise the start is paid once, here, and the scheme is written. The roll comes later: schemes.js calls resolveScheme on the due date, with no second refusal draw, since the order was obeyed.
-function beginScheme(state, command, entry, estimate, events, hooks, ctx) {
+function beginScheme(state, command, entry, estimate, events, ctx) {
   const playerControlled = ctx.playerControlled === true;
   const order = drawOrder(state, estimate.actorId, playerControlled, ctx);
   if (order?.refused) {
     const resolution = recordOrder(openResolution(state, command, estimate, ctx), order);
-    return refuseOrder(state, resolution, entry, estimate, events, hooks);
+    return refuseOrder(state, resolution, entry, estimate, events);
   }
-  payForAction(state, { refused: false, playerControlled }, estimate, hooks);
-  return startScheme(state, command.payload, estimate, hooks, command.id ?? null);
+  payForAction(state, { refused: false, playerControlled }, estimate);
+  return startScheme(state, command.payload, estimate, ctx, command.id ?? null);
 }
 
 function openResolution(state, command, estimate, ctx) {
@@ -151,20 +156,20 @@ function drawRefusal(state, resolution, ctx) {
   return order.refused;
 }
 
-function refuseOrder(state, resolution, entry, estimate, events, hooks) {
+function refuseOrder(state, resolution, entry, estimate, events) {
   resolution.refused = true;
-  payForAction(state, resolution, estimate, hooks);
-  const actor = state.people[resolution.actorId], witnesses = playerWitnesses(resolution, hooks);
-  const event = hooks.logEvent(events, 'order_refused', `${entry.label}: ${REFUSED_TITLE.toLowerCase()}`, `${actor.name} vägrade att utföra ordern. Ordern är förbrukad, men inget silver betalades.`, witnesses, playerEvent(state, resolution, hooks));
-  resolution.memoryId = hooks.memory('order_refused', `${actor.name} vägrade en order`, witnesses, { causeId: event.id, knownBy: witnesses, resolutionId: resolution.id }).id;
+  payForAction(state, resolution, estimate);
+  const actor = state.people[resolution.actorId], witnesses = playerWitnesses(state, resolution);
+  const event = logEvent(state, events, 'order_refused', `${entry.label}: ${REFUSED_TITLE.toLowerCase()}`, `${actor.name} vägrade att utföra ordern. Ordern är förbrukad, men inget silver betalades.`, witnesses, playerEvent(state, resolution));
+  resolution.memoryId = remember(state, 'order_refused', `${actor.name} vägrade en order`, witnesses, { causeId: event.id, knownBy: witnesses, resolutionId: resolution.id }).id;
   state.actionLog.push(resolution);
   return resolution;
 }
 
 // Agents work for the household that pays. They are found or created only when the action runs. An NPC hires from its own family; so does a player action when there is no controlled family at that moment (a scheme's due date), which would otherwise stop the calendar.
-function hireAgents(state, resolution, means, hooks) {
+function hireAgents(state, resolution, means) {
   const roles = Array.isArray(means?.agentRoles) ? means.agentRoles : [];
-  const familyId = (resolution.playerControlled ? hooks.controlledFamily()?.id : null) ?? state.people[resolution.actorId].familyId;
+  const familyId = (resolution.playerControlled ? controlledFamily(state)?.id : null) ?? state.people[resolution.actorId].familyId;
   return roles.map((role) => ensureStaff(state, familyId, role).id);
 }
 
@@ -186,20 +191,20 @@ export function completeResolution(state, resolution, entry, events, hooks, mean
   resolution.rolls.success = roll(state);
   resolution.rolls.secrecy = roll(state);
   resolution.tier = tierFor(resolution.rolls.success, resolution.rolls.secrecy, resolution.estimate.success, resolution.estimate.secrecy);
-  if (resolution.flattery) resolution.flattery.revealed = hooks.flatteryRevealed(resolution.flattery.advisorId) === true;
+  if (resolution.flattery) resolution.flattery.revealed = flatteryRevealed(state, resolution.flattery.advisorId) === true;
   spendHook(state, resolution, means);
   const participants = [resolution.actorId, ...resolution.targetIds];
-  const event = hooks.logEvent(events, 'action_resolution', outcomeTitle(entry, resolution.tier), describeAttempt(state, resolution), participants, playerEvent(state, resolution, hooks));
-  const knownBy = PUBLIC_TIERS.has(resolution.tier) ? 'public' : resolution.playerControlled ? playerWitnesses(resolution, hooks) : [resolution.actorId];
-  resolution.memoryId = hooks.memory('action', event.title, participants, { causeId: event.id, knownBy, resolutionId: resolution.id }).id;
+  const event = logEvent(state, events, 'action_resolution', outcomeTitle(entry, resolution.tier), describeAttempt(state, resolution), participants, playerEvent(state, resolution));
+  const knownBy = PUBLIC_TIERS.has(resolution.tier) ? 'public' : resolution.playerControlled ? playerWitnesses(state, resolution) : [resolution.actorId];
+  resolution.memoryId = remember(state, 'action', event.title, participants, { causeId: event.id, knownBy, resolutionId: resolution.id }).id;
   resolution.effects = applyTierEffects(state, resolution, entry, hooks, events, means);
   state.actionLog.push(resolution);
   return resolution;
 }
 
-function refuseCommandIds(intent, hooks) {
+function refuseCommandIds(intent) {
   const id = plainObject(intent) ? intent.actionId : null;
-  if (typeof id === 'string' && !Object.hasOwn(ACTION_CATALOG, id) && hooks.isCommandAction(id)) throw new Error(MESSAGES.command);
+  if (typeof id === 'string' && !Object.hasOwn(ACTION_CATALOG, id) && isCommandAction(id)) throw new Error(MESSAGES.command);
 }
 
 /**
@@ -207,23 +212,22 @@ function refuseCommandIds(intent, hooks) {
  */
 export function resolveScheme(state, scheme, estimate, events, hooks) {
   const resolution = openResolution(state, { id: scheme.commandId }, estimate, scheme);
-  resolution.agentIds = hireAgents(state, resolution, scheme.means, hooks);
+  resolution.agentIds = hireAgents(state, resolution, scheme.means);
   return completeResolution(state, resolution, ACTION_CATALOG[scheme.actionId], events, hooks, scheme.means);
 }
 
 /** Runs the command attempt_action (payload = intent). Throws a Swedish sentence when the attempt is refused before any charge. Returns the resolution entry it appended to state.actionLog, or, for an action that takes months, the scheme it started. */
-export function resolveAttempt(state, command, events, hooks) {
+export function resolveAttempt(state, command, events, hooks, ctx = actionContext(state)) {
   const intent = command?.payload;
-  refuseCommandIds(intent, hooks);
-  const ctx = hooks.estimateContext();
+  refuseCommandIds(intent);
   const estimate = estimateAction(state, intent, ctx);
   if (!estimate.ok) throw new Error(estimate.reason);
   const entry = ACTION_CATALOG[estimate.actionId];
-  if (entry.durationMonths > 0) return beginScheme(state, command, entry, estimate, events, hooks, ctx);
+  if (entry.durationMonths > 0) return beginScheme(state, command, entry, estimate, events, ctx);
   const resolution = openResolution(state, command, estimate, ctx);
-  if (drawRefusal(state, resolution, ctx)) return refuseOrder(state, resolution, entry, estimate, events, hooks);
-  payForAction(state, resolution, estimate, hooks);
-  resolution.agentIds = hireAgents(state, resolution, intent.means, hooks);
+  if (drawRefusal(state, resolution, ctx)) return refuseOrder(state, resolution, entry, estimate, events);
+  payForAction(state, resolution, estimate);
+  resolution.agentIds = hireAgents(state, resolution, intent.means);
   return completeResolution(state, resolution, entry, events, hooks, intent.means);
 }
 
@@ -252,16 +256,16 @@ function settleField(state, record, base) {
   return record;
 }
 // Makes a secret public: through exposeCrime when it records a crime (so the consequences of the crime follow), else just as a secret.
-function exposeHeldSecret(state, secret, events, hooks) {
+function exposeHeldSecret(state, secret, events) {
   const found = crimeOfSecret(state, secret.id);
-  if (found) exposeCrime(state, { secretId: secret.id, crime: found.crime, victimId: found.victimId }, events, hooks);
+  if (found) exposeCrime(state, { secretId: secret.id, crime: found.crime, victimId: found.victimId }, events);
   else exposeSecret(state, secret.id);
 }
 
 const APPLY = Object.freeze({
-  opinion(state, effect, { roles, label, causeId, hooks }) {
+  opinion(state, effect, { roles, label, causeId }) {
     const record = { kind: 'opinion', fromId: roles[effect.from], toId: roles[effect.to], causeId, label, ...rangedRecord(effect) };
-    hooks.opinionCause(record.fromId, record.toId, record.value, label, causeId);
+    opinionCause(state, record.fromId, record.toId, record.value, label, causeId);
     return record;
   },
   influence(state, effect, { roles }) {
@@ -287,14 +291,14 @@ const APPLY = Object.freeze({
     return record;
   },
   // Secret first, then the exposure (which needs the secret): a murder of kin is recorded as kinslaying. The agents are court staff, not people, so the actor is the only holder.
-  crime(state, effect, { roles, causeId, hooks, events }) {
-    const crime = effect.crime === 'murder' && hooks.related(roles.actor, roles.target) ? 'kinslaying' : effect.crime;
+  crime(state, effect, { roles, causeId, events }) {
+    const crime = effect.crime === 'murder' && related(state, roles.actor, roles.target) ? 'kinslaying' : effect.crime;
     const secret = createSecret(state, { type: effect.crime === 'murder' ? 'murder' : 'plot', subjectId: roles.actor, holderIds: [roles.actor], evidence: effect.exposed ? 'strong' : 'weak', causeId });
-    if (effect.exposed) exposeCrime(state, { secretId: secret.id, crime, victimId: roles.target }, events, hooks);
+    if (effect.exposed) exposeCrime(state, { secretId: secret.id, crime, victimId: roles.target }, events);
     return { kind: 'crime', crime, secretId: secret.id, exposed: effect.exposed };
   },
-  legitimacy(state, effect, { roles, hooks }) {
-    if (roles.actor !== hooks.ruler()?.id) return { kind: 'legitimacy', applied: false };
+  legitimacy(state, effect, { roles }) {
+    if (roles.actor !== rulerOf(state)?.id) return { kind: 'legitimacy', applied: false };
     return settleField(state, { kind: 'legitimacy', ...rangedRecord(effect) }, state.realm.legitimacy);
   },
   // The learner takes the strongest unexposed secret about the target that they do not hold yet (the earlier secret on a tie). Nothing to learn gives secretId null.
@@ -306,17 +310,17 @@ const APPLY = Object.freeze({
     return { kind: 'reveal', secretId: secret ? secret.id : null };
   },
   // The hook is as strong as the secret's evidence. When the blackmail is exposed the secret goes public too, as a crime when the action log knows it as one.
-  hook_from_secret(state, effect, { roles, causeId, hooks, events, means }) {
+  hook_from_secret(state, effect, { roles, causeId, events, means }) {
     const secret = state.secrets.find((item) => item.id === means.secretId);
     if (!secret) throw new Error('Hemligheten finns inte.');
     const hook = grantHook(state, { ownerId: roles.actor, targetId: roles.target, strength: secret.evidence, causeId });
-    if (effect.exposed) exposeHeldSecret(state, secret, events, hooks);
+    if (effect.exposed) exposeHeldSecret(state, secret, events);
     return { kind: 'hook_from_secret', secretId: secret.id, hookId: hook.id, strength: hook.strength, exposed: effect.exposed === true };
   },
   // The target goes to prison, held by the actor's family (prisoners.js). A target who died, already sits in prison or now holds the crown or the representation (imprisonRefusal) gives the bare record with applied false, as a second kill does.
   imprison(state, effect, { roles, hooks, events }) {
     const personId = roles[effect.who], person = personOf(state, personId), record = { kind: 'imprison', personId };
-    if (!person || person.diedAt || isImprisoned(state, personId) || imprisonRefusal(personId, hooks)) return { ...record, applied: false };
+    if (!person || person.diedAt || isImprisoned(state, personId) || imprisonRefusal(state, personId)) return { ...record, applied: false };
     return { ...record, prisonerId: imprisonPerson(state, personId, state.people[roles.actor].familyId, events, hooks).id };
   },
   // A fixed change to a family's grievance, kept inside its bounds. `applied` is the change the bound allowed.
@@ -332,14 +336,14 @@ const APPLY = Object.freeze({
     const item = spreadRumor(state, { topic: means.topic, subjectId: roles.target, resolutionId });
     return { kind: 'rumor', topic: item.topic, rumorId: item.id };
   },
-  memory(state, effect, { roles, causeId, hooks }) {
+  memory(state, effect, { roles, causeId }) {
     const knownBy = effect.visibility === 'private' ? [roles.actor] : 'public';
-    const item = hooks.memory('action', effect.title, [roles.actor, roles.target], { causeId, knownBy });
+    const item = remember(state, 'action', effect.title, [roles.actor, roles.target], { causeId, knownBy });
     return { kind: 'memory', visibility: effect.visibility, title: effect.title, memoryId: item.id };
   },
 });
 
-/** Applies every effect of the resolution's tier at its default and returns the applied effects. Opinions go through hooks.opinionCause with the anchor memory (resolution.memoryId) as cause; memories through hooks.memory. `events` is the command's event list, where a death or an exposed crime is chronicled. `means` are the attempt's means: the effects hook_from_secret and rumor read means.secretId and means.topic. Exported for Task 7. */
+/** Applies every effect of the resolution's tier at its default and returns the applied effects. Opinions go through opinionCause (ledger.js) with the anchor memory (resolution.memoryId) as cause; memories through remember. `events` is the command's event list, where a death or an exposed crime is chronicled. `means` are the attempt's means: the effects hook_from_secret and rumor read means.secretId and means.topic. Exported for Task 7. */
 export function applyTierEffects(state, resolution, entry, hooks, events = [], means = {}) {
   const context = { roles: { actor: resolution.actorId, target: resolution.targetIds[0] }, label: outcomeTitle(entry, resolution.tier), causeId: resolution.memoryId, resolutionId: resolution.id, hooks, events, means: means ?? {} };
   return entry.tiers[resolution.tier].effects.map((effect) => APPLY[effect.kind](state, effect, context));
@@ -408,7 +412,7 @@ function applyAdjustments(state, resolution, adjustments) {
  * Runs the command record_action_narrative: payload { resolutionId, title, narrative, adjustments: [{ effectIndex, value }] }. Only for an existing, unrefused resolution without a narrative. Accepted adjustments move ranged effects inside their envelope; every other adjustment is dropped and counted in rejectedAdjustments. The narrative is kept even when every adjustment is dropped. Draws no randomness.
  * `events` receives one chronicle event with the narrative; index.js passes the command's event list.
  */
-export function recordNarrative(state, payload, hooks, events = []) {
+export function recordNarrative(state, payload, events = []) {
   const request = plainObject(payload) ? payload : {};
   const resolution = typeof request.resolutionId === 'string' ? state.actionLog.find((entry) => plainObject(entry) && entry.id === request.resolutionId) : null;
   if (!resolution) throw new Error(MESSAGES.missing);
@@ -420,7 +424,7 @@ export function recordNarrative(state, payload, hooks, events = []) {
   if (!text) throw new Error(MESSAGES.text);
   resolution.rejectedAdjustments = applyAdjustments(state, resolution, request.adjustments);
   resolution.narrative = { title, text };
-  hooks.logEvent(events, 'action_narrative', title, text, [resolution.actorId, ...resolution.targetIds], playerEvent(state, resolution, hooks));
+  logEvent(state, events, 'action_narrative', title, text, [resolution.actorId, ...resolution.targetIds], playerEvent(state, resolution));
   return resolution;
 }
 

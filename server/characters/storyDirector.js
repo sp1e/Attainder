@@ -1,6 +1,8 @@
 import { addGameMonths, compareGameDates, normalizeGameDate, parseGameDate } from '../gameDates.js';
 import { ADULT_AGE } from './content.js';
 import { isImprisoned } from './prisoners.js';
+import { logEvent, opinionCause, remember } from './ledger.js';
+import { payStory } from './representation.js';
 
 export const STORY_DIRECTOR_VERSION = 1;
 /** How many of the newest memories the director reads for old wounds and returned favours. */
@@ -239,12 +241,12 @@ export function directedStoryChoices(state, story, context) {
       || (choice.id === 'silver' && state.people[story.actorId].wealth < 12 ? 'Givaren saknar tolv egna silver.' : '') }));
 }
 
-export function resolveDirectedStory(state, story, choiceId, context, hooks) {
+export function resolveDirectedStory(state, story, choiceId, context, automatic = false) {
   context = context.forEvent?.(story.eventType) || context;
   const choice = options(story).find((item) => item.id === choiceId);
   const descriptor = directedStoryChoices(state, story, context).find((item) => item.id === choiceId);
   if (!choice || !descriptor || descriptor.disabledReason) throw new Error(descriptor?.disabledReason || 'Valet är ogiltigt.');
-  hooks.spend(choice.amount, choice.publicFunds, choice.tag);
+  payStory(state, choice.amount, choice.publicFunds, choice.tag, automatic);
   const person = state.people[story.actorId]; const family = state.families[person.familyId];
   let opinion = 0; let kind = 'story_choice';
   switch (`${story.eventType}:${choiceId}`) {
@@ -269,20 +271,21 @@ export function resolveDirectedStory(state, story, choiceId, context, hooks) {
     case 'returned_favor:endorse': context.family.influence = clamp(context.family.influence + 6); opinion = 5; break;
     case 'returned_favor:ignore': opinion = 4; break;
   }
-  const m = hooks.memory(kind, `${story.title}: ${choice.label}`, [person.id, context.actor.id], {
+  const m = remember(state, kind, `${story.title}: ${choice.label}`, [person.id, context.actor.id], {
     causeId: story.causeId || story.id, storyId: story.id, beneficiaryId: person.id,
     beneficiaryFamilyId: person.familyId, sponsorFamilyId: context.family.id,
   });
-  if (opinion) hooks.opinion(person.id, context.actor.id, opinion, choice.label, m.id);
+  if (opinion) opinionCause(state, person.id, context.actor.id, opinion, choice.label, m.id);
   story.outcomeMemoryId = m.id;
 }
 
+/** Closes stories that no longer apply and lets overdue ones take their 'ignore' choice. `hooks.resolve` is index.js's resolveStory, the one transition this module calls back into the engine for. */
 export function refreshDirectedStories(state, events, context, hooks) {
   for (const story of state.stories.filter((s) => isEvent(s) && s.status === 'open')) {
     const reason = directedStoryInvalidReason(state, story, context);
     if (reason) {
       story.status = 'closed'; story.resolvedAt = state.date; story.resolution = reason;
-      hooks.emit(state, events, 'story_closed', story.title, reason, [story.actorId, story.targetId]);
+      logEvent(state, events, 'story_closed', story.title, reason, [story.actorId, story.targetId]);
     } else if (compareGameDates(state.date, story.dueAt) >= 0) {
       hooks.resolve(story, 'ignore');
       story.automatic = true;

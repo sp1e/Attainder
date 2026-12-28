@@ -2,6 +2,7 @@
 // Spec: docs/superpowers/specs/2026-11-09-reign-handover-design.md. Reads only: draws nothing, writes nothing and keeps no state.
 import { ARCHETYPES, SKILL_LABELS, TRAITS } from './content.js';
 import { reignMonths } from './reign.js';
+import { rulerOf } from './representation.js';
 
 export const HANDOVER_MONTHS = 12;
 const SKILL_MOVE = 2;
@@ -34,8 +35,8 @@ function skillMoves(before, after) {
 }
 
 /** The handover from the previous ruler, or null when there is none to show. */
-export function reignHandover(state, hooks) {
-  const ruler = hooks.ruler(), months = reignMonths(state);
+export function reignHandover(state) {
+  const ruler = rulerOf(state), months = reignMonths(state);
   if (!ruler || ruler.id !== state.reign.rulerId || months >= HANDOVER_MONTHS) return null;
   const before = predecessorOf(state, ruler.id);
   if (!before) return null;

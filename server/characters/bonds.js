@@ -1,3 +1,5 @@
+import { isAdultCharacter } from './characterCapacity.js';
+import { addBond, getPersonalOpinion } from './ledger.js';
 // Friends and rivals form at court (spec docs/superpowers/specs/2026-11-08-friends-and-rivals-design.md).
 // The bonds live in state.relations, written both ways, beside partner and mentor. Nothing here draws from a random stream.
 
@@ -27,13 +29,13 @@ function verdict(current, high, low) {
 }
 
 /** Yearly: every pair of living adults, in id order, forms or ends a friendship or rivalry from its two personal opinions. A pair with a dead or child member keeps what it has. */
-export function bondStep(state, hooks) {
-  const adults = Object.values(state.people).filter((person) => hooks.adult(person)).sort((a, b) => a.id.localeCompare(b.id));
+export function bondStep(state) {
+  const adults = Object.values(state.people).filter((person) => isAdultCharacter(person, state.date)).sort((a, b) => a.id.localeCompare(b.id));
   for (const [index, a] of adults.entries()) {
     for (const b of adults.slice(index + 1)) {
-      const ab = hooks.getPersonalOpinion(a.id, b.id), ba = hooks.getPersonalOpinion(b.id, a.id);
+      const ab = getPersonalOpinion(state, a.id, b.id), ba = getPersonalOpinion(state, b.id, a.id);
       const change = verdict(bondBetween(state, a.id, b.id), Math.max(ab, ba), Math.min(ab, ba));
-      if (change?.form) hooks.addBond(a.id, b.id, change.form);
+      if (change?.form) addBond(state, a.id, b.id, change.form);
       else if (change?.end) dropBond(state, a.id, b.id, change.end);
     }
   }

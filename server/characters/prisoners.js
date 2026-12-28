@@ -2,10 +2,13 @@ import { addGameMonths, compareGameDates, normalizeGameDate } from '../gameDates
 import { crimeOfSecret } from './crimes.js';
 import { onExecution } from './dread.js';
 import { plotRandom } from './extensions.js';
+import { isAdultCharacter } from './characterCapacity.js';
+import { logEvent, openStory, opinionCause, remember } from './ledger.js';
+import { activeRepresentative, charge, controlledFamily, householdRepresentative, rulerOf } from './representation.js';
 
 // Prisoners: persons the ruler holds. A record is { id: 'prisoner-<n>', personId, captorFamilyId, since, ransom, status, closedAt, reason } and lives in state.prisoners. While `status` is 'held' the person cannot act, holds no office and is no feast guest; every other status closes the record with a date and a reason.
 // The yearly ransom step draws only from the plot stream (plotRandom). Nothing else here draws randomness.
-// `hooks` are the engine's (actionHooks in index.js), so this module never reaches into private helpers.
+// `hooks` carry the engine's transitions (actionHooks in index.js): kill for an execution, assignOffice for the offices a prisoner leaves.
 
 export const RANSOM = 40;
 export const PRISONER_STATUSES = Object.freeze(['held', 'released', 'ransomed', 'executed', 'dead']);
@@ -68,6 +71,9 @@ export function isImprisoned(state, personId) {
   return prisonerOf(state, personId) !== null;
 }
 
+/** Whether the person lives and is out of prison. It ignores age and incapacity; use canAct in representation.js to ask whether a person can act. Falsy, not false, for a missing person. */
+export const isFree = (state, person) => person && !person.diedAt && !isImprisoned(state, person.id);
+
 /** The held records a family keeps (captor), in the order they were taken. */
 export function heldPrisoners(state, captorFamilyId) {
   return list(state).filter((record) => record.status === 'held' && record.captorFamilyId === captorFamilyId);
@@ -82,29 +88,30 @@ export function isLawfulSubject(state, personId) {
   return convicted || (Array.isArray(state.memories) ? state.memories : []).some((memory) => memory.type === 'crime' && memory.participants?.[0] === personId);
 }
 
-/** Why this person can never be imprisoned, or '': the ruler, and the person the player acts through (the active or the household representative), so the crown and the household always keep someone who can act. `hooks` need ruler, activeRepresentative and householdRepresentative. */
-export function imprisonRefusal(personId, hooks) {
-  if (hooks.ruler()?.id === personId) return MESSAGES.ruler;
-  return [hooks.activeRepresentative?.(), hooks.householdRepresentative?.()].some((person) => person?.id === personId) ? MESSAGES.representative : '';
+const protectedPeople = (state) => ({ ruler: rulerOf(state), active: activeRepresentative(state), household: householdRepresentative(state) });
+/** Why this person can never be imprisoned, or '': the ruler, and the person the player acts through (the active or the household representative), so the crown and the household always keep someone who can act. `people` names the ruler and the two representatives: by default the engine's representation rules, and in an estimate the ids its context names. */
+export function imprisonRefusal(state, personId, people = protectedPeople(state)) {
+  if (people.ruler?.id === personId) return MESSAGES.ruler;
+  return [people.active, people.household].some((person) => person?.id === personId) ? MESSAGES.representative : '';
 }
 
 /**
- * Puts a living person in prison and returns the record. It refuses the ruler and the representatives (imprisonRefusal). The person's non-ruler offices fall vacant through the engine's own vacate path, and a public event and a memory record it. An unlawful imprisonment (not the subject of an exposed crime secret unless `lawful` says so) costs the realm 5 legitimacy and the person's family 8 grievance. Draws no randomness.
- * `hooks` need logEvent, memory, vacate, ruler, activeRepresentative and householdRepresentative.
+ * Puts a living person in prison and returns the record. It refuses the ruler and the representatives (imprisonRefusal). The person's non-ruler offices fall vacant through the engine's assignOffice, and a public event and a memory record it. An unlawful imprisonment (not the subject of an exposed crime secret unless `lawful` says so) costs the realm 5 legitimacy and the person's family 8 grievance. Draws no randomness.
+ * `hooks` need assignOffice.
  */
 export function imprisonPerson(state, personId, captorFamilyId, events, hooks, { lawful = isLawfulSubject(state, personId) } = {}) {
   const person = ownKey(state.people, personId) ? state.people[personId] : null;
   if (!person || person.diedAt) throw new Error(MESSAGES.person);
   if (isImprisoned(state, personId)) throw new Error(IMPRISONED);
-  const refusal = imprisonRefusal(personId, hooks);
+  const refusal = imprisonRefusal(state, personId);
   if (refusal) throw new Error(refusal);
   if (!ownKey(state.families, captorFamilyId)) throw new Error(MESSAGES.family);
   const record = { id: `prisoner-${++state.sequence}`, personId, captorFamilyId, since: state.date, ransom: RANSOM, status: 'held', closedAt: null, reason: null };
   state.prisoners.push(record);
-  const ruler = hooks.ruler();
-  const event = hooks.logEvent(events, 'imprisonment', `${person.name} fängslas`, `${person.name} sätts i fängelse${lawful ? ' efter ett avslöjat brott' : ' utan dom'}.`, [person.id, ruler?.id]);
-  hooks.memory('imprisonment', event.title, [person.id, ruler?.id], { causeId: event.id });
-  for (const office of Object.values(state.offices)) if (office.holderId === person.id && office.kind !== 'ruler') hooks.vacate(office, events, 'Fängslad');
+  const ruler = rulerOf(state);
+  const event = logEvent(state, events, 'imprisonment', `${person.name} fängslas`, `${person.name} sätts i fängelse${lawful ? ' efter ett avslöjat brott' : ' utan dom'}.`, [person.id, ruler?.id]);
+  remember(state, 'imprisonment', event.title, [person.id, ruler?.id], { causeId: event.id });
+  for (const office of Object.values(state.offices)) if (office.holderId === person.id && office.kind !== 'ruler') hooks.assignOffice(office, null, events, 'Fängslad');
   if (!lawful) {
     state.realm.legitimacy = clamp(state.realm.legitimacy + UNLAWFUL_LEGITIMACY, 0, 100);
     const family = state.families[person.familyId];
@@ -122,39 +129,39 @@ export function closePrisoner(state, personId, status, reason) {
 }
 
 // The record a command names, held by the controlled family. Any other id gets the same refusal.
-function ownRecord(state, payload, hooks) {
+function ownRecord(state, payload) {
   const id = plainObject(payload) ? payload.prisonerId : null;
   const record = typeof id === 'string' ? heldById(state, id) : null;
-  if (!record || record.captorFamilyId !== hooks.controlledFamily()?.id) throw new Error(MESSAGES.unknown);
+  if (!record || record.captorFamilyId !== controlledFamily(state)?.id) throw new Error(MESSAGES.unknown);
   return record;
 }
 
-export const livingAdults = (state, hooks, familyId, exceptId) => Object.values(state.people).filter((person) => person.familyId === familyId && !person.diedAt && person.id !== exceptId && hooks.adult(person));
+export const livingAdults = (state, familyId, exceptId) => Object.values(state.people).filter((person) => person.familyId === familyId && !person.diedAt && person.id !== exceptId && isAdultCharacter(person, state.date));
 
 /** Runs the command release_prisoner: payload { prisonerId }. Costs one order (realm treasury, no silver). The prisoner and the head of his family think better of the ruler (+10). Draws no randomness. */
-export function releasePrisoner(state, payload, events, hooks) {
-  const record = ownRecord(state, payload, hooks);
-  hooks.charge(0, { orders: 1, publicFunds: true, tag: 'duty' });
-  const person = state.people[record.personId], ruler = hooks.ruler();
+export function releasePrisoner(state, payload, events) {
+  const record = ownRecord(state, payload);
+  charge(state, 0, { orders: 1, publicFunds: true, tag: 'duty' });
+  const person = state.people[record.personId], ruler = rulerOf(state);
   closePrisoner(state, person.id, 'released', 'Frigiven av härskaren');
-  const event = hooks.logEvent(events, 'prisoner_released', `${person.name} friges`, `${person.name} släpps ur fängelset.`, [person.id, ruler?.id]);
-  const note = hooks.memory('prisoner_released', event.title, [person.id, ruler?.id], { causeId: event.id });
+  const event = logEvent(state, events, 'prisoner_released', `${person.name} friges`, `${person.name} släpps ur fängelset.`, [person.id, ruler?.id]);
+  const note = remember(state, 'prisoner_released', event.title, [person.id, ruler?.id], { causeId: event.id });
   const head = state.families[person.familyId]?.headId;
-  if (ruler) for (const id of new Set([person.id, head])) if (id && !state.people[id]?.diedAt) hooks.opinionCause(id, ruler.id, RELEASE_OPINION, 'Frigiven ur fängelset', note.id);
+  if (ruler) for (const id of new Set([person.id, head])) if (id && !state.people[id]?.diedAt) opinionCause(state, id, ruler.id, RELEASE_OPINION, 'Frigiven ur fängelset', note.id);
   return record;
 }
 
 /** Runs the command execute_prisoner: payload { prisonerId }. Costs one order and the cruelty stress. The prisoner dies ('Avrättad'), every living adult of his family loses 50 opinion of the ruler, an execution that is not lawful costs 4 legitimacy, and onExecution settles fear, grievance and enemies before the death. Draws no randomness. */
 export function executePrisoner(state, payload, events, hooks) {
-  const record = ownRecord(state, payload, hooks);
-  hooks.charge(0, { orders: 1, publicFunds: true, tag: 'cruel' });
-  const person = state.people[record.personId], ruler = hooks.ruler(), lawful = isLawfulSubject(state, person.id);
+  const record = ownRecord(state, payload);
+  charge(state, 0, { orders: 1, publicFunds: true, tag: 'cruel' });
+  const person = state.people[record.personId], ruler = rulerOf(state), lawful = isLawfulSubject(state, person.id);
   closePrisoner(state, person.id, 'executed', 'Avrättad');
-  const event = hooks.logEvent(events, 'execution', `${person.name} avrättas`, `${person.name} avrättas i fängelset.`, [person.id, ruler?.id]);
-  const note = hooks.memory('execution', event.title, [person.id, ruler?.id], { causeId: event.id });
-  if (ruler) for (const kin of livingAdults(state, hooks, person.familyId, person.id)) hooks.opinionCause(kin.id, ruler.id, EXECUTION_OPINION, 'Avrättad släkting', note.id);
+  const event = logEvent(state, events, 'execution', `${person.name} avrättas`, `${person.name} avrättas i fängelset.`, [person.id, ruler?.id]);
+  const note = remember(state, 'execution', event.title, [person.id, ruler?.id], { causeId: event.id });
+  if (ruler) for (const kin of livingAdults(state, person.familyId, person.id)) opinionCause(state, kin.id, ruler.id, EXECUTION_OPINION, 'Avrättad släkting', note.id);
   if (!lawful) state.realm.legitimacy = clamp(state.realm.legitimacy + EXECUTION_LEGITIMACY, 0, 100);
-  onExecution(state, person, note.id, hooks);
+  onExecution(state, person, note.id);
   hooks.kill([person.id], events, 'Avrättad');
   return record;
 }
@@ -171,7 +178,7 @@ function demandParties(state, record) {
 /**
  * The prisoners belong to the crown. When `newFamilyId` takes the throne, every held record of another captor moves to that family, and an open ransom demand moves with it; a prisoner of the new ruling family itself is released instead (reason 'Hans ätt tog tronen'). The person who is crowned is closed by the caller as 'Ärvde tronen'. Draws no randomness. `hooks` need logEvent.
  */
-export function passCrown(state, newFamilyId, events, hooks) {
+export function passCrown(state, newFamilyId, events) {
   for (const record of list(state).filter((item) => item.status === 'held' && item.captorFamilyId !== newFamilyId)) {
     const person = state.people[record.personId];
     if (person.familyId !== newFamilyId) {
@@ -182,46 +189,46 @@ export function passCrown(state, newFamilyId, events, hooks) {
       continue;
     }
     closePrisoner(state, person.id, 'released', 'Hans ätt tog tronen');
-    hooks.logEvent(events, 'prisoner_released', `${person.name} friges`, 'Hans ätt tog tronen. Fängelset öppnas för honom.', [person.id]);
+    logEvent(state, events, 'prisoner_released', `${person.name} friges`, 'Hans ätt tog tronen. Fängelset öppnas för honom.', [person.id]);
   }
 }
 
 const openOffer = (state, record) => state.stories.some((story) => story.type === 'ransom_offer' && story.status === 'open' && story.prisonerId === record.id);
 
-function offerRansom(state, record, hooks) {
-  const person = state.people[record.personId], family = state.families[person.familyId], ruler = hooks.ruler();
-  hooks.openStory({ type: 'ransom_offer', title: `Lösen för ${person.name}`, description: `${family.name} erbjuder ${record.ransom} silver för att ${person.name} ska friges.`,
+function offerRansom(state, record) {
+  const person = state.people[record.personId], family = state.families[person.familyId], ruler = rulerOf(state);
+  openStory(state, { type: 'ransom_offer', title: `Lösen för ${person.name}`, description: `${family.name} erbjuder ${record.ransom} silver för att ${person.name} ska friges.`,
     actorId: person.id, targetId: ruler.id, familyId: family.id, prisonerId: record.id, createdAt: state.date, dueAt: addGameMonths(state.date, OFFER_MONTHS), knownBy: 'public' });
 }
 
 // The captor's silver: a crown captor is paid into the realm treasury, any other captor into its family treasury.
-const payee = (state, record, hooks) => (hooks.ruler()?.familyId === record.captorFamilyId ? state.realm : state.families[record.captorFamilyId]);
+const payee = (state, record) => (rulerOf(state)?.familyId === record.captorFamilyId ? state.realm : state.families[record.captorFamilyId]);
 
 // A captor other than the controlled family demands a ransom for a prisoner of the controlled family. The story names the captor in familyId, which tells ransomChoices that the player pays.
-function demandRansom(state, record, hooks) {
+function demandRansom(state, record) {
   const person = state.people[record.personId];
-  hooks.openStory({ type: 'ransom_offer', title: `Lösen för ${person.name}`, ...demandParties(state, record),
+  openStory(state, { type: 'ransom_offer', title: `Lösen för ${person.name}`, ...demandParties(state, record),
     actorId: person.id, prisonerId: record.id, createdAt: state.date, dueAt: addGameMonths(state.date, OFFER_MONTHS), knownBy: 'public' });
 }
 
 // Moves the ransom from the prisoner's family to the captor and closes the record as ransomed, with a public event and a memory.
-function payRansom(state, record, events, hooks) {
+function payRansom(state, record, events) {
   const person = state.people[record.personId], family = state.families[person.familyId], captor = state.families[record.captorFamilyId];
-  const wallet = payee(state, record, hooks);
+  const wallet = payee(state, record);
   family.treasury = rounded(family.treasury - record.ransom);
   wallet.treasury = rounded(wallet.treasury + record.ransom);
   closePrisoner(state, person.id, 'ransomed', 'Lösen betald');
-  const event = hooks.logEvent(events, 'prisoner_ransomed', `${person.name} löses ut`, `${family.name} betalar ${record.ransom} silver till ${captor.name} och ${person.name} friges.`, [person.id, captor.headId]);
-  hooks.memory('ransom_accepted', event.title, [person.id, captor.headId], { causeId: event.id });
+  const event = logEvent(state, events, 'prisoner_ransomed', `${person.name} löses ut`, `${family.name} betalar ${record.ransom} silver till ${captor.name} och ${person.name} friges.`, [person.id, captor.headId]);
+  remember(state, 'ransom_accepted', event.title, [person.id, captor.headId], { causeId: event.id });
 }
 
-function prepareRevolt(state, record, events, hooks) {
-  const person = state.people[record.personId], family = state.families[person.familyId], ruler = hooks.ruler();
+function prepareRevolt(state, record, events) {
+  const person = state.people[record.personId], family = state.families[person.familyId], ruler = rulerOf(state);
   family.grievance = clamp(family.grievance + REVOLT_GRIEVANCE, -40, 40);
-  const event = hooks.logEvent(events, 'revolt_prepared', `${family.name} rustar mot kronan`, `${family.name} finner sig inte i att ${person.name} sitter fängslad.`, [person.id, ruler.id]);
-  const note = hooks.memory('revolt_prepared', event.title, [person.id, ruler.id], { causeId: event.id });
+  const event = logEvent(state, events, 'revolt_prepared', `${family.name} rustar mot kronan`, `${family.name} finner sig inte i att ${person.name} sitter fängslad.`, [person.id, ruler.id]);
+  const note = remember(state, 'revolt_prepared', event.title, [person.id, ruler.id], { causeId: event.id });
   const head = state.people[family.headId];
-  if (head && !head.diedAt) hooks.opinionCause(head.id, ruler.id, REVOLT_OPINION, 'Släkting i fångenskap', note.id);
+  if (head && !head.diedAt) opinionCause(state, head.id, ruler.id, REVOLT_OPINION, 'Släkting i fångenskap', note.id);
 }
 
 /**
@@ -229,23 +236,23 @@ function prepareRevolt(state, record, events, hooks) {
  * Prisoners the controlled family holds (needs a ruler): when his family's treasury covers the ransom and plotRandom() < 0.6, a ransom_offer story opens; otherwise the family prepares a revolt (grievance −6, the head's opinion of the ruler −15, a public event). The draw happens only when the treasury covers the ransom.
  * Prisoners another family holds (in family mode the crown can pass to an NPC family): one plotRandom() draw per record and year. Below 0.6 the captor demands a ransom from the controlled family when the prisoner is its kin (a ransom_offer the player can pay), and otherwise frees him when his family's treasury covers the ransom (payRansom).
  */
-export function prisonerStep(state, events, hooks) {
+export function prisonerStep(state, events) {
   if (state.status?.ended) return;
-  const controlled = hooks.controlledFamily(), ruler = hooks.ruler();
+  const controlled = controlledFamily(state), ruler = rulerOf(state);
   if (controlled && ruler) {
     for (const record of heldPrisoners(state, controlled.id)) {
       const family = state.families[state.people[record.personId].familyId];
       if (family.id === controlled.id || openOffer(state, record)) continue;
-      if (family.treasury >= record.ransom && plotRandom(state) < PAY_CHANCE) offerRansom(state, record, hooks);
-      else prepareRevolt(state, record, events, hooks);
+      if (family.treasury >= record.ransom && plotRandom(state) < PAY_CHANCE) offerRansom(state, record);
+      else prepareRevolt(state, record, events);
     }
   }
   for (const record of list(state).filter((item) => item.status === 'held' && item.captorFamilyId !== controlled?.id)) {
     const family = state.families[state.people[record.personId].familyId];
     if (family.id === record.captorFamilyId || openOffer(state, record)) continue;
     const pays = plotRandom(state) < PAY_CHANCE;
-    if (family.id === controlled?.id) { if (pays) demandRansom(state, record, hooks); }
-    else if (pays && family.treasury >= record.ransom) payRansom(state, record, events, hooks);
+    if (family.id === controlled?.id) { if (pays) demandRansom(state, record); }
+    else if (pays && family.treasury >= record.ransom) payRansom(state, record, events);
   }
 }
 
@@ -273,28 +280,34 @@ export function ransomChoices(state, story, { controller }) {
   ];
 }
 
+/** Why a ransom offer falls now, or '': its prisoner is out of prison, or its due date has come. Reads only. */
+export function ransomClosedReason(state, story) {
+  if (!isImprisoned(state, story.actorId)) return 'Fången sitter inte längre fängslad; erbjudandet förföll.';
+  return compareGameDates(story.dueAt, state.date) <= 0 ? 'Erbjudandet förföll utan svar.' : '';
+}
+
 /** Applies the chosen answer to a ransom_offer story. `accept`: the family pays the ransom into the realm treasury, the prisoner is ransomed and his family head thinks better of the ruler; `refuse`: the prisoner stays and the head thinks worse. */
-export function resolveRansom(state, story, choiceId, hooks, events = []) {
+export function resolveRansom(state, story, choiceId, events = []) {
   const record = heldById(state, story.prisonerId);
   if (!record) throw new Error(MESSAGES.gone);
   if (demanded(state, story, record)) {
     if (choiceId !== 'accept') return;
     if (state.families[state.people[record.personId].familyId].treasury < record.ransom) throw new Error(MESSAGES.cannotAfford);
-    payRansom(state, record, events, hooks);
+    payRansom(state, record, events);
     return;
   }
-  const person = state.people[record.personId], family = state.families[person.familyId], ruler = hooks.ruler();
+  const person = state.people[record.personId], family = state.families[person.familyId], ruler = rulerOf(state);
   const head = state.people[family.headId];
-  const opinion = (amount, label, note) => { if (ruler && head && !head.diedAt) hooks.opinionCause(head.id, ruler.id, amount, label, note.id); };
+  const opinion = (amount, label, note) => { if (ruler && head && !head.diedAt) opinionCause(state, head.id, ruler.id, amount, label, note.id); };
   if (choiceId === 'accept') {
     if (family.treasury < record.ransom) throw new Error(MESSAGES.cannotPay);
     family.treasury = rounded(family.treasury - record.ransom);
     state.realm.treasury = rounded(state.realm.treasury + record.ransom);
     closePrisoner(state, person.id, 'ransomed', 'Lösen betald');
-    const event = hooks.logEvent(events, 'prisoner_ransomed', `${person.name} löses ut`, `${family.name} betalar ${record.ransom} silver och ${person.name} friges.`, [person.id, ruler?.id]);
-    opinion(ACCEPT_OPINION, 'Lösen mottogs', hooks.memory('ransom_accepted', event.title, [person.id, ruler?.id], { causeId: event.id }));
+    const event = logEvent(state, events, 'prisoner_ransomed', `${person.name} löses ut`, `${family.name} betalar ${record.ransom} silver och ${person.name} friges.`, [person.id, ruler?.id]);
+    opinion(ACCEPT_OPINION, 'Lösen mottogs', remember(state, 'ransom_accepted', event.title, [person.id, ruler?.id], { causeId: event.id }));
   } else if (choiceId === 'refuse') {
-    opinion(REFUSE_OPINION, 'Lösen avvisades', hooks.memory('ransom_refused', 'Lösenerbjudandet avvisades', [person.id, ruler?.id]));
+    opinion(REFUSE_OPINION, 'Lösen avvisades', remember(state, 'ransom_refused', 'Lösenerbjudandet avvisades', [person.id, ruler?.id]));
   }
 }
 

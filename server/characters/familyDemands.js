@@ -3,6 +3,9 @@ import { ambitionOf } from './council.js';
 import { normalizeDifficulty, plotRandom } from './extensions.js';
 import { AGGRESSION } from './npcPlots.js';
 import { isImprisoned } from './prisoners.js';
+import { isAdultCharacter } from './characterCapacity.js';
+import { logEvent, openStory, opinionCause, remember } from './ledger.js';
+import { activeRepresentative, canRule, charge, consumeRoyalConsent, controlledFamily, royalDecisionReason, rulerOf, stressFor } from './representation.js';
 
 // Family demands: a great family asks the crown for a city or an office in public, and every answer costs something. A record is { id: 'demand-<n>', familyId, kind, targetId, storyId, openedAt, dueAt, status, closedAt } and lives in state.familyDemands. Its `family_demand` story carries the answer.
 // The yearly step runs only while the player holds the crown. It draws only from the plot stream (plotRandom), and only after every other check passed. Nothing else here draws randomness.
@@ -59,10 +62,10 @@ const openDemands = (state) => state.familyDemands.filter((demand) => demand.sta
 // An open demand and any demand from the last 24 months keep the family quiet.
 const keptQuiet = (state, demand) => demand.status === 'open' || compareGameDates(addGameMonths(demand.openedAt, QUIET_MONTHS), state.date) > 0;
 
-// hooks.adult is false for the dead and for a head who is missing.
-function mayDemand(state, family, hooks) {
+// isAdultCharacter is false for the dead and for a head who is missing.
+function mayDemand(state, family) {
   const head = state.people[family.headId];
-  if (family.exiled || !hooks.adult(head) || isImprisoned(state, head.id)) return false;
+  if (family.exiled || !isAdultCharacter(head, state.date) || isImprisoned(state, head.id)) return false;
   return !state.familyDemands.some((demand) => demand.familyId === family.id && keptQuiet(state, demand));
 }
 
@@ -76,14 +79,14 @@ function officeTarget(state, family) {
   return targetId ? { kind: 'office', targetId } : null;
 }
 
-function targetOf(state, family, hooks) {
-  return ambitionOf(state, state.people[family.headId], hooks) === 'city' ? cityTarget(state, family) : officeTarget(state, family);
+function targetOf(state, family) {
+  return ambitionOf(state, state.people[family.headId]) === 'city' ? cityTarget(state, family) : officeTarget(state, family);
 }
 
 // The ruler is nobody's candidate: a demand is put to her.
-function candidateOf(state, family, hooks) {
-  const rulerId = hooks.ruler()?.id;
-  const [candidate] = Object.values(state.people).filter((person) => person.familyId === family.id && person.id !== rulerId && hooks.adult(person) && !isImprisoned(state, person.id)).sort((a, b) => skillSum(b) - skillSum(a) || byId(a, b));
+function candidateOf(state, family) {
+  const rulerId = rulerOf(state)?.id;
+  const [candidate] = Object.values(state.people).filter((person) => person.familyId === family.id && person.id !== rulerId && isAdultCharacter(person, state.date) && !isImprisoned(state, person.id)).sort((a, b) => skillSum(b) - skillSum(a) || byId(a, b));
   return candidate ?? null;
 }
 
@@ -93,41 +96,41 @@ function demandChance(state, family) {
   return clamp(raw * AGGRESSION[normalizeDifficulty(state.difficulty)], CHANCE.min, CHANCE.max);
 }
 
-function openDemand(state, family, target, events, hooks) {
+function openDemand(state, family, target, events) {
   const head = state.people[family.headId], name = targetName(state, target);
   const id = `demand-${++state.sequence}`, dueAt = addGameMonths(state.date, TERM_MONTHS);
   const title = `${family.name} kräver ${name}`, description = `${head.name} vill se familjen i ${name}. De andra husen ser vad du svarar.`;
-  const story = hooks.openStory({ type: 'family_demand', title, description, actorId: head.id, familyId: family.id, createdAt: state.date, dueAt, knownBy: 'public', demandId: id, deadlineText: DEADLINE_TEXT });
+  const story = openStory(state, { type: 'family_demand', title, description, actorId: head.id, familyId: family.id, createdAt: state.date, dueAt, knownBy: 'public', demandId: id, deadlineText: DEADLINE_TEXT });
   state.familyDemands.push({ id, familyId: family.id, ...target, storyId: story.id, openedAt: state.date, dueAt, status: 'open', closedAt: null });
-  hooks.logEvent(events, 'family_demand', title, description, [head.id]);
+  logEvent(state, events, 'family_demand', title, description, [head.id]);
 }
 
 /** Yearly: at most one family makes a demand. Families draw in id order, and the first success ends the step. */
-export function demandStep(state, events, hooks) {
-  if (!hooks.canRule()) return;
-  const excluded = new Set([hooks.ruler()?.familyId, hooks.controlledFamily()?.id]);
+export function demandStep(state, events) {
+  if (!canRule(state)) return;
+  const excluded = new Set([rulerOf(state)?.familyId, controlledFamily(state)?.id]);
   for (const family of Object.values(state.families).sort(byId)) {
-    if (excluded.has(family.id) || !mayDemand(state, family, hooks)) continue;
-    const target = targetOf(state, family, hooks);
-    if (!target || !candidateOf(state, family, hooks)) continue;
+    if (excluded.has(family.id) || !mayDemand(state, family)) continue;
+    const target = targetOf(state, family);
+    if (!target || !candidateOf(state, family)) continue;
     if (plotRandom(state) * 100 >= demandChance(state, family)) continue;
-    openDemand(state, family, target, events, hooks);
+    openDemand(state, family, target, events);
     return;
   }
 }
 
-function answerBar(state, hooks) {
-  if (!hooks.canRule()) return NO_MANDATE;
+function answerBar(state) {
+  if (!canRule(state)) return NO_MANDATE;
   return state.actionPoints < ANSWER_ORDERS ? NO_ORDERS : '';
 }
 
 /** The three answers, as new objects. Reads only. */
-export function demandChoices(state, story, hooks) {
-  const candidate = candidateOf(state, state.families[demandOf(state, story).familyId], hooks);
-  const bar = answerBar(state, hooks), stress = String(hooks.stressFor(hooks.activeRepresentative(), ANSWER_TAG)), cost = '1 handling';
+export function demandChoices(state, story) {
+  const candidate = candidateOf(state, state.families[demandOf(state, story).familyId]);
+  const bar = answerBar(state), stress = String(stressFor(activeRepresentative(state), ANSWER_TAG)), cost = '1 handling';
   const seated = candidate ? `${candidate.name} får uppdraget och familjens` : 'Familjens';
   return [
-    { id: 'grant', label: 'Bevilja kravet', description: `${seated} stöd stiger med 8. Övriga hus tappar 6 i stöd, och deras huvudmän tycker 8 sämre om dig.`, cost, stress, disabledReason: hooks.appointReason() || bar || (candidate ? '' : NO_CANDIDATE) },
+    { id: 'grant', label: 'Bevilja kravet', description: `${seated} stöd stiger med 8. Övriga hus tappar 6 i stöd, och deras huvudmän tycker 8 sämre om dig.`, cost, stress, disabledReason: royalDecisionReason(state, 'appoint') || bar || (candidate ? '' : NO_CANDIDATE) },
     { id: 'compensate', label: 'Köp tid med silver', description: 'Familjen avstår för den här gången. Huvudmannen tycker 3 sämre om dig.', cost: `${COMPENSATION} silver ur statskassan och 1 handling`, stress, disabledReason: bar || (state.realm.treasury < COMPENSATION ? NO_FUNDS : '') },
     { id: 'refuse', label: 'Avvisa kravet', description: 'Familjen tappar 8 i stöd och huvudmannen tycker 12 sämre om dig. Övriga hus vinner 1 i stöd.', cost, stress, disabledReason: bar },
   ];
@@ -136,40 +139,40 @@ export function demandChoices(state, story, hooks) {
 // The appoint command spends a regent's consent by its own type; an answer to a story has to spend it here.
 function grantTarget(state, demand, events, hooks) {
   const officeId = demand.kind === 'city' ? state.cities[demand.targetId].governorOfficeId : demand.targetId;
-  hooks.assignOffice(state.offices[officeId], candidateOf(state, state.families[demand.familyId], hooks), events, 'Familjen får sin vilja');
-  hooks.consumeAppointConsent();
+  hooks.assignOffice(state.offices[officeId], candidateOf(state, state.families[demand.familyId]), events, 'Familjen får sin vilja');
+  consumeRoyalConsent(state, 'appoint');
 }
 
 // opinionCause drops a cause it already holds, so each answer has a memory of its own.
-function headCools(story, outcome, hooks) {
-  const note = hooks.memory('family_demand', outcome.label, [story.actorId, hooks.ruler()?.id], { causeId: story.id });
-  hooks.opinionCause(story.actorId, hooks.ruler()?.id, outcome.opinion, outcome.label, note.id);
+function headCools(state, story, outcome) {
+  const note = remember(state, 'family_demand', outcome.label, [story.actorId, rulerOf(state)?.id], { causeId: story.id });
+  opinionCause(state, story.actorId, rulerOf(state)?.id, outcome.opinion, outcome.label, note.id);
 }
 
 /** Pays a choice or the expiry `lapse`, and closes the record. */
 export function resolveDemand(state, story, choiceId, events, hooks) {
   const outcome = OUTCOMES[choiceId], demand = demandOf(state, story), family = state.families[demand.familyId];
-  if (outcome.orders) hooks.charge(outcome.silver, { publicFunds: true, orders: outcome.orders, tag: ANSWER_TAG });
+  if (outcome.orders) charge(state, outcome.silver, { publicFunds: true, orders: outcome.orders, tag: ANSWER_TAG });
   if (choiceId === 'grant') grantTarget(state, demand, events, hooks);
   moveGrievance(family, outcome.grievance);
-  if (outcome.opinion) headCools(story, outcome, hooks);
-  if (choiceId === 'grant') seatReaction(state, family, events, hooks, { force: true });
+  if (outcome.opinion) headCools(state, story, outcome);
+  if (choiceId === 'grant') seatReaction(state, family, events, { force: true });
   if (choiceId === 'refuse') for (const other of Object.values(state.families)) if (other.id !== family.id) moveGrievance(other, REFUSAL_GOODWILL);
   Object.assign(demand, { status: outcome.status, closedAt: state.date });
 }
 
 /** The other houses answer a favour. A house two or more seats behind `family` takes offence; under `force` every house in the realm does, and harder. */
-export function seatReaction(state, family, events, hooks, { force = false } = {}) {
-  const seats = seatsOf(state, family.id), rulerId = hooks.ruler()?.id, { grievance, opinion } = force ? FORCED : TILTED;
+export function seatReaction(state, family, events, { force = false } = {}) {
+  const seats = seatsOf(state, family.id), rulerId = rulerOf(state)?.id, { grievance, opinion } = force ? FORCED : TILTED;
   const angered = Object.values(state.families).filter((other) => other.id !== family.id && !other.exiled && (force || seatsOf(state, other.id) <= seats - SEAT_TILT));
   if (!angered.length) return;
   const cause = `Gynnande av ${family.name}`;
-  const event = hooks.logEvent(events, 'family_favoured', cause, `De andra husen ser hur ${family.name} gynnas.`, [rulerId, family.headId]);
-  const note = hooks.memory('family_favoured', cause, [rulerId, family.headId], { causeId: event.id });
+  const event = logEvent(state, events, 'family_favoured', cause, `De andra husen ser hur ${family.name} gynnas.`, [rulerId, family.headId]);
+  const note = remember(state, 'family_favoured', cause, [rulerId, family.headId], { causeId: event.id });
   for (const other of angered) {
     moveGrievance(other, grievance);
     const head = state.people[other.headId];
-    if (head && !head.diedAt) hooks.opinionCause(head.id, rulerId, opinion, cause, note.id);
+    if (head && !head.diedAt) opinionCause(state, head.id, rulerId, opinion, cause, note.id);
   }
 }
 

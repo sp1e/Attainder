@@ -10,7 +10,7 @@ import { historicalStartSummary } from './historicalStartSummary.js';
 const readPackage = id => JSON.parse(readFileSync(new URL(`./seed/historical/${id}/scenario.json`, import.meta.url), 'utf8'));
 const mapOf = pkg => ({ regions: pkg.assets.regionsGeojson.data, cities: pkg.assets.citiesGeojson.data });
 const inputs = (pkg, map = mapOf(pkg)) => ({ meta: pkg.scenario, data: pkg.data, sourceStamp: 'stamp', loadMap: () => map });
-const INVALID_AD800 = { schema: 5, sourceStamp: 'stamp', invalid: true, date: '0800-12-25', contentId: 'charlemagne-800' };
+const INVALID_AD800 = { schema: 6, sourceStamp: 'stamp', invalid: true, date: '0800-12-25', contentId: 'charlemagne-800' };
 
 test('a shipped start that passes the start validation keeps its summary', () => {
   for (const id of ['egypt-3000bc', 'charlemagne-800', 'john-1200', 'world-1500']) {

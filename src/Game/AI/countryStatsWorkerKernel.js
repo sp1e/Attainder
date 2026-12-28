@@ -1,6 +1,7 @@
 /*! Open Historia Continuum — R2.35 country Stats worker kernel.
  * Pure deterministic preparation only. No DOM, React, canonical writes, or AI calls.
  */
+import { holdsSeat, seatMarkerSeat, seatMarkerTerritoryLine } from "../../../server/historicalTerritory.js";
 import { toCountryName } from "../../runtime/ownerNames.js";
 import { resolvePolityIdentity } from "../../runtime/polityIdentity.js";
 import {
@@ -1147,6 +1148,8 @@ export const buildTargetStatsTerritorialBasisKernel = async ({
       a.baseGeography.localeCompare(b.baseGeography));
 
   if (!rows.length) {
+    const seat = seatMarkerSeat(world, code) || seatMarkerSeat(world, target);
+    const seatHeld = Boolean(seat) && holdsSeat(world, seat.polityId);
     return {
       context: [
         `Target: ${target}`,
@@ -1155,7 +1158,9 @@ export const buildTargetStatsTerritorialBasisKernel = async ({
         controlledRegionCount > 0
           ? `The polity controls ${controlledRegionCount} region(s), but native statehood safeguards did NOT classify those holdings as a de-facto national administrative basis. Ordinary occupation therefore remains excluded from national population/GDP.`
           : "No de-facto controlled mapped regions were resolved either.",
-        "Do not silently substitute modern borders. This is an explicit NON-TERRITORIAL Stats basis: estimate a distributed/non-map population or economy only when campaign canon supports one; otherwise return no quantitative scope.",
+        seatHeld
+          ? `Do not silently substitute modern borders. This is a SEAT-MARKER realm with a non-map Stats basis: count only its seat city, ${seat.nameSv || seat.id}, and the people it directly rules. Do not invent provinces or a territorial extent.`
+          : "Do not silently substitute modern borders. This is an explicit NON-TERRITORIAL Stats basis: estimate a distributed/non-map population or economy only when campaign canon supports one; otherwise return no quantitative scope.",
       ].join("\n"),
       plan: [],
       macroPlan: [],
@@ -1357,6 +1362,8 @@ export const buildTargetDossierKernel = ({ bundle, code, scenarioCatalog = [], f
         owned.length > names.length ? ", …" : ""
       }`,
     );
+  } else if (code && seatMarkerSeat(world, code)) {
+    lines.push(seatMarkerTerritoryLine(world, code));
   } else if (code) {
     lines.push(
       overrides.length > 0

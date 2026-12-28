@@ -58,7 +58,7 @@ export function ensureStaff(state, familyId, role) {
   const n = ++state.sequence;
   const staff = {
     id: `staff-${n}`,
-    name: `${poolStaffName(state, n) ?? NAME_POOL[n % NAME_POOL.length]} (${STAFF_ROLES[role]})`,
+    name: `${state.staffNameSv ? `${state.staffNameSv} ${Object.keys(state.courtStaff).length + 1}` : poolStaffName(state, n) ?? NAME_POOL[n % NAME_POOL.length]} (${STAFF_ROLES[role]})`,
     familyId,
     role,
     skills: Object.fromEntries(SKILL_KEYS.map((key) => [key, key === skill ? value : BASE_SKILL])),

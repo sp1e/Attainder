@@ -1,6 +1,9 @@
 import { hashRoll } from './duels.js';
 import { isImprisoned } from './prisoners.js';
 import { createRumor, EVERYONE } from './rumors.js';
+import { isAdultCharacter } from './characterCapacity.js';
+import { getPersonalOpinion } from './ledger.js';
+import { controlledFamily } from './representation.js';
 
 // Court gossip: once a year, in the NPC intrigue step, the court passes on one true rumor about an unexposed affair or
 // illegitimate child (a whisper) and one made-up rumor from someone who thinks badly of a person in another house (a
@@ -35,16 +38,16 @@ function whisper(state) {
 // The pair with the lowest opinion of the slanderer (a free living adult outside the controlled family) of a living adult
 // of another house, below SLANDER_OPINION, who has not slandered that person before; the earlier ids on a tie. Its roll
 // decides whether it is told. A told pair steps aside, so the court does not repeat one story about one person.
-function slander(state, hooks) {
-  const controlled = hooks.controlledFamily()?.id ?? null;
-  const adults = Object.values(state.people).filter((person) => alive(person) && hooks.adult(person)).sort(byId);
+function slander(state) {
+  const controlled = controlledFamily(state)?.id ?? null;
+  const adults = Object.values(state.people).filter((person) => alive(person) && isAdultCharacter(person, state.date)).sort(byId);
   const told = new Set(rumors(state).filter((rumor) => rumor.sourceKind === 'slander').map((rumor) => `${rumor.sourceId}|${rumor.subjectId}`));
   let worst = null;
   for (const spreader of adults) {
     if (spreader.familyId === controlled || isImprisoned(state, spreader.id)) continue;
     for (const target of adults) {
       if (target.familyId === spreader.familyId || told.has(`${spreader.id}|${target.id}`)) continue;
-      const opinion = hooks.getPersonalOpinion(spreader.id, target.id);
+      const opinion = getPersonalOpinion(state, spreader.id, target.id);
       if (opinion < SLANDER_OPINION && (!worst || opinion < worst.opinion)) worst = { spreader, target, opinion };
     }
   }
@@ -57,9 +60,9 @@ function slander(state, hooks) {
 
 /**
  * The year's court gossip, called at the end of npcPlotStep: at most one whisper and one slander. Returns the new
- * rumors. `hooks` need controlledFamily, adult and getPersonalOpinion (actionHooks in index.js). Draws no randomness.
+ * rumors. Draws no randomness.
  */
-export function courtGossip(state, hooks) {
+export function courtGossip(state) {
   if (state.status?.ended) return [];
-  return [whisper(state), slander(state, hooks)].filter(Boolean);
+  return [whisper(state), slander(state)].filter(Boolean);
 }

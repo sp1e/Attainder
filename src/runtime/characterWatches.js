@@ -3,6 +3,7 @@
 // Spec: docs/superpowers/specs/2026-11-08-watches-design.md.
 import { CRISIS_STRESS } from "./characters/breakdowns.js";
 import { isAdultCharacter } from "./characters/characterCapacity.js";
+import { controlledFamily } from "./characters/representation.js";
 
 export const WATCH_IDS = Object.freeze(["family_stress", "child_adult", "ransom_offer", "faction_known"]);
 
@@ -16,8 +17,7 @@ export const WATCH_LABELS = Object.freeze({
 /** Known ids in WATCH_IDS order, each once. Anything else is dropped. */
 export const normalizeWatchIds = (value) => (Array.isArray(value) ? WATCH_IDS.filter((id) => value.includes(id)) : []);
 
-const playerFamilyId = (state) => state.identity?.mode === "family"
-  ? state.identity.familyId : state.people[state.offices?.ruler?.holderId]?.familyId ?? null;
+const playerFamilyId = (state) => controlledFamily(state)?.id ?? null;
 
 const living = (state) => Object.values(state.people).filter((person) => !person.diedAt);
 

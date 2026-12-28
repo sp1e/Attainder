@@ -24,6 +24,7 @@ export function getIncapacityCauseIds(person, date) {
     .map((condition) => condition.id).sort();
 }
 
+// This module has no view of prisoners. canAct in representation.js adds imprisonment; use it to ask whether a person can act now.
 export function canExerciseMandate(person, date) {
   return isAdultCharacter(person, date) && getIncapacityCauseIds(person, date).length === 0;
 }

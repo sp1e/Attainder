@@ -7,9 +7,12 @@ import { actionRandom } from './extensions.js';
 import { IMPRISONED, isImprisoned } from './prisoners.js';
 // useHook is imported as consumeHook: the react-hooks lint rule reads the name as a React hook.
 import { HOOK_RESERVED, SECRET_LABELS, activeHooks, addSecretHolders, grantHook, knownSecrets, reservedHookIds, unreservedHooks, useHook as consumeHook } from './secrets.js';
+import { canExerciseMandate, isAdultCharacter } from './characterCapacity.js';
+import { getPersonalOpinion, logEvent, opinionCause, opinionReasons, remember } from './ledger.js';
+import { activeRepresentative, canAct, charge, controlledFamily, householdRepresentative } from './representation.js';
 
 // Conversation requests: the representative asks one person for support, a secret or a pledge. The model (Task 9) may only claim a score for the arguments; the engine grounds each argument in the state, caps the score again, draws one action roll and applies the outcome.
-// The estimate is a pure function of the state. Resolution draws exactly one actionRandom and never touches the main or the plot stream. `hooks` are the engine's (actionHooks in index.js).
+// The estimate is a pure function of the state. Resolution draws exactly one actionRandom and never touches the main or the plot stream.
 
 export const CONVERSATION_REQUESTS = Object.freeze({
   support: Object.freeze({ label: 'Ge sitt stöd', base: 45 }),
@@ -82,26 +85,26 @@ const naturalOrder = (a, b) => a.id.localeCompare(b.id, 'en', { numeric: true })
 const askedRecently = (state, personId) => list(state).some((entry) => entry.personId === personId && compareGameDates(addGameMonths(entry.date, CONVERSATION_MONTHS), state.date) > 0);
 
 // Why this person cannot be asked now, else ''. The representative asks adults of the controlled family and any holder of an office, from any family.
-function personRefusal(state, person, representative, hooks) {
+function personRefusal(state, person, representative) {
   if (!person || person.diedAt || person.id === representative.id) return REASONS.person;
   if (isImprisoned(state, person.id)) return IMPRISONED;
   const holdsOffice = Object.values(state.offices ?? {}).some((office) => office.holderId === person.id);
-  const ownAdult = person.familyId === hooks.controlledFamily()?.id && hooks.adult(person);
+  const ownAdult = person.familyId === controlledFamily(state)?.id && isAdultCharacter(person, state.date);
   if (!holdsOffice && !ownAdult) return REASONS.person;
   return askedRecently(state, person.id) ? RECENT_REFUSAL : '';
 }
 
 // The representative, or null when nobody can speak: dead, unable to act or in prison.
-function speakerFor(state, hooks) {
-  const representative = hooks.activeRepresentative();
-  return representative && !representative.diedAt && hooks.canExerciseMandate(representative) && !isImprisoned(state, representative.id) ? representative : null;
+function speakerFor(state) {
+  const representative = activeRepresentative(state);
+  return canAct(state, representative) ? representative : null;
 }
 
 /** The people the representative may ask now, in id order. */
-export function conversationTargets(state, hooks) {
-  const representative = speakerFor(state, hooks);
+export function conversationTargets(state) {
+  const representative = speakerFor(state);
   if (!representative) return [];
-  return Object.values(state.people).filter((person) => personRefusal(state, person, representative, hooks) === '').sort(naturalOrder);
+  return Object.values(state.people).filter((person) => personRefusal(state, person, representative) === '').sort(naturalOrder);
 }
 
 // Normalizes the parts of a request the model or the player gives: offer, score, hook id and the argument list.
@@ -137,7 +140,7 @@ function citedGrievances(state, given, representative, speaker) {
 
 // Whether one argument refers to something that exists in the state. A claim without a basis earns nothing.
 function grounded(state, argument, ctx) {
-  const { representative, speaker, offer, hookId, hooks } = ctx;
+  const { representative, speaker, offer, hookId } = ctx;
   if (argument.kind === 'offer') return giftPoints(offer) >= OFFER_GROUND_POINTS;
   if (argument.kind === 'hook') return hookId !== null && (argument.refId === null || argument.refId === hookId);
   if (argument.kind === 'shared_memory') {
@@ -146,7 +149,7 @@ function grounded(state, argument, ctx) {
   }
   const enemy = personOf(state, argument.refId);
   return Boolean(enemy) && !enemy.diedAt && enemy.id !== representative.id && enemy.id !== speaker.id
-    && hooks.getPersonalOpinion(speaker.id, enemy.id) <= ENEMY_OPINION && hooks.getPersonalOpinion(representative.id, enemy.id) <= ENEMY_OPINION;
+    && getPersonalOpinion(state, speaker.id, enemy.id) <= ENEMY_OPINION && getPersonalOpinion(state, representative.id, enemy.id) <= ENEMY_OPINION;
 }
 
 // Distinct grounded arguments in the order given.
@@ -160,10 +163,10 @@ function groundedArguments(state, given, ctx) {
   });
 }
 
-function buildRows(state, read, speaker, representative, ctx, grounding, hooks) {
+function buildRows(state, read, speaker, representative, ctx, grounding) {
   const rows = [{ label: 'Grundchans', value: CONVERSATION_REQUESTS[read.kind].base }];
   const add = (label, value) => { if (value !== 0) rows.push({ label, value }); };
-  add('Personens åsikt om dig', clamp(Math.round(hooks.getPersonalOpinion(speaker.id, representative.id) / OPINION_DIVISOR), -OPINION_CAP, OPINION_CAP));
+  add('Personens åsikt om dig', clamp(Math.round(getPersonalOpinion(state, speaker.id, representative.id) / OPINION_DIVISOR), -OPINION_CAP, OPINION_CAP));
   const bond = bondBetween(state, speaker.id, representative.id);
   if (bond) add(BOND_ROWS[bond].label, BOND_ROWS[bond].value);
   add(LOYALTY_ROW, Math.round(((Number.isFinite(speaker.loyalty) ? speaker.loyalty : 50) - 50) / LOYALTY_DIVISOR));
@@ -186,23 +189,23 @@ function buildRows(state, read, speaker, representative, ctx, grounding, hooks) 
  * An argument counts only when it refers to something real: an offer needs 20 silver, a shared enemy a living person both hold at −20 or lower, a shared memory one both took part in and know, a hook an active hook of the representative over the speaker named by hookId. A hook an active scheme holds in its means is refused.
  * The result carries the true `value` and `modifiers` for rolling and `display`, which follows `precision` (the representative's diplomacy, as for Phase 1's odds, capped at the loyalty precision because an exact row `Personens lojalitet` would reveal loyalty) and never carries a number at 'five' or 'three'.
  */
-export function estimateConversation(state, request, hooks) {
+export function estimateConversation(state, request) {
   const read = readRequest(request);
   if (read.reason) return { ok: false, reason: read.reason };
-  const representative = speakerFor(state, hooks), speaker = personOf(state, read.personId);
+  const representative = speakerFor(state), speaker = personOf(state, read.personId);
   if (!representative) return { ok: false, reason: REASONS.mandate };
-  const reason = personRefusal(state, speaker, representative, hooks);
+  const reason = personRefusal(state, speaker, representative);
   if (reason) return { ok: false, reason };
-  const payer = hooks.householdRepresentative();
-  if (read.offer > 0 && !(payer && !payer.diedAt && hooks.canExerciseMandate(payer))) return { ok: false, reason: REASONS.payer };
-  const purse = hooks.controlledFamily()?.treasury ?? 0;
+  const payer = householdRepresentative(state);
+  if (read.offer > 0 && !(payer && !payer.diedAt && canExerciseMandate(payer, state.date))) return { ok: false, reason: REASONS.payer };
+  const purse = controlledFamily(state)?.treasury ?? 0;
   if (read.offer > purse) return { ok: false, reason: `Det behövs ${read.offer} silver; tillgängligt ${Math.floor(purse)}.` };
   if (read.hookId !== null && !activeHooks(state, representative.id, speaker.id).some((hook) => hook.id === read.hookId)) return { ok: false, reason: REASONS.hook };
   if (read.hookId !== null && reservedHookIds(state).has(read.hookId)) return { ok: false, reason: REASONS.reserved };
-  const ctx = { representative, speaker, offer: read.offer, hookId: read.hookId, hooks };
+  const ctx = { representative, speaker, offer: read.offer, hookId: read.hookId };
   const grounding = groundedArguments(state, read.given, ctx);
-  const rows = buildRows(state, read, speaker, representative, ctx, grounding, hooks);
-  const precision = capPrecision(precisionFor(representative.skills?.diplomacy), loyaltyPrecision(state, hooks));
+  const rows = buildRows(state, read, speaker, representative, ctx, grounding);
+  const precision = capPrecision(precisionFor(representative.skills?.diplomacy), loyaltyPrecision(state));
   const { value, modifiers, display } = chanceFromRows(rows, precision, LOYALTY_ROW);
   return { ok: true, personId: speaker.id, kind: read.kind, offerSilver: read.offer, hookId: read.hookId, value, modifiers, precision, display, groundedArguments: grounding };
 }
@@ -220,8 +223,8 @@ function shareCauseMemory(state, secret, representative) {
 }
 
 const APPLY = {
-  support(state, { representative, speaker, note }, hooks) {
-    hooks.opinionCause(speaker.id, representative.id, SUPPORT_OPINION, 'Stöd i samtal', note.id);
+  support(state, { representative, speaker, note }) {
+    opinionCause(state, speaker.id, representative.id, SUPPORT_OPINION, 'Stöd i samtal', note.id);
     return [{ kind: 'opinion', fromId: speaker.id, toId: representative.id, amount: SUPPORT_OPINION }];
   },
   reveal_secret(state, { representative, speaker }) {
@@ -257,21 +260,21 @@ function describe(representative, speaker, kind, accepted, empty) {
  * Runs the command converse_request: payload is the request of estimateConversation. Re-estimates (the model's score is capped again), draws one actionRandom roll (accepted when roll < value), spends a used hook either way, and on acceptance pays the offer from the family wallet (no order point) and applies the kind's effect: support +10 opinion (`Stöd i samtal`), reveal_secret the speaker's strongest unexposed secret the representative lacks (none: accepted with secretId null), pledge a weak hook of the representative over the speaker. A refusal pays nothing.
  * Both outcomes write a memory known by the two and a state.conversations entry { id, personId, kind, date, value, roll, accepted, effects }. Throws the estimate's Swedish reason when the request is refused; nothing is drawn then.
  */
-export function converse(state, request, events, hooks) {
-  const estimate = estimateConversation(state, request, hooks);
+export function converse(state, request, events) {
+  const estimate = estimateConversation(state, request);
   if (!estimate.ok) throw new Error(estimate.reason);
-  const representative = hooks.activeRepresentative(), speaker = state.people[estimate.personId];
+  const representative = activeRepresentative(state), speaker = state.people[estimate.personId];
   const { offerSilver: offer, hookId } = estimate, effects = [];
   // consumeHook spends a weak hook; a strong one stays usable, so only a spent hook is recorded.
   if (hookId !== null && consumeHook(state, hookId).usedAt !== null) effects.push({ kind: 'hook_spent', hookId });
   const roll = actionRandom(state) * 100, accepted = roll < estimate.value;
-  if (accepted && offer > 0) { hooks.charge(offer, { orders: 0, tag: PAID_TAG }); effects.push({ kind: 'silver', amount: offer }); }
+  if (accepted && offer > 0) { charge(state, offer, { orders: 0, tag: PAID_TAG }); effects.push({ kind: 'silver', amount: offer }); }
   const empty = accepted && estimate.kind === 'reveal_secret' && !strongestSecret(state, speaker, representative);
   const outcome = describe(representative, speaker, estimate.kind, accepted, empty);
-  const event = hooks.logEvent(events, 'conversation', outcome.title, outcome.text, [representative.id, speaker.id]);
-  const note = hooks.memory('conversation', outcome.title, [representative.id, speaker.id], { causeId: event.id, knownBy: [representative.id, speaker.id] });
+  const event = logEvent(state, events, 'conversation', outcome.title, outcome.text, [representative.id, speaker.id]);
+  const note = remember(state, 'conversation', outcome.title, [representative.id, speaker.id], { causeId: event.id, knownBy: [representative.id, speaker.id] });
   effects.push({ kind: 'memory', memoryId: note.id });
-  if (accepted) effects.push(...APPLY[estimate.kind](state, { representative, speaker, note }, hooks));
+  if (accepted) effects.push(...APPLY[estimate.kind](state, { representative, speaker, note }));
   state.conversations.push({ id: `conversation-${++state.sequence}`, personId: speaker.id, kind: estimate.kind, date: state.date, value: estimate.value, roll, accepted, effects });
 }
 
@@ -281,8 +284,8 @@ const knownTo = (memory, personId) => memory.knownBy === 'public' || memory.publ
 /**
  * What the model may know to speak as one person: name, traits, offices, the opinion of the representative with its reasons, up to twelve memories that involve the speaker or the representative and that both the speaker and the representative know (the presentation's visibility rule: public or known by the representative; newest first, with ids), the secrets the speaker and the representative both hold as a type label and a subject name only (no id, no evidence, no other holder), and the representative's active hooks over the speaker that no active scheme holds in its means. A private memory or a secret only the speaker holds never reaches the model, so the reply cannot leak it. Pure: no randomness, no edit. Null when the person or the representative is missing. `hooks` need activeRepresentative, getPersonalOpinion and opinionReasons (actionHooks in index.js).
  */
-export function conversationBrief(state, personId, hooks) {
-  const speaker = personOf(state, personId), representative = hooks.activeRepresentative();
+export function conversationBrief(state, personId) {
+  const speaker = personOf(state, personId), representative = activeRepresentative(state);
   if (!speaker || !representative) return null;
   const name = (id) => personOf(state, id)?.name ?? id;
   const memories = (Array.isArray(state.memories) ? state.memories : [])
@@ -295,18 +298,18 @@ export function conversationBrief(state, personId, hooks) {
     personId: speaker.id, name: speaker.name, familyName: state.families?.[speaker.familyId]?.name ?? '',
     traits: (speaker.traits ?? []).map((trait) => TRAITS[trait]?.name ?? trait),
     offices: Object.values(state.offices ?? {}).filter((office) => office.holderId === speaker.id).map((office) => office.name),
-    opinion: hooks.getPersonalOpinion(speaker.id, representative.id),
-    opinionReasons: hooks.opinionReasons(speaker.id, representative.id).map(({ label, value }) => ({ label, value })),
+    opinion: getPersonalOpinion(state, speaker.id, representative.id),
+    opinionReasons: opinionReasons(state, speaker.id, representative.id).map(({ label, value }) => ({ label, value })),
     memories, secrets,
     hooks: unreservedHooks(state, representative.id, speaker.id).map((hook) => ({ id: hook.id, strength: hook.strength, strengthLabel: STRENGTH_LABELS[hook.strength] })),
   };
 }
 
 /** What the player sees of the conversation tools: who may be asked now, the representative's own unspent hooks and the secrets the representative knows. Names, type labels and the strength of the evidence only; who else holds a secret never leaves the engine. */
-export function presentConversation(state, hooks) {
-  const representative = speakerFor(state, hooks);
+export function presentConversation(state) {
+  const representative = speakerFor(state);
   const name = (id) => personOf(state, id)?.name ?? id;
-  const targets = conversationTargets(state, hooks).map((person) => ({ id: person.id, name: person.name, familyName: state.families?.[person.familyId]?.name ?? '' }));
+  const targets = conversationTargets(state).map((person) => ({ id: person.id, name: person.name, familyName: state.families?.[person.familyId]?.name ?? '' }));
   const own = representative ? activeHooks(state, representative.id) : [];
   const secrets = representative ? knownSecrets(state, representative.id) : [];
   return {

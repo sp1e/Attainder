@@ -2,6 +2,8 @@ import { addGameMonths, compareGameDates, gameDateYear, normalizeGameDate } from
 import { hashRoll } from './duels.js';
 import { FOREIGN, distanceKm } from './foreignRealms.js';
 import { addPrestige } from './reign.js';
+import { logEvent } from './ledger.js';
+import { charge } from './representation.js';
 
 // Border tribes that can be bribed, hired or crushed (spec docs/superpowers/specs/2026-11-10-border-tribes-design.md). Historical campaigns only.
 // The tribes come from historicalScenario.tribes, which no shipped package carries yet. Every roll is hashRoll of text; nothing moves a random stream.
@@ -54,19 +56,19 @@ function tribeFor(state, tribeId, test) {
 }
 
 /** Runs the command bribe_tribe after requireRule. */
-export function bribeTribe(state, { tribeId }, actor, events, hooks) {
+export function bribeTribe(state, { tribeId }, actor, events) {
   const tribe = tribeFor(state, tribeId, restless);
-  hooks.charge(TRIBE.bribe, { publicFunds: true, tag: 'generous' });
+  charge(state, TRIBE.bribe, { publicFunds: true, tag: 'generous' });
   tribe.paidUntil = addGameMonths(state.date, TRIBE.bribeMonths);
-  hooks.logEvent(events, 'tribe_bribed', `${tribe.name} tar emot tribut`, `${actor.name} sänder ${TRIBE.bribe} silver. ${tribe.name} lovar att hålla sig borta från gränsen i ${TRIBE.bribeMonths / 12} år.`, [actor.id]);
+  logEvent(state, events, 'tribe_bribed', `${tribe.name} tar emot tribut`, `${actor.name} sänder ${TRIBE.bribe} silver. ${tribe.name} lovar att hålla sig borta från gränsen i ${TRIBE.bribeMonths / 12} år.`, [actor.id]);
 }
 
 /** Runs the command hire_tribe after requireRule. */
-export function hireTribe(state, { tribeId }, actor, events, hooks) {
+export function hireTribe(state, { tribeId }, actor, events) {
   const tribe = tribeFor(state, tribeId, restless);
-  hooks.charge(TRIBE.hire, { publicFunds: true, tag: 'risky' });
+  charge(state, TRIBE.hire, { publicFunds: true, tag: 'risky' });
   tribe.hiredUntil = addGameMonths(state.date, TRIBE.hireMonths);
-  hooks.logEvent(events, 'tribe_hired', `${tribe.name} går i rikets sold`, `${actor.name} betalar ${TRIBE.hire} silver. Krigarna strider för riket i ${TRIBE.hireMonths / 12} år.`, [actor.id]);
+  logEvent(state, events, 'tribe_hired', `${tribe.name} går i rikets sold`, `${actor.name} betalar ${TRIBE.hire} silver. Krigarna strider för riket i ${TRIBE.hireMonths / 12} år.`, [actor.id]);
 }
 
 /** The chance that a campaign against a tribe is won, held to 0.2..0.8. Reads only. */
@@ -77,14 +79,14 @@ export function crushTribe(state, { tribeId }, actor, events, hooks) {
   const tribe = tribeFor(state, tribeId, campaignable);
   // Readiness is read before the charge, whose stress would otherwise lower it when the ruler is also the general.
   const chance = campaignChance(hooks.militaryReadiness());
-  hooks.charge(TRIBE.crush, { publicFunds: true, tag: 'risky' });
+  charge(state, TRIBE.crush, { publicFunds: true, tag: 'risky' });
   tribe.lastCampaign = state.date;
   const won = hashRoll(`${tribe.id}|${state.date}|crush`) < chance;
   const outcome = won ? CAMPAIGN.won : CAMPAIGN.lost;
   if (won) tribe.crushedUntil = addGameMonths(state.date, 12 * TRIBE.crushYears);
   addPrestige(state, outcome.prestige);
   state.realm.armyStrength = clamp(state.realm.armyStrength + outcome.army);
-  hooks.logEvent(events, 'tribe_campaign', won ? `${tribe.name} slås tillbaka` : `Fälttåget mot ${tribe.name} misslyckas`,
+  logEvent(state, events, 'tribe_campaign', won ? `${tribe.name} slås tillbaka` : `Fälttåget mot ${tribe.name} misslyckas`,
     won ? `${actor.name} leder hären över gränsen. ${tribe.name} håller sig borta i ${TRIBE.crushYears} år.` : `${actor.name} förlorar män och anseende. ${tribe.name} finns kvar vid gränsen.`, [actor.id]);
 }
 
@@ -92,7 +94,7 @@ export function crushTribe(state, { tribeId }, actor, events, hooks) {
 export const hiredTribes = (state) => (state.tribes ?? []).filter((tribe) => hired(state, tribe)).length;
 
 /** In courtAnnualStep: each restless tribe may raid. Returns the treasury delta for the year's accounts. */
-export function tribeStep(state, events, hooks) {
+export function tribeStep(state, events) {
   if (!state.historicalOrigin || !state.tribes?.length) return 0;
   const before = state.realm.treasury;
   for (const tribe of state.tribes) {
@@ -101,7 +103,7 @@ export function tribeStep(state, events, hooks) {
     state.realm.treasury -= loss;
     state.realm.legitimacy = clamp(state.realm.legitimacy - TRIBE.raidLegitimacy);
     tribe.lastRaid = state.date;
-    hooks.logEvent(events, 'tribe_raid', `Räd från ${tribe.name}`, `${tribe.name} plundrar gränsbygden. Riket förlorar ${loss} silver och anseende.`, []);
+    logEvent(state, events, 'tribe_raid', `Räd från ${tribe.name}`, `${tribe.name} plundrar gränsbygden. Riket förlorar ${loss} silver och anseende.`, []);
   }
   return Math.round((state.realm.treasury - before) * 100) / 100;
 }

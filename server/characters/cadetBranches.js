@@ -3,6 +3,8 @@
 import { compareGameDates } from '../gameDates.js';
 import { getCharacterAge } from './characterCapacity.js';
 import { isImprisoned } from './prisoners.js';
+import { logEvent, opinionCause, remember } from './ledger.js';
+import { householdRepresentative, rulerOf } from './representation.js';
 
 export const CADET_SIZE = 10, CADET_GRUDGE = -25, CADET_YEARS = 30, CADET_LABEL = 'Husets splittring';
 
@@ -39,11 +41,11 @@ export function lineOf(rootId, index) {
 const bornInto = (state, person, family) => (person.legalParentIds || []).some((id) => state.people[id]?.familyId === family.id);
 
 /** The eldest free adult born into the house, outside the head's line and below no living collateral parent, with a descendant who would leave with them, or null. */
-export function cadetBranchOf(state, family, hooks, index = childrenIndex(state)) {
+export function cadetBranchOf(state, family, index = childrenIndex(state)) {
   const living = Object.values(state.people).filter((p) => !p.diedAt && p.familyId === family.id).sort(byAge);
   if (living.length < CADET_SIZE) return null;
   const headLine = lineOf(family.headId, index);
-  const blocked = new Set([family.headId, family.guardianId, hooks.ruler()?.id, hooks.householdRepresentative()?.id].filter(Boolean));
+  const blocked = new Set([family.headId, family.guardianId, rulerOf(state)?.id, householdRepresentative(state)?.id].filter(Boolean));
   const stays = (p) => headLine.has(p.id) || blocked.has(p.id) || isImprisoned(state, p.id);
   // A living parent outside the head's line heads this line: the parent founds the branch or nobody does.
   const underCollateral = (p) => (p.legalParentIds || []).some((id) => { const parent = state.people[id]; return parent && !parent.diedAt && parent.familyId === family.id && !headLine.has(id); });
@@ -84,24 +86,24 @@ export function foundHouse(state, family, founder, branch, take) {
 }
 
 /** Moves the branch into a new house that takes its share of the silver, estates and influence. Both heads resent each other. */
-function splitHouse(state, family, { founder, branch, size }, events, hooks) {
+function splitHouse(state, family, { founder, branch, size }, events) {
   const share = branch.length / size, headId = family.headId;
   const estates = Math.min(Math.floor(family.estates * share), Math.max(0, family.estates - 1));
   const take = { estates, treasury: Math.round(family.treasury * share), influence: Math.round(family.influence * share) };
   const { name } = foundHouse(state, family, founder, branch, take);
   const others = branch.length - 1, kin = others === 1 ? 'en anhörig' : `${others} anhöriga`;
-  const event = hooks.logEvent(events, 'cadet_branch', 'Ett hus delas', `${founder.name} lämnar ${family.name} med ${kin} och grundar ${name}.`, [founder.id, headId]);
-  const note = hooks.memory('cadet_branch', 'Ett hus delas', [founder.id, headId], { causeId: event.id }).id;
-  hooks.opinionCause(founder.id, headId, CADET_GRUDGE, CADET_LABEL, note, CADET_YEARS);
-  hooks.opinionCause(headId, founder.id, CADET_GRUDGE, CADET_LABEL, note, CADET_YEARS);
+  const event = logEvent(state, events, 'cadet_branch', 'Ett hus delas', `${founder.name} lämnar ${family.name} med ${kin} och grundar ${name}.`, [founder.id, headId]);
+  const note = remember(state, 'cadet_branch', 'Ett hus delas', [founder.id, headId], { causeId: event.id }).id;
+  opinionCause(state, founder.id, headId, CADET_GRUDGE, CADET_LABEL, note, CADET_YEARS);
+  opinionCause(state, headId, founder.id, CADET_GRUDGE, CADET_LABEL, note, CADET_YEARS);
 }
 
 /** Yearly, on a historical campaign: the first family in id order with a branch to lose splits. One split a year. */
-export function cadetBranchStep(state, events, hooks) {
+export function cadetBranchStep(state, events) {
   if (!state.historicalOrigin || state.status.ended) return;
   const index = childrenIndex(state);
   for (const family of Object.values(state.families).filter((f) => !f.exiled).sort((a, b) => compareIds(a.id, b.id))) {
-    const found = cadetBranchOf(state, family, hooks, index);
-    if (found) return splitHouse(state, family, found, events, hooks);
+    const found = cadetBranchOf(state, family, index);
+    if (found) return splitHouse(state, family, found, events);
   }
 }

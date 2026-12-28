@@ -17,7 +17,7 @@ import {
   readNativeExclusions, renderNativeCatalog,
 } from "../../scripts/i18n/build-native-catalog.mjs";
 import { SWEDISH_WORDS as EXTRACTOR_WORDS, looksSwedish as extractorLooksSwedish } from "../../scripts/i18n/extractNativeStrings.mjs";
-import { borderLand } from "./characters/claims.js";
+import { borderLand } from "../../server/characters/claims.js";
 import { advanceCharacters, createCharacterSystem } from "./characters/index.js";
 import { addGameMonths } from "./gameDates.js";
 import { compilePattern, createPhraseBook } from "./phraseBook.js";

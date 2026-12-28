@@ -411,3 +411,12 @@ test("a power that is listed is listed whole: no limit of 120 regions a power", 
   assert.match(text, /Region 284/);
   assert.equal(text.includes("more)"), false, "nothing is left out of a listed power");
 });
+
+test("F9 an unowned historical row stays out of the ownership text", () => {
+  const text = buildRegionOwnershipText(
+    [{ id: "physical-1199", name: "Okänd historisk kontroll", country: "", countryCode: "" }, ...CATALOG],
+    { "physical-1199": "" },
+    { focusCodes: ["France"] },
+  );
+  assert.doesNotMatch(text, /Okänd historisk kontroll/);
+});

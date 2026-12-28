@@ -1,9 +1,11 @@
 import { isImprisoned, livingAdults } from './prisoners.js';
 import { recordDeed } from './reign.js';
 import { setRelationship } from './secrets.js';
+import { isAdultCharacter } from './characterCapacity.js';
+import { activeRepresentative, rulerOf } from './representation.js';
 
 // Dread: the ruler governs by fear. Dread is the mean `person.fear` of the living free adults outside the ruler's family, derived on every read and never stored.
-// `hooks` are the engine's (actionHooks in index.js). Nothing here draws randomness. prisoners.js calls onExecution and this file reads prisoners.js, so neither module uses the other at the top level.
+// Nothing here draws randomness. prisoners.js calls onExecution and this file reads prisoners.js, so neither module uses the other at the top level.
 
 const EXECUTION = Object.freeze({ fear: 20, kinFear: 15, grievance: -10, enemyTraits: Object.freeze(['vengeful', 'brave']) });
 const FEAR_ROW = Object.freeze({ label: 'Rädsla för härskaren', perPoint: 10, max: 10, actions: Object.freeze(['sway', 'blackmail', 'imprison']) });
@@ -17,27 +19,27 @@ const raiseFear = (person, amount) => { person.fear = clamp(person.fear + amount
 const moveGrievance = (family, amount) => { family.grievance = clamp(family.grievance + amount, -40, 40); };
 
 // The people dread counts. With no ruler every family counts.
-function nobles(state, hooks) {
-  const rulingFamilyId = hooks.ruler()?.familyId;
-  return Object.values(state.people).filter((person) => !person.diedAt && hooks.adult(person) && person.familyId !== rulingFamilyId && !isImprisoned(state, person.id));
+function nobles(state) {
+  const rulingFamilyId = rulerOf(state)?.familyId;
+  return Object.values(state.people).filter((person) => !person.diedAt && isAdultCharacter(person, state.date) && person.familyId !== rulingFamilyId && !isImprisoned(state, person.id));
 }
 
 /** The rounded mean fear of the living free adults outside the ruler's family, 0 with none. */
-export function dreadOf(state, hooks) {
-  const people = nobles(state, hooks);
+export function dreadOf(state) {
+  const people = nobles(state);
   return people.length ? Math.round(people.reduce((sum, person) => sum + person.fear, 0) / people.length) : 0;
 }
 
 /** Raises the fear of the people dread counts, within 0..100. */
-export function cowNobles(state, amount, hooks) {
-  for (const person of nobles(state, hooks)) raiseFear(person, amount);
+export function cowNobles(state, amount) {
+  for (const person of nobles(state)) raiseFear(person, amount);
 }
 
 /** What an execution does to the court. executePrisoner calls it after the execution's memory and before the death. The victim's family adults fear more, also those in prison, and the vengeful and the brave among them become the ruler's nemesis. The ruler and the person who ordered the death are left out of that kin. The deed counts only when the ruler ordered it, the rule charge uses. */
-export function onExecution(state, person, noteId, hooks) {
-  const ruler = hooks.ruler(), acting = hooks.activeRepresentative();
-  cowNobles(state, EXECUTION.fear, hooks);
-  for (const kin of livingAdults(state, hooks, person.familyId, person.id)) {
+export function onExecution(state, person, noteId) {
+  const ruler = rulerOf(state), acting = activeRepresentative(state);
+  cowNobles(state, EXECUTION.fear);
+  for (const kin of livingAdults(state, person.familyId, person.id)) {
     if (kin.id === ruler?.id || kin.id === acting?.id) continue;
     raiseFear(kin, EXECUTION.kinFear);
     if (ruler && EXECUTION.enemyTraits.some((trait) => hasTrait(kin, trait))) setRelationship(state, { kind: 'nemesis', aId: kin.id, bId: ruler.id, causeId: noteId });
@@ -53,15 +55,15 @@ export function dreadRows(entry, target) {
 }
 
 /** The yearly price of heavy dread: legitimacy and the goodwill of every family but the ruler's. */
-export function dreadYearStep(state, hooks) {
-  if (dreadOf(state, hooks) < HEAVY.dread) return;
+export function dreadYearStep(state) {
+  if (dreadOf(state) < HEAVY.dread) return;
   state.realm.legitimacy = clamp(state.realm.legitimacy + HEAVY.legitimacy, 0, 100);
-  const rulingFamilyId = hooks.ruler()?.familyId;
+  const rulingFamilyId = rulerOf(state)?.familyId;
   for (const family of Object.values(state.families)) if (family.id !== rulingFamilyId) moveGrievance(family, HEAVY.grievance);
 }
 
 /** Dread as the player reads it. Reads only. */
-export function presentDread(state, hooks) {
-  const value = dreadOf(state, hooks);
+export function presentDread(state) {
+  const value = dreadOf(state);
   return { value, label: value < WARY_DREAD ? LABELS.calm : value < HEAVY.dread ? LABELS.wary : LABELS.terror };
 }

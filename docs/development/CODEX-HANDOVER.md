@@ -28,7 +28,7 @@ Reading order after that:
 
 1. `AGENTS.md`: repository rules. They outrank this file.
 2. `docs/development/CONTINUE-HERE.md`: the checkpoint, with every earlier measurement and play-script result.
-3. `src/runtime/characters/CONTRACT.md`: the rules engine contract.
+3. `server/characters/CONTRACT.md`: the rules engine contract.
 4. `docs/superpowers/specs/2026-11-05-historical-world-direction.md` and `docs/development/DEVELOPMENT-BACKLOG.md`: the owner's current setting, research and gameplay requirements.
 5. `docs/superpowers/specs/2026-10-31-ai-game-master-design.md`: character and AI design, subject to the newer setting direction. Section 9 lists the phases, section 10 the constraints, section 12 the calls Claude made for the owner to check, and the end of the spec the 29 moments.
 6. `docs/development/phase-3-decisions.md`: every Phase 3 ruling and deferred minor.
@@ -154,7 +154,7 @@ Phase 3 tuned values: `DISCONTENT_THRESHOLD` 15, family demand base chance 34. `
 
 ## Module map
 
-All under `src/runtime/characters/` unless noted.
+All under `server/characters/` unless noted.
 
 | Area | Files |
 |---|---|

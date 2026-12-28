@@ -7,14 +7,14 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { transformSync } from "esbuild";
 import { actionHooks, applyRealmDissolution, createCharacterSystem, estimateCharacterAction, estimateConversation, estimateEnvoyRequest, executeCharacterCommand, getAvailableCharacterActions, getCharacterPresentation, getEnvoyBrief } from "../../runtime/characters/index.js";
 import { createHistoricalCharacterSystem } from "../../runtime/characters/scenarioSeed.js";
-import { DUEL_DEATH, duelStep, hashRoll, winChance } from "../../runtime/characters/duels.js";
+import { DUEL_DEATH, duelStep, hashRoll, winChance } from "../../../server/characters/duels.js";
 import { characterTransitionEvents } from "../../runtime/characterWorld.js";
-import { REASONS as ODDS_REASONS } from "../../runtime/characters/actionOdds.js";
+import { REASONS as ODDS_REASONS } from "../../../server/characters/actionOdds.js";
 import * as realDates from "../../runtime/gameDates.js";
 import { CONVERSATION_REQUESTS } from "../../runtime/characters/conversation.js";
 import { ENVOY_REQUESTS } from "../../runtime/characters/envoys.js";
 import * as realCounter from "../AI/modelCallCounter.js";
-import { createSecret, grantHook } from "../../runtime/characters/secrets.js";
+import { createSecret, grantHook } from "../../../server/characters/secrets.js";
 import { SHIPPED_START_FOLDERS } from "../../runtime/testing/shippedHistoricalStarts.js";
 import { interpretCharacterAction } from "./characterModelCalls.js";
 import * as playerTextModule from "./playerText.js";
@@ -2646,7 +2646,7 @@ function duelCourt(wanted) {
   const [heir, rival] = ["karl-den-yngre", "generated-courtier-1"];
   state.relations[`${heir}:${rival}`] ??= { fromId: heir, toId: rival, bonds: [], causes: [] };
   state.relations[`${heir}:${rival}`].causes.push({ id: "fixture", amount: -60, label: "Prov", causeId: "fixture", startAt: state.date, expiresAt: null });
-  duelStep(state, [], actionHooks(state));
+  duelStep(state, []);
   const story = state.stories.find((item) => item.type === "duel_challenge");
   for (let n = 0; wanted; n += 1) {
     const id = `${story.id}-${n}`;

@@ -1,10 +1,13 @@
 import { addGameMonths, astronomicalYear, compareGameDates, normalizeGameDate, parseGameDate } from '../gameDates.js';
 import { ARCHETYPES } from './content.js';
+import { logEvent, remember } from './ledger.js';
+import { activeRepresentative, charge, rulerOf } from './representation.js';
+import { dreadOf } from './dread.js';
 
 // The reign record: who rules, since when and what the reign has added up to. It lives in state.reign as { rulerId, startedAt, lawful, deeds, goals, sources, lostOrders } and starts over at each accession (beginReign), except lostOrders: those are the player's and carry over.
 // realm.legitimacy stays one number with all its writers. `sources` counts what accession, goals and prestige added; legitimacySources shows the rest as `Styre och händelser`, so the rows always add up.
 // A reign sets at most two goals at a time and tries each goal once (REIGN_GOALS). A goal is the ruler's: its deed and its stress follow state.reign.rulerId, also during a regency. A new reign starts with no goals.
-// This module imports only gameDates.js and content.js, so extensions.js can fill the record without joining the cycle of actionResolution.js, npcPlots.js and schemes.js. The goals that read the council and the dread get their values through `hooks`. Nothing here draws randomness.
+// This module imports gameDates.js, content.js, ledger.js, representation.js and dread.js. With those imports it joins the import group that CONTRACT.md lists, and like every member it reads its imports inside functions only. It does not import council.js: with that import, most engine modules fail to load first (moduleLoad.test.js shows it) with `ReferenceError: Cannot access 'IMPRISONED' before initialization`, because actionOdds.js reads IMPRISONED at module top level. The council goal therefore reads the service through hooks.councilService, and the houses goal reads familySupport, a rule of index.js, through hooks. Nothing here draws randomness.
 
 export const DEED_KEYS = Object.freeze(['cruel', 'betrayal', 'generous', 'risky', 'surrender', 'executions', 'breakdowns', 'goalsMet']);
 const GRANT_SOURCES = Object.freeze(['goals', 'prestige']);
@@ -62,7 +65,7 @@ export const REIGN_GOALS = Object.freeze([
   { id: 'reconcile_houses', label: 'Försona de stora husen', description: 'Varje annan familj ska ge kronan minst 55 i politiskt stöd.', months: 60, legitimacy: 10, met: housesReconciled },
   { id: 'lasting_work', label: 'Lämna ett bestående verk', description: 'En akademi eller en vattenledning ska stå färdig.', months: 72, legitimacy: 8, met: workFinished },
   { id: 'full_council', label: 'Fyll rådet med trogna', description: 'Kansler, överbefälhavare och spionmästare ska alla tjäna väl.', months: 36, legitimacy: 5, met: councilServes },
-  { id: 'cow_nobles', label: 'Håll adeln i schack', description: 'Adelns rädsla ska nå minst 30.', months: 60, legitimacy: 6, met: (state, goal, hooks) => hooks.dreadOf() >= 30 },
+  { id: 'cow_nobles', label: 'Håll adeln i schack', description: 'Adelns rädsla ska nå minst 30.', months: 60, legitimacy: 6, met: (state) => dreadOf(state) >= 30 },
 ].map((goal) => Object.freeze(goal)));
 
 // A strict find, so an id wrapped in a list is no id.
@@ -119,54 +122,54 @@ export function legitimacySources(state) {
 }
 
 // An active work decides alone. Its own command stays closed while it stands, so the goal needs a work that finishes on or after the day it is set. With none active, the active representative gives the build order, so a regent's archetype counts over the ruler's.
-function canBuildWork(state, hooks) {
+function canBuildWork(state) {
   const works = state.projects.filter((project) => isWork(project) && project.status === 'active');
   if (works.length) return works.some((project) => compareGameDates(project.dueAt, state.date) >= 0);
-  const action = ARCHETYPES[hooks.activeRepresentative()?.archetype]?.action;
+  const action = ARCHETYPES[activeRepresentative(state)?.archetype]?.action;
   return action === 'academy' ? !state.realm.academy : LASTING_WORKS.includes(action);
 }
 
 /** Why `goalType` cannot be set now, or '' when it can. */
-export function goalRefusal(state, goalType, hooks) {
+export function goalRefusal(state, goalType) {
   const { goals } = state.reign;
   if (!goalRow(goalType)) return GOAL_REFUSALS.unknown;
   if (goals.filter(isActive).length >= MAX_ACTIVE_GOALS) return GOAL_REFUSALS.full;
   if (goals.some((goal) => goal.type === goalType)) return GOAL_REFUSALS.tried;
   if (goalType === 'reconcile_houses' && !otherHouses(state).length) return GOAL_REFUSALS.noHouses;
-  return goalType === 'lasting_work' && !canBuildWork(state, hooks) ? GOAL_REFUSALS.noBuilder : '';
+  return goalType === 'lasting_work' && !canBuildWork(state) ? GOAL_REFUSALS.noBuilder : '';
 }
 
 /** The `set_reign_goal` command: one order, no silver. */
-export function setReignGoal(state, goalType, hooks) {
-  const refusal = goalRefusal(state, goalType, hooks);
+export function setReignGoal(state, goalType) {
+  const refusal = goalRefusal(state, goalType);
   if (refusal) throw new Error(refusal);
   const row = goalRow(goalType);
-  hooks.charge(0, { publicFunds: true, orders: 1, tag: 'duty' });
+  charge(state, 0, { publicFunds: true, orders: 1, tag: 'duty' });
   state.reign.goals.push({ id: `goal-${++state.sequence}`, type: row.id, baseline: row.baseline?.(state) ?? 0, setAt: state.date, dueAt: addGameMonths(state.date, row.months), status: 'active', closedAt: null });
 }
 
 /** The goals a ruler can set right now, as options for the command's field. */
-export function openGoals(state, hooks) {
-  return REIGN_GOALS.filter((goal) => !goalRefusal(state, goal.id, hooks)).map((goal) => ({ id: goal.id, name: goal.label }));
+export function openGoals(state) {
+  return REIGN_GOALS.filter((goal) => !goalRefusal(state, goal.id)).map((goal) => ({ id: goal.id, name: goal.label }));
 }
 
 /** Why the command is closed, given `openGoals`: with no goal left, every goal gives a refusal, so the first one speaks for them. */
-export const goalClosedReason = (state, goals, hooks) => (goals.length ? '' : goalRefusal(state, REIGN_GOALS[0].id, hooks));
+export const goalClosedReason = (state, goals) => (goals.length ? '' : goalRefusal(state, REIGN_GOALS[0].id));
 
-function reachGoal(state, row, ruler, events, hooks) {
+function reachGoal(state, row, ruler, events) {
   grantLegitimacy(state, 'goals', row.legitimacy);
   addPrestige(state, GOAL_REWARD.prestige);
   recordDeed(state, 'goalsMet');
   moveStress(ruler, GOAL_REWARD.stress);
-  const event = hooks.logEvent(events, 'reign_goal_met', `Regeringsmålet uppnått: ${row.label}`, `${ruler.name} har nått det mål regeringen satte upp.`, [ruler.id]);
-  hooks.memory('reign_goal', event.title, [ruler.id], { causeId: event.id });
+  const event = logEvent(state, events, 'reign_goal_met', `Regeringsmålet uppnått: ${row.label}`, `${ruler.name} har nått det mål regeringen satte upp.`, [ruler.id]);
+  remember(state, 'reign_goal', event.title, [ruler.id], { causeId: event.id });
 }
 
 // The loss goes straight to realm.legitimacy, so the rows show it under `Styre och händelser`.
-function missGoal(state, row, ruler, events, hooks) {
+function missGoal(state, row, ruler, events) {
   state.realm.legitimacy = clamp(state.realm.legitimacy + GOAL_PENALTY.legitimacy);
   moveStress(ruler, GOAL_PENALTY.stress);
-  hooks.logEvent(events, 'reign_goal_failed', `Regeringsmålet förfelat: ${row.label}`, `${ruler.name} nådde inte målet i tid.`, [ruler.id]);
+  logEvent(state, events, 'reign_goal_failed', `Regeringsmålet förfelat: ${row.label}`, `${ruler.name} nådde inte målet i tid.`, [ruler.id]);
 }
 
 /** Yearly, in array order. A goal that holds is met also at the first check past its date, because the calendar only looks once a year. */
@@ -176,7 +179,7 @@ export function goalStep(state, events, hooks) {
     const row = goalRow(goal.type), met = row.met(state, goal, hooks);
     if (!met && compareGameDates(state.date, goal.dueAt) <= 0) continue;
     Object.assign(goal, { status: met ? 'met' : 'failed', closedAt: state.date });
-    (met ? reachGoal : missGoal)(state, row, ruler, events, hooks);
+    (met ? reachGoal : missGoal)(state, row, ruler, events);
   }
 }
 
@@ -193,9 +196,9 @@ function presentGoal({ id, type, dueAt, status }) {
 }
 
 /** The reign as the player sees it. Reads only, and hands out new objects. */
-export function presentReign(state, hooks) {
+export function presentReign(state) {
   const { rulerId, startedAt, goals } = state.reign;
-  return { rulerId, rulerName: hooks.ruler()?.name ?? null, startedAt, goals: goals.map(presentGoal) };
+  return { rulerId, rulerName: rulerOf(state)?.name ?? null, startedAt, goals: goals.map(presentGoal) };
 }
 
 function validGoalDates(state, reign, goal, row) {

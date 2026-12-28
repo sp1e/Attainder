@@ -1,12 +1,16 @@
 import { addGameMonths, compareGameDates, normalizeGameDate } from '../gameDates.js';
 import { bandFor, chanceFromRows, precisionFor } from './actionOdds.js';
 import { COUNCIL_SEATS, ambitionOf, capPrecision, loyaltyPrecision, readerIntrigue, serviceOf, serviceTier } from './council.js';
-import { cowNobles } from './dread.js';
+import { cowNobles, dreadOf } from './dread.js';
 import { actionRandom, normalizeDifficulty, plotRandom, spymasterOf } from './extensions.js';
 import { AGGRESSION } from './npcPlots.js';
 import { imprisonPerson, imprisonRefusal, isImprisoned } from './prisoners.js';
 import { bastardClaimant, claimLabel } from './bastardClaims.js';
 import { addPrestige, reignMonths } from './reign.js';
+import { isAdultCharacter } from './characterCapacity.js';
+import { getPersonalOpinion, logEvent, openStory, opinionCause } from './ledger.js';
+import { activeRepresentative, canRule, charge, rulerOf, stressFor } from './representation.js';
+import { rulerCandidates } from './succession.js';
 
 // Factions: discontented nobles gather against the ruler in secret, and the spymaster uncovers them a person at a time. A record is { id: 'faction-<n>', targetRulerId, leaderId, claimantId, memberIds, knownMemberIds, formedAt, status, outcome, quietUntil, ultimatumAt, dueAt, storyId, concessions, closedAt } and lives in state.factions. memberIds and knownMemberIds stay sorted, every known member is a member, and one faction lives at a time.
 // Silence is a hard rule. A forecast passes event text to the model, so forming, joining, leaving and dissolving write no event, no memory and no log line. A discovery logs and its text names nobody. While a faction lives, presentFactions is the only reader that reveals names, and only known ones.
@@ -69,8 +73,8 @@ const isLive = (faction) => faction.status !== 'closed';
 const liveFactions = (state) => (state.factions ?? []).filter(isLive);
 // In exile or in prison, a person neither plots nor claims. The loader refuses a person with no family, so the lookup always lands.
 const isAtLarge = (state, person) => !state.families[person.familyId].exiled && !isImprisoned(state, person.id);
-// hooks.adult is false for the dead and for a person who is missing.
-const isFree = (state, person, hooks) => hooks.adult(person) && isAtLarge(state, person);
+// isAdultCharacter is false for the dead and for a person who is missing.
+const isFree = (state, person) => isAdultCharacter(person, state.date) && isAtLarge(state, person);
 const closeFaction = (state, faction, outcome) => { Object.assign(faction, { status: 'closed', outcome, closedAt: state.date }); };
 // The opinion rows of a crush and a deposition carry the faction's id into the view, so the whole faction counts as known before the first row.
 const closeInTheOpen = (state, faction, outcome) => { closeFaction(state, faction, outcome); faction.knownMemberIds = [...faction.memberIds]; };
@@ -89,7 +93,7 @@ function isNemesis(state, personId, rulerId) {
   return state.relationships.some(({ kind, aId, bId }) => kind === 'nemesis' && ((aId === personId && bId === rulerId) || (aId === rulerId && bId === personId)));
 }
 
-const holdsShakySeat = (state, person, hooks) => COUNCIL_SEATS.some((id) => state.offices[id]?.holderId === person.id && serviceOf(state, id, hooks) < DISCONTENT.seatBelow);
+const holdsShakySeat = (state, person) => COUNCIL_SEATS.some((id) => state.offices[id]?.holderId === person.id && serviceOf(state, id) < DISCONTENT.seatBelow);
 
 function fearTerm(person) {
   const held = hasAny(person, ['cautious', 'craven']) ? DISCONTENT.held : DISCONTENT.fear;
@@ -97,28 +101,29 @@ function fearTerm(person) {
   return person.fear * (enemy - held);
 }
 
-function natureTerm(state, person, rulerId, hooks) {
+function natureTerm(state, person, rulerId) {
   const ambitious = person.traits.includes('ambitious') ? DISCONTENT.ambitious : 0;
   const vengeful = person.traits.includes('vengeful') ? DISCONTENT.vengeful : 0;
-  const throne = ambitionOf(state, person, hooks) === 'throne' ? DISCONTENT.throne : 0;
-  const seat = holdsShakySeat(state, person, hooks) ? DISCONTENT.shakySeat : 0;
+  const throne = ambitionOf(state, person) === 'throne' ? DISCONTENT.throne : 0;
+  const seat = holdsShakySeat(state, person) ? DISCONTENT.shakySeat : 0;
   return ambitious + vengeful + throne + seat + (isNemesis(state, person.id, rulerId) ? DISCONTENT.nemesis : 0);
 }
 
 /** How much a person holds against the crown. Unrounded, and never shown. */
 export function discontentOf(state, person, hooks) {
-  const ruler = hooks.ruler(), family = state.families[person.familyId];
-  const opinion = ruler ? hooks.getPersonalOpinion(person.id, ruler.id) : 0;
+  const ruler = rulerOf(state), family = state.families[person.familyId];
+  const opinion = ruler ? getPersonalOpinion(state, person.id, ruler.id) : 0;
   const realm = (DISCONTENT.supportBase - hooks.familySupport(family)) * DISCONTENT.support + (DISCONTENT.legitimacyBase - state.realm.legitimacy) * DISCONTENT.legitimacy;
-  return -opinion * DISCONTENT.opinion + realm - family.grievance * DISCONTENT.grievance + natureTerm(state, person, ruler?.id, hooks) + fearTerm(person);
+  return -opinion * DISCONTENT.opinion + realm - family.grievance * DISCONTENT.grievance + natureTerm(state, person, ruler?.id) + fearTerm(person);
 }
 
-/** The eldest free adult royal bastard whose birth is exposed, else the ruler's oldest free adult sibling, else the first free adult in line, else the leader, else null. */
-export function claimantFor(state, faction, hooks) {
-  const ruler = hooks.ruler(), free = (person) => isFree(state, person, hooks), leader = state.people[faction.leaderId];
+/** The eldest free adult royal bastard whose birth is exposed, else the ruler's oldest free adult sibling, else the first free adult in line, else null. */
+export function claimantFor(state, faction) {
+  const ruler = rulerOf(state), free = (person) => isFree(state, person), leader = state.people[faction.leaderId];
   const sharesParent = (person) => person.id !== ruler?.id && person.legalParentIds.some((id) => ruler?.legalParentIds.includes(id));
   const [sibling] = Object.values(state.people).filter((person) => free(person) && sharesParent(person)).sort(byBirth);
-  return bastardClaimant(state, free) ?? sibling ?? hooks.rulerCandidates().find(free) ?? (free(leader) ? leader : null);
+  // The leader never decides: the real line of succession holds every free adult but the ruler, the leader included.
+  return bastardClaimant(state, free) ?? sibling ?? rulerCandidates(state).find(free) ?? (free(leader) ? leader : null);
 }
 
 function fullYears(from, to) {
@@ -128,18 +133,18 @@ function fullYears(from, to) {
 }
 
 /** The faction's strength, 5 to 95. Derived on every read and never stored. */
-export function factionStrength(state, faction, hooks) {
+export function factionStrength(state, faction) {
   const families = [...new Set(faction.memberIds.map((id) => state.people[id].familyId))];
   const topInfluence = Math.max(...families.map((id) => state.families[id].influence));
   const numbers = STRENGTH.member * faction.memberIds.length + STRENGTH.family * (families.length - 1);
   const standing = (STRENGTH.legitimacyBase - state.realm.legitimacy) * STRENGTH.legitimacy + (topInfluence - STRENGTH.influenceBase) * STRENGTH.influence;
-  return clamp(Math.round(numbers + standing - hooks.dreadOf() * STRENGTH.dread + MATURITY_PER_YEAR * fullYears(faction.formedAt, state.date)), STRENGTH.min, STRENGTH.max);
+  return clamp(Math.round(numbers + standing - dreadOf(state) * STRENGTH.dread + MATURITY_PER_YEAR * fullYears(faction.formedAt, state.date)), STRENGTH.min, STRENGTH.max);
 }
 
 // Free adults outside the ruler's family, at the threshold, in id order.
 function restless(state, hooks) {
-  const rulingFamilyId = hooks.ruler().familyId;
-  const eligible = (person) => person.familyId !== rulingFamilyId && isFree(state, person, hooks);
+  const rulingFamilyId = rulerOf(state).familyId;
+  const eligible = (person) => person.familyId !== rulingFamilyId && isFree(state, person);
   return Object.values(state.people).filter((person) => eligible(person) && discontentOf(state, person, hooks) >= DISCONTENT_THRESHOLD).sort(byId);
 }
 
@@ -154,9 +159,9 @@ function formFaction(state, hooks) {
   if (founders.length < FOUNDERS) return;
   const [leader] = founders, chance = clamp((FORM_BASE + discontentOf(state, leader, hooks)) * aggression(state), FORM_CHANCE.min, FORM_CHANCE.max);
   if (plotRandom(state) * 100 >= chance) return;
-  const faction = { id: `faction-${++state.sequence}`, targetRulerId: hooks.ruler().id, leaderId: leader.id, claimantId: null, memberIds: sortedIds(founders.map((person) => person.id)), knownMemberIds: [], formedAt: state.date, status: 'active', outcome: null, quietUntil: null, ultimatumAt: null, dueAt: null, storyId: null, concessions: 0, closedAt: null };
+  const faction = { id: `faction-${++state.sequence}`, targetRulerId: rulerOf(state).id, leaderId: leader.id, claimantId: null, memberIds: sortedIds(founders.map((person) => person.id)), knownMemberIds: [], formedAt: state.date, status: 'active', outcome: null, quietUntil: null, ultimatumAt: null, dueAt: null, storyId: null, concessions: 0, closedAt: null };
   // The leader is a free adult, so the chain always ends in somebody.
-  faction.claimantId = claimantFor(state, faction, hooks).id;
+  faction.claimantId = claimantFor(state, faction).id;
   state.factions.push(faction);
 }
 
@@ -168,17 +173,17 @@ function shiftMembers(state, faction, hooks) {
   }
 }
 
-function ultimatumText(state, faction, hooks) {
+function ultimatumText(state, faction) {
   const leader = state.people[faction.leaderId], claimant = faction.claimantId === leader.id ? 'sig själv' : claimLabel(state, state.people[faction.claimantId]);
-  return `${leader.name} leder adeln mot ${hooks.ruler().name} och kräver tronen åt ${claimant}.`;
+  return `${leader.name} leder adeln mot ${rulerOf(state).name} och kräver tronen åt ${claimant}.`;
 }
 
 const withLeaderKnown = (faction) => sortedIds(new Set([...faction.knownMemberIds, faction.leaderId]));
 
 // An open ultimatum is public, so it names the people who stand behind it today. Silent, as the rest of settleFaction is.
-function retellUltimatum(state, faction, hooks) {
+function retellUltimatum(state, faction) {
   faction.knownMemberIds = withLeaderKnown(faction);
-  Object.assign(ultimatumStory(state, faction), { actorId: faction.leaderId, description: ultimatumText(state, faction, hooks) });
+  Object.assign(ultimatumStory(state, faction), { actorId: faction.leaderId, description: ultimatumText(state, faction) });
 }
 
 // Replaces a leader or a claimant who is gone. Too few members or no claimant ends the faction, and refreshCourtStories then closes an open ultimatum. Silent, as forming is.
@@ -186,48 +191,48 @@ function settleFaction(state, faction, hooks) {
   if (faction.memberIds.length < MIN_MEMBERS) { closeFaction(state, faction, 'dissolved'); return; }
   if (!faction.memberIds.includes(faction.leaderId)) faction.leaderId = mostDiscontented(state, faction.memberIds.map((id) => state.people[id]), hooks)[0].id;
   const claimant = state.people[faction.claimantId];
-  if (!claimant || !isFree(state, claimant, hooks)) faction.claimantId = claimantFor(state, faction, hooks)?.id ?? null;
+  if (!claimant || !isFree(state, claimant)) faction.claimantId = claimantFor(state, faction)?.id ?? null;
   if (faction.claimantId === null) closeFaction(state, faction, 'dissolved');
-  else if (faction.status === 'ultimatum') retellUltimatum(state, faction, hooks);
+  else if (faction.status === 'ultimatum') retellUltimatum(state, faction);
 }
 
-function discoveryChance(state, spymaster, hooks) {
-  const faithful = spymaster && serviceTier(serviceOf(state, 'spymaster', hooks)) === 'trogen' ? DISCOVERY.faithful : 0;
-  return clamp(DISCOVERY.base + readerIntrigue(state, hooks) * DISCOVERY.perPoint, DISCOVERY.base, DISCOVERY.max) + faithful;
+function discoveryChance(state, spymaster) {
+  const faithful = spymaster && serviceTier(serviceOf(state, 'spymaster')) === 'trogen' ? DISCOVERY.faithful : 0;
+  return clamp(DISCOVERY.base + readerIntrigue(state) * DISCOVERY.perPoint, DISCOVERY.base, DISCOVERY.max) + faithful;
 }
 
 // A forecast passes the event text to the model, so the event names nobody and lists no participant.
-function discover(state, faction, events, hooks) {
+function discover(state, faction, events) {
   const hidden = faction.memberIds.find((id) => !faction.knownMemberIds.includes(id));
   if (!hidden) return;
   const spymaster = spymasterOf(state);
-  if (plotRandom(state) * 100 >= discoveryChance(state, spymaster, hooks)) return;
+  if (plotRandom(state) * 100 >= discoveryChance(state, spymaster)) return;
   faction.knownMemberIds = sortedIds([...faction.knownMemberIds, hidden]);
-  hooks.logEvent(events, 'faction_trace', TRACE.title, spymaster ? TRACE.spymaster : TRACE.rumor, []);
+  logEvent(state, events, 'faction_trace', TRACE.title, spymaster ? TRACE.spymaster : TRACE.rumor, []);
 }
 
 const quietOver = (state, { quietUntil }) => quietUntil === null || compareGameDates(quietUntil, state.date) <= 0;
 const coupOpen = (state) => state.stories.some((story) => story.type === 'coup' && story.status === 'open');
-const readyToDemand = (state, faction, hooks) => faction.status === 'active' && quietOver(state, faction) && factionStrength(state, faction, hooks) >= ULTIMATUM_STRENGTH && !coupOpen(state);
+const readyToDemand = (state, faction) => faction.status === 'active' && quietOver(state, faction) && factionStrength(state, faction) >= ULTIMATUM_STRENGTH && !coupOpen(state);
 
-function openUltimatum(state, faction, events, hooks) {
-  const dueAt = addGameMonths(state.date, ULTIMATUM.months), description = ultimatumText(state, faction, hooks);
-  const story = hooks.openStory({ type: 'faction_ultimatum', title: ULTIMATUM.title, description, actorId: faction.leaderId, createdAt: state.date, dueAt, knownBy: 'public', factionId: faction.id, deadlineText: ULTIMATUM.deadlineText });
+function openUltimatum(state, faction, events) {
+  const dueAt = addGameMonths(state.date, ULTIMATUM.months), description = ultimatumText(state, faction);
+  const story = openStory(state, { type: 'faction_ultimatum', title: ULTIMATUM.title, description, actorId: faction.leaderId, createdAt: state.date, dueAt, knownBy: 'public', factionId: faction.id, deadlineText: ULTIMATUM.deadlineText });
   Object.assign(faction, { status: 'ultimatum', ultimatumAt: state.date, dueAt, storyId: story.id, knownMemberIds: withLeaderKnown(faction) });
-  hooks.logEvent(events, 'faction_ultimatum', ULTIMATUM.event, description, [faction.leaderId, hooks.ruler().id, faction.claimantId]);
+  logEvent(state, events, 'faction_ultimatum', ULTIMATUM.event, description, [faction.leaderId, rulerOf(state).id, faction.claimantId]);
 }
 
 /** Yearly, after the demands: a faction forms, or the live one shifts, may lose a member to the spymaster, and comes out with an ultimatum once it is strong enough. A faction never surfaces in the year it forms. */
 export function factionStep(state, events, hooks) {
-  if (!hooks.canRule() || !hooks.adult(hooks.ruler()) || reignMonths(state) < GRACE_MONTHS) return;
+  if (!canRule(state) || !isAdultCharacter(rulerOf(state), state.date) || reignMonths(state) < GRACE_MONTHS) return;
   const [faction] = liveFactions(state);
   if (!faction) { formFaction(state, hooks); return; }
   if (faction.status === 'appeased' && quietOver(state, faction)) faction.status = 'active';
   shiftMembers(state, faction, hooks);
   settleFaction(state, faction, hooks);
   if (!isLive(faction)) return;
-  discover(state, faction, events, hooks);
-  if (readyToDemand(state, faction, hooks)) openUltimatum(state, faction, events, hooks);
+  discover(state, faction, events);
+  if (readyToDemand(state, faction)) openUltimatum(state, faction, events);
 }
 
 /** Takes the dead, the imprisoned and the banished out of the live faction on the date it happens, and refills what they held. Draws nothing and writes no event. */
@@ -257,27 +262,27 @@ function crushRows(state, faction, hooks) {
   return [
     { label: 'Grundchans', value: base },
     { label: 'Härens beredskap', value: Math.round((hooks.militaryReadiness() - readinessBase) / readinessPer) },
-    { label: GENERAL_ROW, value: GENERAL_SERVICE[serviceTier(serviceOf(state, 'general', hooks))] },
+    { label: GENERAL_ROW, value: GENERAL_SERVICE[serviceTier(serviceOf(state, 'general'))] },
     { label: 'Rikets legitimitet', value: Math.round((state.realm.legitimacy - legitimacyBase) / legitimacyPer) },
-    { label: 'Faktionens styrka', value: -Math.round((factionStrength(state, faction, hooks) - strengthBase) / strengthPer) },
-    { label: 'Rädsla för härskaren', value: Math.min(dreadMax, Math.floor(hooks.dreadOf() / dreadPer)) },
+    { label: 'Faktionens styrka', value: -Math.round((factionStrength(state, faction) - strengthBase) / strengthPer) },
+    { label: 'Rädsla för härskaren', value: Math.min(dreadMax, Math.floor(dreadOf(state) / dreadPer)) },
   ].filter((row) => row.value !== 0);
 }
 
-function crushPrecision(state, hooks) {
-  if (serviceOf(state, 'general', hooks) === null) return 'three';
-  return capPrecision(precisionFor(state.people[state.offices.general.holderId].skills.command), loyaltyPrecision(state, hooks));
+function crushPrecision(state) {
+  if (serviceOf(state, 'general') === null) return 'three';
+  return capPrecision(precisionFor(state.people[state.offices.general.holderId].skills.command), loyaltyPrecision(state));
 }
 
 /** The chance to crush the faction, 5 to 95. Reads only. `rows` add up to `value`, with the cut at a bound as a row of its own, and `display` is what the player may read of them. A band hides the general's row, which would read loyalty. */
 export function crushOdds(state, faction, hooks) {
-  const precision = crushPrecision(state, hooks);
+  const precision = crushPrecision(state);
   const { value, modifiers, display } = chanceFromRows(crushRows(state, faction, hooks), precision, GENERAL_ROW);
   return { value, precision, rows: modifiers, display };
 }
 
-function answerBar(state, hooks) {
-  if (!hooks.canRule()) return NO_MANDATE;
+function answerBar(state) {
+  if (!canRule(state)) return NO_MANDATE;
   return state.actionPoints < ANSWER_ORDERS ? NO_ORDERS : '';
 }
 
@@ -286,8 +291,8 @@ const concessionCost = (faction) => CONCESSION.silver + CONCESSION.perConcession
 /** The three answers, as new objects. Reads only: the crush shows its odds and draws nothing until it is chosen. */
 export function ultimatumChoices(state, story, hooks) {
   const faction = factionOf(state, story), { value, precision, display } = crushOdds(state, faction, hooks);
-  const bar = answerBar(state, hooks), silver = concessionCost(faction), cost = '1 handling';
-  const stress = (tag) => String(hooks.stressFor(hooks.activeRepresentative(), tag));
+  const bar = answerBar(state), silver = concessionCost(faction), cost = '1 handling';
+  const stress = (tag) => String(stressFor(activeRepresentative(state), tag));
   return [
     { id: 'abdicate', label: `Abdikera till förmån för ${state.people[faction.claimantId].name}`, description: `Tronen går lagligt vidare. Riket tappar ${ABDICATION.legitimacyLoss} i legitimitet, till lägst ${ABDICATION.legitimacyFloor}, och ${-ABDICATION.prestige} i ryktbarhet.`, tag: 'surrender', cost, stress: stress('surrender'), disabledReason: state.offices.ruler.regentId ? NO_REGENT : bar },
     { id: 'concede', label: 'Ge efter för adeln', description: `Adeln väntar i ${CONCESSION.quietMonths} månader, men faktionen består. Riket tappar ${-CONCESSION.legitimacy} i legitimitet.`, cost: `${silver} silver ur statskassan och 1 handling`, stress: stress('duty'), disabledReason: bar || (state.realm.treasury < silver ? NO_FUNDS : '') },
@@ -296,61 +301,61 @@ export function ultimatumChoices(state, story, hooks) {
 }
 
 function abdicate(state, faction, events, hooks) {
-  hooks.charge(0, { publicFunds: true, orders: ANSWER_ORDERS, tag: 'surrender' });
+  charge(state, 0, { publicFunds: true, orders: ANSWER_ORDERS, tag: 'surrender' });
   closeFaction(state, faction, 'abdicated');
   hooks.crown(state.people[faction.claimantId], events, ABDICATION.reason, Math.max(ABDICATION.legitimacyFloor, state.realm.legitimacy - ABDICATION.legitimacyLoss), true);
   addPrestige(state, ABDICATION.prestige);
 }
 
-function concede(state, faction, events, hooks) {
-  hooks.charge(concessionCost(faction), { publicFunds: true, orders: ANSWER_ORDERS });
+function concede(state, faction, events) {
+  charge(state, concessionCost(faction), { publicFunds: true, orders: ANSWER_ORDERS });
   moveLegitimacy(state, CONCESSION.legitimacy);
   Object.assign(faction, { status: 'appeased', concessions: faction.concessions + 1, quietUntil: addGameMonths(state.date, CONCESSION.quietMonths), dueAt: null });
 }
 
 // Puts a person in prison where imprisonPerson allows it. It refuses the ruler and whoever the player acts through.
 function jailIfAllowed(state, person, captorFamilyId, events, hooks, lawful) {
-  if (!imprisonRefusal(person.id, hooks)) imprisonPerson(state, person.id, captorFamilyId, events, hooks, { lawful });
+  if (!imprisonRefusal(state, person.id)) imprisonPerson(state, person.id, captorFamilyId, events, hooks, { lawful });
 }
 
 // The crown holds. The public event names the leader alone, and the opinion rows name the rest.
 function breakFaction(state, faction, events, hooks) {
-  const ruler = hooks.ruler(), leader = state.people[faction.leaderId];
+  const ruler = rulerOf(state), leader = state.people[faction.leaderId];
   closeInTheOpen(state, faction, 'crushed');
   jailIfAllowed(state, leader, ruler.familyId, events, hooks, true);
-  cowNobles(state, CRUSHED.fear, hooks);
-  for (const id of faction.memberIds) hooks.opinionCause(id, ruler.id, CRUSHED.opinion, CRUSHED.opinionLabel, faction.id);
+  cowNobles(state, CRUSHED.fear);
+  for (const id of faction.memberIds) opinionCause(state, id, ruler.id, CRUSHED.opinion, CRUSHED.opinionLabel, faction.id);
   moveLegitimacy(state, CRUSHED.legitimacy);
-  hooks.logEvent(events, 'faction_crushed', CRUSHED.title, `${ruler.name} slår ned faktionen som ${leader.name} ledde.`, [ruler.id, leader.id]);
+  logEvent(state, events, 'faction_crushed', CRUSHED.title, `${ruler.name} slår ned faktionen som ${leader.name} ledde.`, [ruler.id, leader.id]);
 }
 
 // The opinion cause drops a head who is missing, and a head who is the new ruler.
-function rewardHouses(state, faction, ruler, hooks) {
+function rewardHouses(state, faction, ruler) {
   for (const familyId of new Set(faction.memberIds.map((id) => state.people[id].familyId))) {
     const family = state.families[familyId];
     family.grievance = clamp(family.grievance + DEPOSITION.grievance, -40, 40);
-    hooks.opinionCause(family.headId, ruler.id, DEPOSITION.opinion, DEPOSITION.opinionLabel, faction.id);
+    opinionCause(state, family.headId, ruler.id, DEPOSITION.opinion, DEPOSITION.opinionLabel, faction.id);
   }
 }
 
 // The expiry runs this with no player present, so nothing here reads a story or spends an order. The faction closes first, so that crown leaves its outcome alone.
 function depose(state, faction, events, hooks, { confine = false } = {}) {
-  const old = hooks.ruler(), claimant = state.people[faction.claimantId], leader = state.people[faction.leaderId], family = state.families[old.familyId];
+  const old = rulerOf(state), claimant = state.people[faction.claimantId], leader = state.people[faction.leaderId], family = state.families[old.familyId];
   closeInTheOpen(state, faction, 'deposed');
   hooks.crown(claimant, events, DEPOSITION.reason, DEPOSITION.legitimacy, false);
   addPrestige(state, DEPOSITION.prestige);
   family.influence = Math.max(0, family.influence + DEPOSITION.influence);
   old.stress = clamp(old.stress + DEPOSITION.stress, 0, DEPOSITION.stressMax);
-  rewardHouses(state, faction, claimant, hooks);
+  rewardHouses(state, faction, claimant);
   if (leader.id !== claimant.id && state.offices.chancellor.holderId !== leader.id) hooks.assignOffice(state.offices.chancellor, leader, events, DEPOSITION.chancellorReason);
-  hooks.logEvent(events, 'forced_abdication', DEPOSITION.title, `${leader.name} och adeln tvingar ${old.name} att lämna tronen till ${claimant.name}.`, [old.id, claimant.id, leader.id]);
+  logEvent(state, events, 'forced_abdication', DEPOSITION.title, `${leader.name} och adeln tvingar ${old.name} att lämna tronen till ${claimant.name}.`, [old.id, claimant.id, leader.id]);
   if (confine || old.familyId !== claimant.familyId) jailIfAllowed(state, old, claimant.familyId, events, hooks, false);
 }
 
 // The roll comes last: nothing is drawn unless the order could be paid.
 function crush(state, faction, events, hooks) {
   const { value } = crushOdds(state, faction, hooks);
-  hooks.charge(0, { publicFunds: true, orders: ANSWER_ORDERS, tag: 'risky' });
+  charge(state, 0, { publicFunds: true, orders: ANSWER_ORDERS, tag: 'risky' });
   if (actionRandom(state) * 100 < value) breakFaction(state, faction, events, hooks);
   else depose(state, faction, events, hooks, { confine: true });
 }
@@ -362,17 +367,17 @@ export function resolveUltimatum(state, story, choiceId, events, hooks) {
   ANSWERS[choiceId](state, factionOf(state, story), events, hooks);
 }
 
-function presentFaction(state, faction, precision, hooks) {
+function presentFaction(state, faction, precision) {
   const named = faction.knownMemberIds.length >= CLAIMANT_NAMED_AT || faction.ultimatumAt !== null;
-  return { id: faction.id, stageLabel: STAGE_LABELS[faction.status], knownMembers: faction.knownMemberIds.map((id) => ({ id, name: state.people[id].name })), claimantName: named ? state.people[faction.claimantId].name : null, strengthLabel: bandFor(factionStrength(state, faction, hooks), precision), memberCount: precision === 'exact' ? faction.memberIds.length : null, dueAt: faction.dueAt };
+  return { id: faction.id, stageLabel: STAGE_LABELS[faction.status], knownMembers: faction.knownMemberIds.map((id) => ({ id, name: state.people[id].name })), claimantName: named ? state.people[faction.claimantId].name : null, strengthLabel: bandFor(factionStrength(state, faction), precision), memberCount: precision === 'exact' ? faction.memberIds.length : null, dueAt: faction.dueAt };
 }
 
 /** What the player knows, at the reader's precision. Reads only. A faction with no known member and no ultimatum does not exist here. */
-export function presentFactions(state, hooks) {
+export function presentFactions(state) {
   const shown = liveFactions(state).filter((faction) => faction.knownMemberIds.length > 0 || faction.ultimatumAt !== null);
   if (!shown.length) return [];
-  const precision = loyaltyPrecision(state, hooks);
-  return shown.map((faction) => presentFaction(state, faction, precision, hooks));
+  const precision = loyaltyPrecision(state);
+  return shown.map((faction) => presentFaction(state, faction, precision));
 }
 
 const canonical = (date) => typeof date === 'string' && normalizeGameDate(date) === date;
